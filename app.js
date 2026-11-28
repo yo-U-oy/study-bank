@@ -1,12 +1,16 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.16.5', APP_DATE = '2026-11-23'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '1.17.0', APP_DATE = '2026-11-29'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clone = o => JSON.parse(JSON.stringify(o));
   const pad = n => String(n).padStart(2, '0');
+  // 学习计时超过 5 小时先问一下（可能忘了停），之后每多 1 小时再问；撤回最多记 1 + HIST_MAX 步
+  const LONG_SEC = 5 * 3600, LONG_STEP = 3600, HIST_MAX = 8;
+  // 导出、同步时不带撤回用的快照（快照只在这台设备上有用，而且很占地方）
+  const plainState = st => { const o = Object.assign({}, st); delete o.undo; delete o.hist; delete o.timerBase; return o; };
 
   let S = null, phase = 'loading';
   let view = 'today', overlayOpen = false, modal = null;
@@ -69,20 +73,37 @@
     const st = S.timer && S.timer.kind === 'study' ? 'focus' : allDone ? 'done' : d.totalSec >= 600 ? 'go' : 'idle', line = pick(m[st], S.today.key + st + n);
     return '<div class="buddy"><img src="' + spr(n) + '" alt="' + m.name + '" width="92" height="120"><p><span class="who">' + m.name + '</span>' + line + '</p></div>';
   }
-  // 营地同伴一排：放三份，滑到头时悄悄跳回中间那份，看起来像一个可以一直转的圆环
-  let partyPos = null;
+  // 营地同伴一排：放 7 份，从正中间那份开始。滑动时不动位置（不打断手机的惯性滑动），
+  // 停下 140ms 后再悄悄换到中间那份的同一个位置；只有快滑到两头时才提前跳回，看起来像一个可以一直转的圆环
+  const PARTY_COPIES = 7, PARTY_MID = 3;
+  let partyPos = null; // 一个周期内的偏移（0 ~ 一份的宽度）
   function partyHtml() {
     let h = tt('<div class="party" id="party" aria-label="营地里的同伴">');
-    for (let c = 0; c < 3; c++) for (let i = 1; i <= SPRITES; i++) h += '<button data-act="mate" data-n="' + i + '"' + (c === 1 ? ' aria-label="' + MATES[i].name + '"' : ' aria-hidden="true" tabindex="-1"') + '><img src="' + spr(i) + '" alt=""></button>';
+    for (let c = 0; c < PARTY_COPIES; c++) for (let i = 1; i <= SPRITES; i++) h += '<button data-act="mate" data-n="' + i + '"' + (c === PARTY_MID ? ' aria-label="' + MATES[i].name + '"' : ' aria-hidden="true" tabindex="-1"') + '><img src="' + spr(i) + '" alt="" decoding="async"></button>';
     return h + '</div>';
   }
   function partySetup() {
     const el = $('#party'); if (!el) return;
-    const setW = () => el.scrollWidth / 3;
-    const init = () => { const w = setW(); if (w) el.scrollLeft = partyPos == null ? w : w + (((partyPos % w) + w) % w); };
-    const wrap = () => { const w = setW(); if (!w) return; if (el.scrollLeft < w * 0.5) el.scrollLeft += w; else if (el.scrollLeft > w * 1.5) el.scrollLeft -= w; partyPos = el.scrollLeft - w; };
-    init(); el.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', () => { if (partyPos == null || Math.abs(el.scrollLeft - setW() - partyPos) > 2) init(); }, { once: true }); });
-    let raf = 0; el.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; wrap(); }); }, { passive: true });
+    const setW = () => el.scrollWidth / PARTY_COPIES;
+    const mod = (x, w) => ((x % w) + w) % w;
+    // 自己改位置时会触发一次 scroll 事件，这一次不记位置（图片还没加载完时宽度不准，记了会错位）
+    let quiet = false;
+    const put = x => { if (Math.abs(el.scrollLeft - x) >= 1) { quiet = true; el.scrollLeft = x; } };
+    // 放到中间区间 [2.5w, 3.5w) 里，偏移和上次一样
+    const init = () => { const w = setW(); if (!w) return; const o = partyPos == null ? 0 : mod(partyPos, w); put((o >= w / 2 ? 2 : 3) * w + o); };
+    const remember = () => { const w = setW(); if (w) partyPos = mod(el.scrollLeft, w); };
+    // 停下以后：换到中间区间 [2.5w, 3.5w) 里的同一个位置
+    const settle = () => { const w = setW(); if (!w) return; const x = el.scrollLeft, k = Math.floor((x - 2.5 * w) / w); remember(); if (k) put(x - k * w); };
+    init(); el.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', init, { once: true }); });
+    let idle = 0;
+    el.addEventListener('scroll', () => {
+      const w = setW(); if (!w) return;
+      if (quiet) { quiet = false; return; }
+      // 快到两头了，等不到停下：提前跳回第 2 份附近，保证还能继续往同一个方向滑
+      remember();
+      if (el.scrollLeft < w * 0.5 || el.scrollLeft > w * 5.5) put(2 * w + partyPos);
+      clearTimeout(idle); idle = setTimeout(settle, 140);
+    }, { passive: true });
   }
 
   /* ---------- 格式 ---------- */
@@ -168,12 +189,12 @@
     if (ghBusy) { ghAgain = true; return false; }
     ghBusy = true; let ok = false;
     try {
-      const body = JSON.stringify({ state: S, logs: localLogs() });
+      const body = JSON.stringify({ state: plainState(S), logs: localLogs() });
       if (body !== ghLast || cfgOverride) {
         if (ghSha === undefined || cfgOverride) { const rm = await ghRemote(c); ghSha = rm.sha; if (rm.body === body) ghLast = body; }
         if (body !== ghLast) {
           const now = new Date(), stamp = L.dayKey(now.getTime()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
-          const full = JSON.stringify({ app: 'study-gacha-bank', v: 1, exported: now.toISOString(), state: S, logs: localLogs() }, null, 1);
+          const full = JSON.stringify({ app: 'study-gacha-bank', v: 1, exported: now.toISOString(), state: plainState(S), logs: localLogs() }, null, 1);
           const put = () => ghReq(c, 'PUT', Object.assign({ message: '同步 ' + stamp, content: ghB64(full) }, ghSha ? { sha: ghSha } : {}));
           let r = await put();
           if (r.status === 409 || r.status === 422) { ghSha = (await ghRemote(c)).sha; r = await put(); }
@@ -241,7 +262,7 @@
   }
   function checkRollover(now) {
     if (S.today.key !== L.dayKey(now) || S.week.key !== L.weekKey(now)) {
-      L.rollover(S, now); S.undo = null; S.timerBase = null; save();
+      L.rollover(S, now); save(); // 换日不再清掉撤回记录：隔夜的计时结束后也能撤回
       return true;
     }
     return false;
@@ -272,9 +293,10 @@
       return;
     }
     const borrow = kind === 'play' && S.bank <= 0;
-    if (kind === 'play') { remind = borrow ? { a: true, b: true, over: 0 } : { a: false, b: false, over: 0 }; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) {} }
+    if (kind === 'play') remind = borrow ? { a: true, b: true, over: 0 } : { a: false, b: false, over: 0 };
+    try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) {}
     const mode = task ? task.mode : 'up';
-    S.timerBase = begin(tt('计时')); S.undo = null;
+    S.timerBase = begin(tt('计时'));
     S.timer = {
       kind, taskId: task ? task.id : null, name: kind === 'play' ? '游戏时间' : task ? task.name : '自由学习',
       target: kind === 'study' && task ? (mode === 'down' ? task.downMin : mode === 'pomo' ? 25 : 0) : 0,
@@ -291,7 +313,7 @@
   function stopTimer() {
     const t = S.timer; if (!t) return;
     const sec = L.elapsedSec(t, Date.now());
-    if (sec > 3 * 3600) { modal = { type: 'adjust', sec }; renderLayer(); return; }
+    if (sec > 3 * 3600) { modal = { type: 'adjust', sec, committed: t.kind === 'study' ? t.committed : 0 }; renderLayer(); return; }
     finishTimer(sec);
   }
   function finishTimer(sec) {
@@ -299,17 +321,21 @@
     alarmClose();
     checkRollover(now);
     const base = S.timerBase; S.timerBase = null;
-    const mkUndo = label => { S.undo = base ? { label, t: now, aid: base.aid, prev: base.prev, whole: true } : null; };
+    // "整段撤销"放进撤回栈最前面；计时期间做的操作（快照里带着计时）不能单独撤了，去掉
+    const mkUndo = label => {
+      const rest = undoList().filter(u => !u.prev.timer), w = base ? [{ label, t: now, aid: base.aid, prev: base.prev, whole: true }] : [];
+      setStack(w.concat(rest));
+    };
     if (t.kind === 'study') {
       sec = Math.max(sec, t.committed);
-      if (sec < 60) { S.timer = null; overlayOpen = false; save(); render(); toast(tt('不到 1 分钟，这次没有记录。下次再来。')); return; }
+      if (sec < 60) { S.timer = null; setStack(undoList().filter(u => !u.prev.timer)); overlayOpen = false; save(); render(); toast(tt('不到 1 分钟，这次没有记录。下次再来。')); return; }
       L.addStudy(S, t.taskId, sec - t.committed);
       const ev = L.settle(S);
       S.timer = null; overlayOpen = false;
       logAppend(ev, { name: t.name, taskId: t.taskId, start: t.began, sec });
       mkUndo(tt('结束计时：') + t.name + ' ' + Math.floor(sec / 60) + tt(' 分钟'));
       save(); render();
-      (S.undo ? toastUndo : toast)(tt('这次学了 ') + fmtMin(Math.floor(sec / 60)) + tt('，已经记下了。'));
+      (base ? toastUndo : toast)(tt('这次学了 ') + fmtMin(Math.floor(sec / 60)) + tt('，已经记下了。'));
       celebrate(ev);
     } else {
       const cost = L.playCost(sec, S.settings.roundTo), spent = L.spend(S, cost);
@@ -317,7 +343,7 @@
       if (spent) logAppend([{ label: '玩游戏 ' + Math.floor(sec / 60) + ' 分钟', min: -spent, tix: 0 }]);
       mkUndo(tt('玩游戏 ') + Math.floor(sec / 60) + tt(' 分钟，扣除 ') + spent + tt(' 分钟'));
       save(); render();
-      (S.undo && spent ? toastUndo : toast)(spent ? tt('玩了 ') + Math.floor(sec / 60) + tt(' 分钟，从银行扣除 ') + spent + tt(' 分钟。') + (S.bank < 0 ? tt('现在') + fmtMin(S.bank) + tt('。') : '') : tt('不到 1 分钟，没有扣除。'));
+      (base && spent ? toastUndo : toast)(spent ? tt('玩了 ') + Math.floor(sec / 60) + tt(' 分钟，从银行扣除 ') + spent + tt(' 分钟。') + (S.bank < 0 ? tt('现在') + fmtMin(S.bank) + tt('。') : '') : tt('不到 1 分钟，没有扣除。'));
     }
   }
   function abandonTimer() {
@@ -329,18 +355,33 @@
         : tt('已经结算的部分会保留，之后的时间不记录。');
     confirmBox(tt('放弃这次计时？'), msg, tt('放弃'), () => {
       overlayOpen = false;
-      if (base) { S.undo = { label: tt('计时'), t: Date.now(), aid: base.aid, prev: base.prev, whole: true }; doUndo(true); }
-      else { S.timer = null; S.timerBase = null; save(); render(); }
+      if (base) restoreTo({ label: tt('计时'), t: Date.now(), aid: base.aid, prev: base.prev, whole: true }, undoList().filter(u => !u.prev.timer), false);
+      else { S.timer = null; S.timerBase = null; setStack(undoList().filter(u => !u.prev.timer)); save(); render(); }
       toast(tt('已放弃，这次计时没有记录。'));
     });
   }
 
   /* ---------- 撤销 ---------- */
   // 每个操作前留一份底；撤销就是回到那份底，并删掉之后产生的流水。抽奖不能撤销。
+  // 撤回栈：S.undo 是最近一步，S.hist 是更早的（最近的在前），最多 HIST_MAX 条
   function begin(label) {
-    const prev = clone(S); delete prev.undo;
+    const keep = { undo: S.undo, hist: S.hist, timerBase: S.timerBase };
+    delete S.undo; delete S.hist; delete S.timerBase;
+    const prev = clone(S); // 快照里不带撤回栈，免得一层套一层越来越大
+    Object.assign(S, keep);
+    if (S.undo) S.hist = [S.undo].concat(S.hist || []).slice(0, HIST_MAX);
+    S.undo = null;
     S.act = (S.act || 0) + 1;
     return { label, t: Date.now(), aid: S.act, prev };
+  }
+  function undoList() { return [S.undo].concat(S.hist || []).filter(Boolean); }
+  function setStack(list) { list = list.filter(Boolean); S.undo = list[0] || null; S.hist = list.slice(1, 1 + HIST_MAX); }
+  // 从某个时刻到现在经过的所有日期（东京 4:00 换日），撤回时这些日期的流水都要清
+  function dayKeysSince(t0, extra) {
+    const now = Date.now(), set = new Set(extra || []);
+    for (let x = Math.min(t0 || now, now); x < now; x += 6 * 3600e3) set.add(L.dayKey(x));
+    set.add(L.dayKey(now));
+    return Array.from(set);
   }
   function purgeLogs(keys, aid) {
     keys.forEach(k => {
@@ -352,20 +393,48 @@
       }).catch(() => { });
     });
   }
-  function doUndo(quiet) {
-    const u = S.undo; if (!u) return;
+  // 回到 u.prev；rest 是之后剩下的撤回栈；keepTimer 为真时保留正在进行的计时
+  function restoreTo(u, rest, keepTimer) {
     const cur = S.timer, curBase = S.timerBase, act = S.act || 0;
-    const keys = Array.from(new Set([L.dayKey(Date.now()), u.prev.today.key]));
-    S = clone(u.prev); S.act = Math.max(act, u.aid); S.undo = null;
-    if (cur && !u.whole) { S.timer = Object.assign({}, cur, { committed: u.prev.timer ? u.prev.timer.committed : 0 }); S.timerBase = curBase || null; }
+    const keys = dayKeysSince(u.t, [u.prev.today.key, S.today.key]);
+    S = clone(u.prev); S.act = Math.max(act, u.aid);
+    if (keepTimer && cur) { S.timer = Object.assign({}, cur, { committed: u.prev.timer ? u.prev.timer.committed : 0 }); S.timerBase = curBase || null; }
+    else { S.timer = null; S.timerBase = null; }
+    // 没有计时在跑时，栈里计时期间的条目不能留，否则撤回它会让计时"复活"
+    setStack(S.timer ? rest : rest.filter(x => !x.prev.timer));
     checkRollover(Date.now()); purgeLogs(keys, u.aid); lastCheckMin = -1;
     save(); render();
-    if (!quiet) toast(tt('已撤销：') + esc(u.label));
+  }
+  // 撤回到第 i 步之前（0 是最近一步）；第 i 步之后的操作一起撤回
+  function undoTo(i, quiet) {
+    const list = undoList(), u = list[i]; if (!u) return false;
+    const cur = S.timer, curBase = S.timerBase;
+    if (cur && !(curBase && u.aid > curBase.aid)) { toast(tt('正在计时，只能撤回这次计时开始之后的操作。更早的请先结束计时。')); return false; }
+    restoreTo(u, list.slice(i + 1), !!cur);
+    if (!quiet) toast(tt('已撤销：') + esc(u.label) + (i ? tt('（连同之后的 # 步）').replace('#', i) : ''));
+    return true;
   }
   function askUndo() {
     const u = S.undo; if (!u) { toast(tt('现在没有可以撤销的操作。')); return; }
-    if (u.whole) confirmBox(tt('撤销「') + esc(u.label) + tt('」？'), tt('会回到开始这次计时之前的状态：这次的时间、发的奖励和流水都会取消。'), tt('撤销'), () => doUndo());
-    else doUndo();
+    if (u.whole) confirmBox(tt('撤销「') + esc(u.label) + tt('」？'), tt('会回到开始这次计时之前的状态：这次的时间、发的奖励和流水都会取消。'), tt('撤销'), () => undoTo(0));
+    else undoTo(0);
+  }
+  function undoWhen(t) { const k = L.dayKey(t); return (k === S.today.key ? '' : k.slice(5).replace('-', '/') + ' ') + fmtTime(t); }
+  function histHtml() {
+    const list = undoList(), cur = S.timer, base = S.timerBase;
+    let h = '<h3>' + tt('撤回更早的操作') + '</h3>';
+    if (!list.length) return h + '<p style="margin:0">' + tt('现在没有可以撤销的操作。') + '</p><div class="row"><button class="btn ghost" data-act="m-close">' + tt('关闭') + '</button></div>';
+    h += '<p class="small muted" style="margin:0">' + tt('撤回某一步时，它之后的操作会一起撤回。抽奖之前的操作不能撤回。') + (cur ? tt('正在计时，只能撤回这次计时开始之后的操作。') : '') + '</p><div class="hist">';
+    list.forEach((u, i) => {
+      const ok = !cur || (base && u.aid > base.aid);
+      h += '<div class="row spread"><span class="grow"><span class="small muted">' + undoWhen(u.t) + '</span> ' + esc(u.label) + '</span><button class="btn sm" data-act="hist-pick" data-i="' + i + '"' + (ok ? '' : ' disabled') + '>' + tt('撤回') + '</button></div>';
+    });
+    return h + '</div><div class="row"><button class="btn ghost" data-act="m-close">' + tt('关闭') + '</button></div>';
+  }
+  function pickHist(i) {
+    const list = undoList(), u = list[i]; if (!u) return;
+    const steps = list.slice(0, i + 1).map(x => '<li>' + undoWhen(x.t) + ' ' + esc(x.label) + '</li>').join('');
+    confirmBox(tt('撤回「') + esc(u.label) + tt('」？'), tt('下面这些操作会一起撤回，余额、抽奖券和流水回到那一步之前：') + '<ul style="margin:6px 0 0;padding-left:20px">' + steps + '</ul>' + (list.slice(0, i + 1).some(x => x.whole) ? tt('<span class="small muted">其中的计时会整段取消，包括它发的奖励。</span>') : ''), tt('撤回'), () => undoTo(i));
   }
   function act(label, fn) { const u = begin(label); const r = fn(); S.undo = u; return r; }
 
@@ -374,6 +443,8 @@
     const t = S.timer;
     if (!t || t.kind !== 'study' || t.paused || t.device !== DEVICE) return;
     const el = L.elapsedSec(t, now), m = Math.floor(el / 60);
+    // 超过门槛（默认 5 小时）就先不发奖，等确认是不是忘了停；否则手机睡一夜再打开会一下子发十几张券
+    if (el >= longGate(t)) return;
     if (m === lastCheckMin || el - t.committed < 60) return;
     lastCheckMin = m;
     const probe = clone(S);
@@ -382,6 +453,35 @@
     if (!ev.length) return;
     probe.timer.committed = el; S = probe;
     logAppend(ev); save(); celebrate(ev); renderMain();
+  }
+  // 每次计时单独记门槛（按 began 区分）；换了新的计时就回到 5 小时
+  let longAt = { began: null, at: LONG_SEC };
+  function longGate(t) { if (longAt.began !== t.began) longAt = { began: t.began, at: LONG_SEC }; return longAt.at; }
+  function checkLong(now) {
+    const t = S && S.timer; if (!t || t.kind !== 'study' || t.paused) return;
+    if (modal) return; // 有窗口开着时先不打断，关掉后再问
+    const el = L.elapsedSec(t, now); if (el < longGate(t)) return;
+    overlayOpen = true; modal = { type: 'adjust', sec: el, long: true, committed: t.committed }; renderLayer(); beep(2);
+  }
+  // 选"继续计时"或关掉窗口：再过 1 小时再问
+  function longSnooze() { const t = S && S.timer; if (t) { longGate(t); longAt.at = L.elapsedSec(t, Date.now()) + LONG_STEP; } }
+  // 改成实际分钟数后结束。比途中已发的奖励还少时，先回到开始计时之前，再按填的分钟数结算
+  function finishAdjusted(sec) {
+    const t = S.timer; if (!t) return;
+    if (t.kind === 'study' && sec < t.committed) {
+      const base = S.timerBase;
+      if (base) {
+        const rest = undoList().filter(u => !u.prev.timer), keys = dayKeysSince(base.t, [base.prev.today.key, S.today.key]), act = S.act || 0;
+        S = clone(base.prev); S.act = Math.max(act, base.aid);
+        S.timer = Object.assign({}, t, { committed: 0 }); S.timerBase = base;
+        setStack(rest);
+        checkRollover(Date.now()); purgeLogs(keys, base.aid); lastCheckMin = -1;
+      } else {
+        toast(tt('这次计时不是在这台设备上开始的，已经发的奖励没办法收回，按已发奖励对应的时间结算。'), 7000);
+        sec = t.committed;
+      }
+    }
+    finishTimer(sec);
   }
   function beep(n) {
     try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
@@ -1054,7 +1154,7 @@
       ev.push({ label: '抽奖 ' + (RAR[r.k] || r.k) + '（' + r.k + ' 赏）' + (r.crit ? '（暴击）' : '') + (r.pity ? '（保底）' : ''), min: r.got, tix: -1 });
     }
     if (!results.length) return;
-    S.undo = null; S.timerBase = null;
+    S.undo = null; S.hist = []; S.timerBase = null; // 抽奖不能撤回，也不能越过抽奖往前撤（否则可以靠撤回重抽）
     logAppend(ev); save();
     lastDraw = { results, rolling: true }; renderMain();
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1083,7 +1183,7 @@
   function viewLedger() {
     if (!ledgerKeys) return tt('<div class="center"><p class="muted">正在读取流水</p></div>');
     const today = L.dayKey(Date.now());
-    let h = '<button class="btn sm ghost" data-act="tab" data-tab="' + backTo + tt('" style="align-self:flex-start">&#8249; 返回</button>') + pageHead(tt('流水')) + '<div class="row spread"><span></span><button class="btn sm" data-act="undo"' + (S.undo ? '' : ' disabled') + tt('>撤销上一步</button></div>'), any = false;
+    let h = '<button class="btn sm ghost" data-act="tab" data-tab="' + backTo + tt('" style="align-self:flex-start">&#8249; 返回</button>') + pageHead(tt('流水')) + '<div class="row spread"><span></span><span class="row" style="gap:8px"><button class="btn sm ghost" data-act="hist"' + (undoList().length > 1 ? '' : ' disabled') + tt('>更早的操作</button>') + '<button class="btn sm" data-act="undo"' + (S.undo ? '' : ' disabled') + tt('>撤销上一步</button></span></div>'), any = false;
     ledgerKeys.slice(0, 14).forEach(k => {
       const d = logCache[k]; if (!d || (!d.entries.length && !d.sessions.length)) return;
       any = true;
@@ -1245,7 +1345,7 @@
     const cur = S.settings, nq = (S.scheduled || []).filter(q => q.type === 'settings').length;
     let h = pageHead(tt('设置')) +
       // "上一步 / 撤销"放在设置页最上面（学习页不再显示）；做完操作时的提示气泡里也能撤销
-      (S.undo ? '<section class="sec"><h2>' + tt('上一步') + '</h2><div class="row spread"><span class="grow">' + esc(S.undo.label) + '</span><button class="btn sm" data-act="undo">' + tt('撤销') + '</button></div></section>' : '') +
+      (S.undo ? '<section class="sec"><h2>' + tt('上一步') + '</h2><div class="row spread"><span class="grow">' + esc(S.undo.label) + '</span>' + (S.hist && S.hist.length ? '<button class="btn sm ghost" data-act="hist">' + tt('更早') + '</button>' : '') + '<button class="btn sm" data-act="undo">' + tt('撤销') + '</button></div></section>' : '') +
       tt('<section class="sec"><h2>记录</h2><div class="row"><button class="btn" data-act="tab" data-tab="stats" data-back="settings">冒险记录（统计）</button><button class="btn" data-act="tab" data-tab="ledger" data-back="settings">全部流水</button></div></section>');
     h += queueHtml();
     h += tt('<section class="sec"><h2>奖励数值</h2><p class="small muted" style="margin:0">') + tt('下面是现在正在用的数值。保存时可以选择立即生效，或者排到以后的日子。') + (nq ? ' ' + tt('有 # 个数值修改在排队，见上面「准备生效的修改」。').replace('#', nq) : '') + '</p>' +
@@ -1335,7 +1435,7 @@
     try {
       logs = localLogs();
     } catch (e) { toast(tt('读取流水失败，备份里只包含当前余额和任务。')); }
-    const data = JSON.stringify({ app: 'study-gacha-bank', v: 1, exported: new Date().toISOString(), state: S, logs }, null, 1);
+    const data = JSON.stringify({ app: 'study-gacha-bank', v: 1, exported: new Date().toISOString(), state: plainState(S), logs }, null, 1);
     const filename = 'study-bank-backup-' + L.dayKey(Date.now()) + '.json';
     modal = { type: 'copy', data }; renderLayer();
   }
@@ -1345,7 +1445,7 @@
       let b = null; try { b = JSON.parse(fr.result); } catch (e) { }
       if (!b || !b.state || !Array.isArray(b.state.tasks) || !b.state.settings || !b.state.today || !b.state.week) { toast(tt('这个文件不是本页导出的备份，没有导入。')); return; }
       confirmBox(tt('用备份覆盖现在的数据？'), tt('备份时间：') + esc(b.exported || tt('未知')) + tt('<br>备份里的余额：') + fmtMin(b.state.bank || 0) + tt('，抽奖券 ') + (b.state.tickets || 0) + tt(' 张。<br><span class="small muted">现在的余额、任务和设置会被备份里的内容替换。</span>'), tt('覆盖并导入'), () => {
-        S = b.state; S.timer = null; L.migrate(S); checkRollover(Date.now()); save();
+        S = b.state; S.timer = null; S.undo = null; S.hist = []; S.timerBase = null; L.migrate(S); checkRollover(Date.now()); save();
         Object.keys(logCache).forEach(k => delete logCache[k]); ledgerKeys = null;
         const logs = b.logs || {};
         logChain = logChain.then(async () => { for (const k of Object.keys(logs)) { logCache[k] = logs[k]; await writeLog(k); } }).catch(() => { toast(tt('有一部分流水没能导入。')); });
@@ -1357,7 +1457,7 @@
 
   /* ---------- 弹层 ---------- */
   function confirmBox(title, html, okLabel, fn) { modal = { type: 'confirm', title, html, okLabel, fn }; renderLayer(); }
-  function closeModal() { modal = null; renderLayer(); renderMain(); }
+  function closeModal() { if (modal && modal.type === 'adjust') longSnooze(); modal = null; renderLayer(); renderMain(); }
   function modalHtml() {
     const m = modal; let b = '';
     if (m.type === 'legend') {
@@ -1372,7 +1472,11 @@
     else if (m.type === 'sp-new') b = spNewHtml(m);
     else if (m.type === 'info') b = '<h3>' + m.title + '</h3><p style="margin:0">' + m.html + '</p><div class="row"><button class="btn primary" data-act="m-close">' + tt('知道了') + '</button></div>';
     else if (m.type === 'confirm') b = '<h3>' + m.title + '</h3><p style="margin:0">' + m.html + '</p><div class="row"><button class="btn primary" data-act="m-ok">' + m.okLabel + tt('</button><button class="btn ghost" data-act="m-close">取消</button></div>');
-    else if (m.type === 'adjust') b = tt('<h3>这次计时超过 3 小时</h3><p style="margin:0">计时器显示 ') + fmtMin(Math.floor(m.sec / 60)) + tt('。如果中途忘了停，可以改成实际的分钟数。</p><label class="field">实际分钟数<input type="number" inputmode="numeric" min="0" id="adj" value="') + Math.floor(m.sec / 60) + tt('"></label><div class="row"><button class="btn primary" data-act="m-adjust">确认并结束</button><button class="btn ghost" data-act="m-close">继续计时</button></div>');
+    else if (m.type === 'adjust') b = (m.long ? '<h3>' + tt('计时已经超过 5 小时，是不是忘了停？') + '</h3><p style="margin:0">' + tt('计时器显示 ') + fmtMin(Math.floor(m.sec / 60)) + tt('。忘了停的话，填上实际学了多少分钟再结束；真的一直在学，就选「继续计时」。') + '</p>'
+        : tt('<h3>这次计时超过 3 小时</h3><p style="margin:0">计时器显示 ') + fmtMin(Math.floor(m.sec / 60)) + tt('。如果中途忘了停，可以改成实际的分钟数。</p>')) +
+      (m.committed ? '<p class="small muted" style="margin:0">' + tt('途中已经结算了 # 分钟。填的比这少的话，这次已发的时长券和启动奖会收回，计时期间做过的其他操作（比如勾选特别任务）也会一起取消，再按填的分钟数重新结算。').replace('#', Math.floor(m.committed / 60)) + '</p>' : '') +
+      tt('<label class="field">实际分钟数<input type="number" inputmode="numeric" min="0" id="adj" value="') + Math.floor(m.sec / 60) + tt('"></label><div class="row"><button class="btn primary" data-act="m-adjust">确认并结束</button><button class="btn ghost" data-act="m-close">继续计时</button></div>');
+    else if (m.type === 'hist') b = histHtml();
     else if (m.type === 'deduct') b = tt('<h3>手动扣除游戏时间</h3><p class="muted small" style="margin:0">忘记开计时就玩了的时候用。现在余额 ') + fmtMin(S.bank) + tt('。</p><label class="field">扣除分钟数<input type="number" inputmode="numeric" min="1" id="ded"></label><p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="m-deduct">扣除</button><button class="btn ghost" data-act="m-close">取消</button></div>');
     else if (m.type === 'copy') b = tt('<h3>复制备份内容</h3><p class="muted small" style="margin:0">这里没法直接下载文件。请复制下面的内容，粘贴到一个文本文件里保存，文件名以 .json 结尾。</p><textarea id="copyta" readonly style="width:100%;height:160px;background:var(--ink);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px"></textarea><div class="row"><button class="btn primary" data-act="m-copy">复制</button><button class="btn ghost" data-act="m-close">关闭</button></div>');
     else if (m.type === 'task') {
@@ -1565,7 +1669,9 @@
     mate: el => { const m = MATES[Number(el.dataset.n)]; if (m) toast('<b style="font-family:var(--display)">' + m.name + tt('</b>　') + esc(anyLine(m.idle.concat(m.go))), 5000); },
     'm-scrim': (el, e) => { if (e.target === el) closeModal(); },
     'm-ok': () => { const fn = modal.fn; let w = null; if (document.querySelector('#layer input[name="when"]')) { w = readWhen($('#merr')); if (!w) return; } modal = null; renderLayer(); fn(w); },
-    'm-adjust': () => { const v = Math.max(0, Math.round(Number($('#adj').value) || 0)); modal = null; finishTimer(v * 60); renderLayer(); },
+    'm-adjust': () => { const v = Math.max(0, Math.round(Number($('#adj').value) || 0)); modal = null; finishAdjusted(v * 60); renderLayer(); },
+    hist: () => { modal = { type: 'hist' }; renderLayer(); },
+    'hist-pick': el => pickHist(Number(el.dataset.i)),
     'm-deduct': () => {
       const v = Math.round(Number($('#ded').value));
       if (!(v > 0)) { $('#merr').textContent = tt('请输入大于 0 的分钟数。'); return; }
@@ -1595,12 +1701,12 @@
     const now = Date.now();
     if (checkRollover(now)) render();
     if (S.timer) {
-      updateClock(now); tryCheckpoint(now); checkRemind(now);
+      updateClock(now); checkLong(now); tryCheckpoint(now); checkRemind(now);
       const m = Math.floor(now / 60000);
       if (m !== lastMin) { lastMin = m; if (view === 'today' && !modal) renderMain(); }
     }
   }, 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S && phase === 'ready') { checkRollover(Date.now()); render(); checkRemind(Date.now()); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S && phase === 'ready') { checkRollover(Date.now()); render(); checkRemind(Date.now()); checkLong(Date.now()); } });
 
   boot();
 })();

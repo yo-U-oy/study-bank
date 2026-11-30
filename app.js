@@ -1,6 +1,6 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.17.0', APP_DATE = '2026-11-29'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '1.17.1', APP_DATE = '2026-11-30'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -8,6 +8,7 @@
   const clone = o => JSON.parse(JSON.stringify(o));
   const pad = n => String(n).padStart(2, '0');
   // 学习计时超过 5 小时先问一下（可能忘了停），之后每多 1 小时再问；撤回最多记 1 + HIST_MAX 步
+  const NOTE_MAX = 60; // 流水备注最多多少字（改这里时，手动扣除弹窗里的 maxlength 也要改）
   const LONG_SEC = 5 * 3600, LONG_STEP = 3600, HIST_MAX = 8;
   // 导出、同步时不带撤回用的快照（快照只在这台设备上有用，而且很占地方）
   const plainState = st => { const o = Object.assign({}, st); delete o.undo; delete o.hist; delete o.timerBase; return o; };
@@ -244,7 +245,7 @@
     if (!(entries && entries.length) && !session) return;
     logChain = logChain.then(async () => {
       const d = await loadLog(k);
-      (entries || []).forEach(e => d.entries.push({ t: now, a: aid, label: e.label, min: e.min || 0, tix: e.tix || 0 }));
+      (entries || []).forEach(e => { const o = { t: now, a: aid, label: e.label, min: e.min || 0, tix: e.tix || 0 }; if (e.note) o.note = e.note; d.entries.push(o); });
       if (session) d.sessions.push(Object.assign({ a: aid }, session));
       await writeLog(k);
       if (ledgerKeys && !ledgerKeys.includes(k)) ledgerKeys.unshift(k);
@@ -1189,7 +1190,7 @@
       any = true;
       const studied = Math.floor(d.sessions.reduce((a, b) => a + (b.sec || 0), 0) / 60);
       h += '<section class="sec"><div class="row spread"><h2>' + (k === today ? tt('今天') : k) + tt('</h2><span class="small muted">学习 ') + fmtMin(studied) + '</span></div><div>' +
-        d.entries.slice().reverse().map(e => '<div class="entry' + (e.undone ? ' undone' : '') + '"><span class="time">' + fmtTime(e.t) + '</span><span class="grow">' + esc(e.label) + '</span><span class="amt">' + amount(e) + '</span></div>').join('') +
+        d.entries.map((e, i) => ({ e, i })).reverse().map(({ e, i }) => '<div class="entry' + (e.undone ? ' undone' : '') + '"><span class="time">' + fmtTime(e.t) + '</span><span class="grow">' + esc(e.label) + (e.note ? '<span class="enote">' + esc(e.note) + '</span>' : '') + '</span><span class="amt">' + amount(e) + '</span><button class="notebtn" data-act="note-edit" data-k="' + k + '" data-i="' + i + '" aria-label="' + (e.note ? tt('改备注') : tt('加备注')) + '">' + (e.note ? tt('改') : tt('备注')) + '</button></div>').join('') +
         '</div></section>';
     });
     if (!any) h += tt('<p class="muted">还没有记录。完成第一次学习后，每一笔收入和支出都会出现在这里。</p>');
@@ -1477,7 +1478,8 @@
       (m.committed ? '<p class="small muted" style="margin:0">' + tt('途中已经结算了 # 分钟。填的比这少的话，这次已发的时长券和启动奖会收回，计时期间做过的其他操作（比如勾选特别任务）也会一起取消，再按填的分钟数重新结算。').replace('#', Math.floor(m.committed / 60)) + '</p>' : '') +
       tt('<label class="field">实际分钟数<input type="number" inputmode="numeric" min="0" id="adj" value="') + Math.floor(m.sec / 60) + tt('"></label><div class="row"><button class="btn primary" data-act="m-adjust">确认并结束</button><button class="btn ghost" data-act="m-close">继续计时</button></div>');
     else if (m.type === 'hist') b = histHtml();
-    else if (m.type === 'deduct') b = tt('<h3>手动扣除游戏时间</h3><p class="muted small" style="margin:0">忘记开计时就玩了的时候用。现在余额 ') + fmtMin(S.bank) + tt('。</p><label class="field">扣除分钟数<input type="number" inputmode="numeric" min="1" id="ded"></label><p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="m-deduct">扣除</button><button class="btn ghost" data-act="m-close">取消</button></div>');
+    else if (m.type === 'note') b = tt('<h3>这一笔的备注</h3>') + '<p class="muted small" style="margin:0">' + esc(m.label) + '</p>' + tt('<label class="field">备注<input type="text" id="note-in" maxlength="60" placeholder="比如：玩了哪个游戏" value="') + esc(m.note) + tt('"></label><p class="small muted" style="margin:0">留空再保存，就是删掉备注。</p><div class="row"><button class="btn primary" data-act="m-note">保存</button><button class="btn ghost" data-act="m-close">取消</button></div>');
+    else if (m.type === 'deduct') b = tt('<h3>手动扣除游戏时间</h3><p class="muted small" style="margin:0">忘记开计时就玩了的时候用。现在余额 ') + fmtMin(S.bank) + tt('。</p><label class="field">扣除分钟数<input type="number" inputmode="numeric" min="1" id="ded"></label><label class="field">备注（选填）<input type="text" id="ded-note" maxlength="60" placeholder="比如：玩了哪个游戏"></label><p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="m-deduct">扣除</button><button class="btn ghost" data-act="m-close">取消</button></div>');
     else if (m.type === 'copy') b = tt('<h3>复制备份内容</h3><p class="muted small" style="margin:0">这里没法直接下载文件。请复制下面的内容，粘贴到一个文本文件里保存，文件名以 .json 结尾。</p><textarea id="copyta" readonly style="width:100%;height:160px;background:var(--ink);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px"></textarea><div class="row"><button class="btn primary" data-act="m-copy">复制</button><button class="btn ghost" data-act="m-close">关闭</button></div>');
     else if (m.type === 'task') {
       const x = m.task, isNew = !m.id, g = L.GROUPS.find(q => q.id === x.group), per = g.period;
@@ -1671,11 +1673,27 @@
     'm-ok': () => { const fn = modal.fn; let w = null; if (document.querySelector('#layer input[name="when"]')) { w = readWhen($('#merr')); if (!w) return; } modal = null; renderLayer(); fn(w); },
     'm-adjust': () => { const v = Math.max(0, Math.round(Number($('#adj').value) || 0)); modal = null; finishAdjusted(v * 60); renderLayer(); },
     hist: () => { modal = { type: 'hist' }; renderLayer(); },
+    'note-edit': el => {
+      const k = el.dataset.k, e = logCache[k] && logCache[k].entries[Number(el.dataset.i)]; if (!e) return;
+      modal = { type: 'note', k, t: e.t, a: e.a || 0, label: e.label, raw: e.label, note: e.note || '' }; renderLayer();
+      setTimeout(() => { const i = $('#note-in'); if (i) i.focus(); }, 50);
+    },
+    // 备注只是写在流水上的一行字，不动余额，也不进撤回栈
+    'm-note': () => {
+      const m = modal, note = ($('#note-in').value || '').trim().slice(0, NOTE_MAX); modal = null; renderLayer();
+      logChain = logChain.then(async () => {
+        const d = await loadLog(m.k), e = d.entries.find(x => x.t === m.t && (x.a || 0) === m.a && x.label === m.raw);
+        if (!e) { toast(tt('找不到这一笔，可能已经被撤销了。')); return; }
+        if (note) e.note = note; else delete e.note;
+        await writeLog(m.k); if (logView()) renderMain(); toast(note ? tt('备注已保存。') : tt('备注已删除。'));
+      }).catch(() => toast(tt('备注没能保存。')));
+    },
     'hist-pick': el => pickHist(Number(el.dataset.i)),
     'm-deduct': () => {
       const v = Math.round(Number($('#ded').value));
       if (!(v > 0)) { $('#merr').textContent = tt('请输入大于 0 的分钟数。'); return; }
-      const spent = act(tt('手动扣除 ') + v + tt(' 分钟'), () => { const sp = L.spend(S, v); if (sp) logAppend([{ label: '手动扣除游戏时间', min: -sp, tix: 0 }]); return sp; });
+      const note = ($('#ded-note').value || '').trim().slice(0, NOTE_MAX);
+      const spent = act(tt('手动扣除 ') + v + tt(' 分钟'), () => { const sp = L.spend(S, v); if (sp) logAppend([{ label: '手动扣除游戏时间', min: -sp, tix: 0, note }]); return sp; });
       save(); closeModal(); toast(tt('已扣除 ') + spent + tt(' 分钟。') + (S.bank < 0 ? tt('现在') + fmtMin(S.bank) + tt('。') : ''));
     },
     'm-copy': async () => { try { await navigator.clipboard.writeText(modal.data); toast(tt('已复制。')); } catch (e) { const ta = $('#copyta'); ta.focus(); ta.select(); toast(tt('请手动全选并复制。')); } },

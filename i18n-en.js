@@ -296,4 +296,9 @@ window.I18N_EN = {
   '撤回': 'Undo', '撤回「': 'Undo "', '下面这些操作会一起撤回，余额、抽奖券和流水回到那一步之前：': 'These actions will be undone together, and the balance, tickets and log go back to before that step:',
   '其中的计时会整段取消，包括它发的奖励。': 'Timers among them are cancelled entirely, including their rewards.',
   '更早的操作': 'Earlier actions', '更早': 'Earlier',
+  '改备注': 'Edit note', '加备注': 'Add note', '改': 'Edit', '备注': 'Note',
+  '备注（选填）': 'Note (optional)', '比如：玩了哪个游戏': 'e.g. which game you played',
+  '这一笔的备注': 'Note for this entry', '留空再保存，就是删掉备注。': 'Save it empty to delete the note.',
+  '找不到这一笔，可能已经被撤销了。': 'Could not find this entry. It may have been undone.',
+  '备注已保存。': 'Note saved.', '备注已删除。': 'Note deleted.', '备注没能保存。': 'The note could not be saved.',
 };

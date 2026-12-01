@@ -1,6 +1,6 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.21.0', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '1.22.0', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -799,8 +799,9 @@
           let gapNote = '';
           if (g.repeat === 'gap' && !xd) { const gd = L.specialGap(g, now); gapNote = '<div class="small muted">' + (gd === null ? tt('还没有完成记录，这次按较多的奖励') : tt('距上次完成 ') + gd + tt(' 天') + (gd <= g.gapDays ? tt('，在 ') + g.gapDays + tt(' 天之内，奖励更多') : '')) + '</div>'; }
           h += '<div class="spitem' + (xd ? ' done' : '') + '"><div class="grow"><div class="spname">' + esc(x.name) + '</div>' +
-            (x.cond ? tt('<div class="small muted">条件：') + esc(x.cond) + '</div>' : '') + gapNote + (sec >= 60 ? tt('<div class="small muted">已学 <strong class="num">') + Math.floor(sec / 60) + tt('</strong> 分钟</div>') : '') + '</div><span class="spreward num">' + (g.repeat === 'gap' && xd ? '' : rewardText(rw.min, rw.tix)) + '</span>' +
-            (xd ? '<span class="tag ok">' + (g.repeat ? tt('今天已完成') : tt('已完成')) + '</span>' : !started ? '' : (running ? tt('<button class="btn sm" data-act="ov-open">计时中</button>') : '<button class="btn sm ghost" data-act="sp-start" data-i="' + x.id + '"' + (S.timer ? ' disabled' : '') + tt('>开始</button>')) + '<button class="btn sm primary" data-act="sp-done" data-g="' + g.id + '" data-i="' + x.id + tt('">完成</button>')) +
+            (x.cond ? tt('<div class="small muted">条件：') + esc(x.cond) + '</div>' : '') + gapNote +
+            (x.steps && x.steps.length ? '<div class="spsteps">' + x.steps.map((st, si) => { const sd = L.stepDone(g, st, now); return '<button class="spstep' + (sd ? ' on' : '') + '" data-act="sp-step" data-g="' + g.id + '" data-i="' + x.id + '" data-s="' + si + '"' + (xd || !started ? ' disabled' : '') + ' aria-pressed="' + sd + '"><span class="box">' + (sd ? '&#10003;' : '') + '</span>' + esc(st.name) + '</button>'; }).join('') + '</div>' : '') + (sec >= 60 ? tt('<div class="small muted">已学 <strong class="num">') + Math.floor(sec / 60) + tt('</strong> 分钟</div>') : '') + '</div><span class="spreward num">' + (g.repeat === 'gap' && xd ? '' : rewardText(rw.min, rw.tix)) + '</span>' +
+            (xd ? '<span class="tag ok">' + (g.repeat ? tt('今天已完成') : tt('已完成')) + '</span>' : !started ? '' : (running ? tt('<button class="btn sm" data-act="ov-open">计时中</button>') : '<button class="btn sm ghost" data-act="sp-start" data-i="' + x.id + '"' + (S.timer ? ' disabled' : '') + tt('>开始</button>')) + '<button class="btn sm primary" data-act="sp-done" data-g="' + g.id + '" data-i="' + x.id + '"' + (L.stepsLeft(g, x, now) ? ' disabled' : '') + tt('>完成</button>')) +
             (!title && !tags ? '<button class="btn sm ghost" data-act="sp-edit" data-id="' + g.id + tt('" aria-label="修改这个特别任务">修改</button><button class="icon sm" data-act="sp-del" data-id="') + g.id + tt('" aria-label="删除这个特别任务">&times;</button>') : '') + '</div>';
         });
         const bGot = g.repeat === 'daily' ? g.bonusDay === today : g.bonusDone;
@@ -1020,7 +1021,7 @@
     m.draft.name = $('#sp-name').value; m.draft.date = $('#sp-date').value; m.draft.repeat = $('#sp-rep').checked; const wr = whenRaw(); m.draft.when = wr.sel; m.draft.whenDate = wr.date; m.draft.gap = $('#sp-gap').checked;
     m.draft.gapDays = $('#sp-gd').value; m.draft.gapAmt = $('#sp-ga').value; m.draft.gapType = $('#sp-gt').value;
     m.draft.bonus = $('#sp-bonus').value; m.draft.bonusType = $('#sp-btype').value;
-    m.draft.items = m.draft.items.map((it, i) => ({ name: $('#sp-n' + i).value, amt: $('#sp-a' + i).value, type: $('#sp-t' + i).value, cond: $('#sp-c' + i).value, showCond: it.showCond || !!$('#sp-c' + i).value, id: it.id }));
+    m.draft.items = m.draft.items.map((it, i) => ({ name: $('#sp-n' + i).value, amt: $('#sp-a' + i).value, type: $('#sp-t' + i).value, cond: $('#sp-c' + i).value, showCond: it.showCond || !!$('#sp-c' + i).value, steps: ($('#sp-s' + i) || {}).value || '', id: it.id }));
   }
   function spNewHtml(m) {
     const d = m.draft, typeSel = (id, v) => '<select id="' + id + '"><option value="min"' + (v !== 'tix' ? ' selected' : '') + tt('>分钟</option><option value="tix"') + (v === 'tix' ? ' selected' : '') + tt('>抽奖券</option></select>');
@@ -1039,6 +1040,8 @@
       b += '<div class="spedit"><div class="row spread"><b class="small">' + tt('第 # 项').replace('#', i + 1) + '</b>' + (d.items.length > 1 ? '<button class="btn ghost sm" data-act="sp-rm" data-i="' + i + tt('">删掉这一项</button>') : '') + '</div>' +
         tt('<label class="field">要做的事<input type="text" id="sp-n') + i + tt('" maxlength="40" placeholder="比如：完成一份作业" value="') + esc(it.name) + '"></label>' +
         tt('<div class="inline2"><label class="field">奖励<input type="number" inputmode="numeric" min="1" id="sp-a') + i + '" placeholder="40" value="' + esc(it.amt) + tt('"></label><label class="field">单位') + typeSel('sp-t' + i, it.type) + '</label></div>' +
+        '<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="small muted">' + tt('档位') + '</span>' + Object.keys(L.TIERS).map(k => '<button class="btn ghost sm" data-act="sp-tier" data-i="' + i + '" data-k="' + k + '">' + (k === 'BOSS' ? 'BOSS' : tt(k)) + ' ' + L.TIERS[k] + tt('张券') + '</button>').join('') + '</div>' +
+        tt('<label class="field">步骤（可不填，每行一个，全部勾完才能点完成）<textarea id="sp-s') + i + '" rows="3" maxlength="500" placeholder="查资料&#10;写初稿&#10;改稿" style="width:100%">' + esc(it.steps || '') + '</textarea></label>' +
         (it.showCond ? tt('<label class="field">领取条件（确认完成时会提醒你）<input type="text" id="sp-c') + i + tt('" maxlength="60" placeholder="比如：完成后收拾好桌面" value="') + esc(it.cond) + '"></label>'
           : '<input type="hidden" id="sp-c' + i + '" value=""><button class="btn ghost sm" data-act="sp-cond" data-i="' + i + tt('">+ 加一个领取条件（可选）</button>')) + '</div>';
     });
@@ -1055,7 +1058,9 @@
       const it = d.items[i], name = it.name.trim(), amt = Math.round(Number(it.amt));
       if (!name) { err.textContent = tt('第 ') + (i + 1) + tt(' 项还没写要做的事。'); return; }
       if (!(amt > 0)) { err.textContent = tt('第 ') + (i + 1) + tt(' 项的奖励要填大于 0 的数字。'); return; }
-      items.push({ id: it.id, name, min: it.type === 'tix' ? 0 : amt, tix: it.type === 'tix' ? amt : 0, cond: (it.cond || '').trim() });
+      const steps = String(it.steps || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      if (steps.length > 12) { err.textContent = tt('第 ') + (i + 1) + tt(' 项的步骤最多 12 个。'); return; }
+      items.push({ id: it.id, name, min: it.type === 'tix' ? 0 : amt, tix: it.type === 'tix' ? amt : 0, cond: (it.cond || '').trim(), steps });
     }
     const bonus = Math.max(0, Math.round(Number(d.bonus) || 0));
     let gapDays = 0, gapAmt = 0;
@@ -1609,14 +1614,17 @@
     }
     return '<div class="scrim" data-act="m-scrim"><div class="sheet" role="dialog" aria-modal="true">' + b + '</div></div>';
   }
-  const IMPORT_PROMPT = '以后我发任务给你，你就把它们整理成「学习抽卡银行」能导入的格式。每次只输出整理好的几行，放在一个代码块里，不要加别的说明。\n' +
-    '格式：每行一个任务，字段之间用「｜」隔开：分组｜名称｜选项｜选项……（选项可以没有，也可以有好几个，每个选项占一个字段）\n' +
-    '分组只能写：每日、每周、非必要、特别。\n' +
-    '【每日 / 每周 / 非必要】选项：正计时、倒计时25（分钟）、番茄钟、手动（不计时，只勾选）、满10分钟（累计多少分钟算完成一次）、每天2次 或 每周3次（目标次数）、开始2026-12-10、结束2026-12-31。每日任务和每周任务各最多 6 个。\n' +
-    '【特别】是一次性或临时的事，做完拿奖励。选项：2券（完成后拿几张抽奖券）、奖励30分钟（拿游戏时间，一般不用）、日期2026-12-02（哪天做；不写就一直显示到做完）、每天（每天重复）、条件xxx（完成的条件，选填）、组名xxx（几件事放在一起时，写同一个组名）、全部完成奖2券（同一组全部做完再多拿的奖励，选填）。\n' +
-    '特别任务的券数按事情大小估：1 张抽奖券约等于 20 分钟游戏时间。5 到 15 分钟的小事 1 张；30 到 60 分钟 2 张；1 到 2 小时 3 张；更大的作业或项目 4 到 6 张。我没写奖励时按这个估，不用问我。\n' +
-    '我没说清楚的地方，用最常见的默认值就行，不用问我。\n' +
-    '例子：\n每日｜背单词｜倒计时25｜满20分钟\n每周｜网课｜手动｜每周3次\n非必要｜整理书桌｜正计时\n特别｜交报告｜3券｜日期2026-12-05\n特别｜BOSS：补考｜4券｜日期2026-12-08｜条件14:00准时｜组名期末周｜全部完成奖2券\n特别｜支线：复习笔记｜2券｜日期2026-12-08｜组名期末周\n';
+  const IMPORT_PROMPT = '以后我发任务给你，你就整理成「学习抽卡银行」能导入的格式。只输出整理好的几行，放在一个代码块里，不要加别的说明。\n' +
+    '每行一个任务：分组｜名称｜选项……，字段之间用「｜」隔开，选项可以没有。\n' +
+    '分组只能写：每日、每周、非必要、特别。其中「特别」是一次性的事，做完拿奖励。\n' +
+    '特别任务最常用的写法：特别｜名称｜券数｜日期\n' +
+    '券数你按事情大小估：5 到 15 分钟的小事 1 张，30 到 60 分钟 2 张，1 到 2 小时 3 张，更大的 4 到 6 张。写成「2券」。\n' +
+    '日期写成「日期今天」「日期明天」「日期后天」，或者「日期12-05」。没有日期就不写。\n' +
+    '每日、每周、非必要任务，需要时才加选项：倒计时25、番茄钟、手动、每周3次、满10分钟。每日、每周各最多 6 个。\n' +
+    '特别任务也可以不写券数，改写难度：难度小（1券）、难度中（2券）、难度大（3券）、难度BOSS（5券）。一件事可以拆成几步，写成「步骤查资料、写初稿、改稿」（用「、」隔开，全部勾完才算完成）。\n' +
+    '更少用的（需要才写）：特别任务可以加「条件xxx」「每天」；几件特别任务放一组，写同一个「组名xxx」，并可以加「全部完成奖2券」。\n' +
+    '我没说清楚的地方，用最常见的默认值，不要问我。\n' +
+    '例子：\n特别｜交报告｜3券｜日期明天\n特别｜复习笔记｜2券｜日期12-05\n每日｜背单词｜倒计时25\n每周｜网课｜手动｜每周3次\n';
   function copyPrompt() {
     const done = () => toast(tt('已复制。发给 AI 就行；也可以存进 AI 的自定义指令里，以后直接发任务。'), 5000), fail = () => toast(tt('没能自动复制。请到「导入任务」窗口里长按那段说明，选择复制。'), 5000);
     if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(IMPORT_PROMPT).then(done).catch(fail); return; }
@@ -1636,7 +1644,7 @@
           (t.manual ? '' : tt('，满 ') + t.threshold + tt(' 分钟')) + (t.target > 1 ? tt('，目标 ') + t.target + tt(' 次') : '') +
           (t.startDate ? tt('，开始 ') + esc(t.startDate) : '') + (t.endDate ? tt('，结束 ') + esc(t.endDate) : '') + '</span></div>').join('') + '</div>';
       if (nSp) h += '<div style="display:flex;flex-direction:column;gap:6px">' + r.specials.map(g => g.items.map(x => '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span><b>' + tt('特别') + '</b>　' + esc(x.name) + (g.name ? ' <span class="small muted">' + esc(g.name) + '</span>' : '') + '</span><span class="small muted">' + rewardText(x.min, x.tix) + (x.defaulted ? tt('（没写奖励，按 1 张）') : '') +
-          (g.repeat ? tt('，每天') : '') + (g.date ? tt('，') + esc(g.date) : '') + (x.cond ? tt('，条件：') + esc(x.cond) : '') + (g.bonusMin || g.bonusTix ? tt('，全部完成再 ') + rewardText(g.bonusMin, g.bonusTix) : '') + '</span></div>').join('')).join('') + '</div>';
+          (g.repeat ? tt('，每天') : '') + (g.date ? tt('，') + esc(g.date) : '') + (x.cond ? tt('，条件：') + esc(x.cond) : '') + (x.steps && x.steps.length ? tt('，步骤 ') + x.steps.length + tt(' 个') : '') + (g.bonusMin || g.bonusTix ? tt('，全部完成再 ') + rewardText(g.bonusMin, g.bonusTix) : '') + (x.ignored && x.ignored.length ? tt('（没用上：') + esc(x.ignored.join('、')) + tt('）') : '') + '</span></div>').join('')).join('') + '</div>';
       if (!total) h += tt('<p style="margin:0">没有可以添加的任务。</p>');
       if (r.skipped.length) h += tt('<p class="small muted" style="margin:0">跳过（已经有同名任务）：') + r.skipped.map(x => esc(x.name)).join('、') + '</p>';
       if (r.errors.length) h += tt('<p class="small" style="margin:0;color:var(--warn)">这几行看不懂，没有添加：</p>') + '<div class="small" style="display:flex;flex-direction:column;gap:4px">' +
@@ -1653,7 +1661,7 @@
     if (!total) { modal.step = 'in'; renderLayer(); return; }
     const u = begin(tt('导入任务：') + total + tt(' 个'));
     r.items.forEach(t => { S.seq = (S.seq || 0) + 1; S.tasks.push(L.newTask('t' + S.seq, t.name, t.group, { mode: t.mode, downMin: t.downMin, manual: t.manual, threshold: t.threshold, target: t.target, startDate: t.startDate, endDate: t.endDate })); });
-    r.specials.forEach(g => L.newSpecial(S, { name: g.name, date: g.date, repeat: g.repeat, bonusMin: g.bonusMin, bonusTix: g.bonusTix, items: g.items.map(x => ({ name: x.name, min: x.min, tix: x.tix, cond: x.cond })) }, Date.now()));
+    r.specials.forEach(g => L.newSpecial(S, { name: g.name, date: g.date, repeat: g.repeat, bonusMin: g.bonusMin, bonusTix: g.bonusTix, items: g.items.map(x => ({ name: x.name, min: x.min, tix: x.tix, cond: x.cond, steps: x.steps })) }, Date.now()));
     if (nSp) collapsed.special = false;
     const ev = L.settle(S); logAppend(ev); celebrate(ev);
     S.undo = u; save(); closeModal(); toastUndo(tt('已添加 ') + total + tt(' 个任务。'));
@@ -1790,8 +1798,10 @@
       modal = { type: 'sp-confirm', step: 'ask', gid: g.id, prog: { gid: g.id, to: Math.min(v, g.total) }, n: 1 + Math.floor(Math.random() * SPRITES) }; renderLayer();
     },
     'pg-tick': el => { modal = { type: 'sp-confirm', step: 'ask', gid: el.dataset.id, prog: { gid: el.dataset.id, iid: el.dataset.i }, n: 1 + Math.floor(Math.random() * SPRITES) }; renderLayer(); },
-    'sp-add': () => { modal = { type: 'sp-new', draft: { kind: 'normal', p: newProgDraft(), name: '', date: '', gap: false, gapDays: '3', gapAmt: '', gapType: 'min', bonus: '', bonusType: 'min', items: [{ name: '', amt: '', type: 'min', cond: '', showCond: false }] } }; renderLayer(); },
-    'sp-more': () => { spDraftRead(); modal.draft.items.push({ name: '', amt: '', type: 'min', cond: '', showCond: false }); renderLayer(); const n = modal.draft.items.length - 1, el = $('#sp-n' + n); if (el) el.focus(); },
+    'sp-add': () => { modal = { type: 'sp-new', draft: { kind: 'normal', p: newProgDraft(), name: '', date: '', gap: false, gapDays: '3', gapAmt: '', gapType: 'min', bonus: '', bonusType: 'min', items: [{ name: '', amt: '', type: 'min', cond: '', steps: '', showCond: false }] } }; renderLayer(); },
+    'sp-tier': el => { spDraftRead(); const it = modal.draft.items[Number(el.dataset.i)]; if (!it) return; it.amt = String(L.TIERS[el.dataset.k]); it.type = 'tix'; renderLayer(); },
+    'sp-step': el => { const x = L.findSpecialItem(S, el.dataset.i); if (!x) return; act(tt('勾选步骤：') + x.name, () => L.toggleStep(S, el.dataset.g, el.dataset.i, Number(el.dataset.s), Date.now())); save(); render(); },
+    'sp-more': () => { spDraftRead(); modal.draft.items.push({ name: '', amt: '', type: 'min', cond: '', steps: '', showCond: false }); renderLayer(); const n = modal.draft.items.length - 1, el = $('#sp-n' + n); if (el) el.focus(); },
     'sp-rm': el => { spDraftRead(); modal.draft.items.splice(Number(el.dataset.i), 1); renderLayer(); },
     'sp-cond': el => { spDraftRead(); modal.draft.items[Number(el.dataset.i)].showCond = true; renderLayer(); const c = $('#sp-c' + el.dataset.i); if (c) c.focus(); },
     'sp-save': spSave,
@@ -1805,7 +1815,7 @@
         name: g.name || '', date: g.date || '', repeat: g.repeat === 'daily', gap: g.repeat === 'gap',
         gapDays: String(g.gapDays || 3), gapAmt: amt(g.gapMin, g.gapTix), gapType: typ(g.gapMin, g.gapTix),
         bonus: amt(g.bonusMin, g.bonusTix), bonusType: typ(g.bonusMin, g.bonusTix),
-        items: g.items.map(x => ({ id: x.id, name: x.name, amt: amt(x.min, x.tix), type: typ(x.min, x.tix), cond: x.cond || '', showCond: !!x.cond }))
+        items: g.items.map(x => ({ id: x.id, name: x.name, amt: amt(x.min, x.tix), type: typ(x.min, x.tix), cond: x.cond || '', steps: (x.steps || []).map(q => q.name).join('\n'), showCond: !!x.cond }))
       } };
       renderLayer();
     },

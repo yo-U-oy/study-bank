@@ -55,6 +55,11 @@
 - 1.21.0 起分组「特别」也能导入（`parseSpecialLine`，一行一件事，「组名」相同的行合成一组；没写奖励默认 1 券；日期过去的拒绝；同日同名跳过）。进度条类特别任务、临时任务不在内。其余分组：每日、每周各最多 6 个（GROUP_CAP）；同名跳过；看不懂的行不加，并说明原因
 - 给 AI 的说明文字是 `IMPORT_PROMPT`（数据，不经过 tt）。改格式时三处要同步：解析、IMPORT_PROMPT、CHANGELOG
 
+## 3.4.2 特别任务的难度档位和步骤（1.22.0 起）
+- 档位只是新建、修改窗口里的快捷按钮（`L.TIERS`：小 1、中 2、大 3、BOSS 5 张券），不存进数据，存的还是 min / tix
+- 步骤存在任务项上：`item.steps = [{ name, done, doneDay }]`，没有步骤就没有这个字段。重复类（perDay）的步骤按 doneDay 记，所以每天自动重置。`L.toggleStep`、`L.stepsLeft`、`L.withSteps`；`completeSpecial` 在步骤没勾完时直接不发奖
+- 勾步骤不发奖，只有点「完成」才发。改格式时：解析（logic.js）、导入预览和添加（app.js 的 importHtml / importApply）、IMPORT_PROMPT 都要同步
+
 ## 3.5 界面文字与翻译（1.9.0 起）
 
 - 新加的界面文字一律写成 `tt('中文')`，并在 `i18n-en.js` 里补上英文。检查漏翻：在页面里设 `window.I18N_MISSING = new Set()`，切到英文点一遍，看里面收集到的片段。

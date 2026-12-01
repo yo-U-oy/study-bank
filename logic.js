@@ -374,12 +374,32 @@
   // 还剩几项（用来显示"还剩 N 项"）：进度任务没完成算 1 项
   function specialLeft(g, now) { return isProgress(g) ? (progDone(g) || !specialStarted(g, now) ? 0 : 1) : (specialStarted(g, now) ? g.items.filter(x => !specialDone(g, x, now)).length : 0); }
 
+  // ---------- 步骤清单、难度档位 ----------
+  const TIERS = { '小': 1, '中': 2, '大': 3, 'BOSS': 5 }; // 难度档位对应的抽奖券数
+  const STEP_MAX = 12;
+  // 把步骤名字列表合进任务项：同名的步骤保留原来的勾选状态；没有步骤就不留 steps 字段
+  function withSteps(item, names, old) {
+    const list = (names || []).map(x => String(x == null ? '' : (x.name != null ? x.name : x)).trim()).filter(Boolean).slice(0, STEP_MAX);
+    if (!list.length) { delete item.steps; return item; }
+    item.steps = list.map(n => { const o = (old || []).find(q => q.name === n); return o || { name: n, done: false, doneDay: null }; });
+    return item;
+  }
+  function stepDone(g, st, now) { return perDay(g) ? st.doneDay === dayKey(now) : !!st.done; }
+  function stepsLeft(g, it, now) { return (it.steps || []).filter(st => !stepDone(g, st, now)).length; }
+  // 勾选 / 取消勾选一个步骤；任务项已经完成、或还没到开始日期，不能再改
+  function toggleStep(state, gid, iid, idx, now) {
+    const g = (state.specials || []).find(x => x.id === gid); if (!g) return false;
+    const it = g.items.find(x => x.id === iid), st = it && it.steps && it.steps[idx];
+    if (!st || specialDone(g, it, now) || !specialStarted(g, now)) return false;
+    if (stepDone(g, st, now)) { st.done = false; st.doneDay = null; } else if (perDay(g)) st.doneDay = dayKey(now); else st.done = true;
+    return true;
+  }
   function newSpecial(state, spec, now) {
     if (spec.kind === 'progress') return newProgress(state, spec, now);
     state.seq = (state.seq || 0) + 1;
     const g = { id: 's' + state.seq, name: spec.name || '', date: spec.date || null, repeat: spec.repeat || null, bonusMin: spec.bonusMin || 0, bonusTix: spec.bonusTix || 0, bonusDone: false, bonusDay: null, created: dayKey(now), items: [] };
     if (g.repeat === 'gap') { g.gapDays = spec.gapDays || 3; g.gapMin = spec.gapMin || 0; g.gapTix = spec.gapTix || 0; g.lastDay = null; }
-    spec.items.forEach((it, i) => g.items.push({ id: g.id + '-' + (i + 1), name: it.name, min: it.min || 0, tix: it.tix || 0, cond: it.cond || '', sec: it.sec || 0, done: false, doneAt: null }));
+    spec.items.forEach((it, i) => g.items.push(withSteps({ id: g.id + '-' + (i + 1), name: it.name, min: it.min || 0, tix: it.tix || 0, cond: it.cond || '', sec: it.sec || 0, done: false, doneAt: null }, it.steps, null)));
     if (!Array.isArray(state.specials)) state.specials = [];
     state.specials.push(g); return g;
   }
@@ -417,7 +437,7 @@
   }
   function completeSpecial(state, gid, iid, now) {
     const ev = [], g = (state.specials || []).find(x => x.id === gid); if (!g) return ev;
-    const it = g.items.find(x => x.id === iid); if (!it || specialDone(g, it, now) || !specialStarted(g, now)) return ev;
+    const it = g.items.find(x => x.id === iid); if (!it || specialDone(g, it, now) || !specialStarted(g, now) || stepsLeft(g, it, now) > 0) return ev;
     const r = specialReward(g, it, now);
     if (perDay(g)) it.doneDay = dayKey(now); else it.done = true;
     if (g.repeat === 'gap') g.lastDay = dayKey(now);
@@ -442,8 +462,8 @@
     let n = old.reduce((a, x) => Math.max(a, parseInt(String(x.id).split('-').pop(), 10) || 0), 0);
     g.items = spec.items.map(it => {
       const o = it.id && old.find(x => x.id === it.id);
-      if (o) { o.name = it.name; o.min = it.min || 0; o.tix = it.tix || 0; o.cond = it.cond || ''; return o; }
-      n++; return { id: g.id + '-' + n, name: it.name, min: it.min || 0, tix: it.tix || 0, cond: it.cond || '', sec: 0, done: false, doneAt: null };
+      if (o) { o.name = it.name; o.min = it.min || 0; o.tix = it.tix || 0; o.cond = it.cond || ''; return withSteps(o, it.steps, o.steps); }
+      n++; return withSteps({ id: g.id + '-' + n, name: it.name, min: it.min || 0, tix: it.tix || 0, cond: it.cond || '', sec: 0, done: false, doneAt: null }, it.steps, null);
     });
     const nowPer = perDay(g);
     g.items.forEach(o => {
@@ -459,6 +479,17 @@
   const IMPORT_GROUPS = { '每日': 'daily', '每天': 'daily', 'daily': 'daily', '每周': 'weekly', 'weekly': 'weekly', '非必要': 'extra', 'extra': 'extra', '特别': 'special', '特别任务': 'special', 'special': 'special' };
   const GROUP_CAP = 6; // 每日、每周任务各最多 6 个（和手动添加时的限制一致）
   function validDate(s) { const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s; }
+  // 日期可以写 2026-12-05、12-05、12月5日，或者 今天、明天、后天（按 App 里的"今天"算）
+  function importDate(x, todayKey) {
+    if (!x || !todayKey) return null;
+    const add = n => new Date(Date.parse(todayKey + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+    if (x === '今天') return todayKey; if (x === '明天') return add(1); if (x === '后天') return add(2);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(x)) return validDate(x) ? x : null;
+    const m = x.match(/^(\d{1,2})[-\/月](\d{1,2})日?$/); if (!m) return null;
+    const pad = n => String(n).padStart(2, '0'); let y = +todayKey.slice(0, 4), d = y + '-' + pad(m[1]) + '-' + pad(m[2]);
+    if (!validDate(d)) return null; if (d < todayKey) { y++; d = y + '-' + pad(m[1]) + '-' + pad(m[2]); }
+    return validDate(d) ? d : null;
+  }
   function parseTaskImport(text, state) {
     const items = [], specials = [], errors = [], skipped = [], used = {}, names = {}, spByKey = {}, today = (state.today && state.today.key) || '';
     GROUPS.forEach(g => {
@@ -470,7 +501,7 @@
     // 特别任务：特别｜名称｜2券｜奖励30分钟｜日期2026-12-02｜每天｜条件……｜组名……｜全部完成奖2券
     // 没有「组名」的行各自成一组；组名相同的行放进同一组。没写奖励时按 1 张抽奖券。
     function parseSpecialLine(parts, name, n, bad) {
-      const it = { name, min: 0, tix: 0, cond: '' }; let gname = '', date = null, start = null, repeat = null, bMin = 0, bTix = 0, m;
+      const it = { name, min: 0, tix: 0, cond: '' }; let gname = '', date = null, start = null, repeat = null, bMin = 0, bTix = 0, m; const ignored = [];
       for (const o of parts.slice(2)) {
         const k = o.replace(/\s+/g, ''); if (!k) continue;
         if ((m = k.match(/^(\d+)(张)?(抽奖)?券$/))) { it.tix = +m[1]; if (it.tix < 1 || it.tix > 99) return bad('抽奖券要在 1 到 99 张之间'); }
@@ -478,11 +509,13 @@
         else if ((m = o.match(/^\s*条件\s*[:：]?\s*(.+)$/))) { it.cond = m[1].trim(); if (it.cond.length > 60) return bad('条件太长了（最多 60 个字）'); }
         else if ((m = o.match(/^\s*(组名|组)\s*[:：]?\s*(.+)$/))) gname = m[2].trim();
         else if ((m = k.match(/^全部完成再?奖(励)?(\d+)(张)?(抽奖)?(券|分钟|分)$/))) { if (/券$/.test(k)) bTix = +m[2]; else bMin = +m[2]; if (+m[2] < 1 || +m[2] > 999) return bad('全部完成的奖励要在 1 到 999 之间'); }
+        else if ((m = k.match(/^难度(小|中|大|BOSS)$/i))) it.tix = TIERS[m[1].toUpperCase() === 'BOSS' ? 'BOSS' : m[1]];
+        else if ((m = o.match(/^\s*步骤\s*[:：]?\s*(.+)$/))) { it.steps = m[1].split(/[、;；\/]/).map(x => x.trim()).filter(Boolean); if (!it.steps.length) return bad('步骤后面要写内容，用「、」隔开'); if (it.steps.length > STEP_MAX) return bad('步骤最多 12 个'); }
         else if (/^每天$/.test(k)) repeat = 'daily';
-        else if ((m = k.match(/^(日期|到期|结束|到|截止)[:：]?(\d{4}-\d{2}-\d{2})$/))) { if (!validDate(m[2])) return bad('日期不对：', m[2]); date = m[2]; }
-        else if ((m = k.match(/^(开始|从)[:：]?(\d{4}-\d{2}-\d{2})$/))) { if (!validDate(m[2])) return bad('日期不对：', m[2]); start = m[2]; }
+        else if ((m = k.match(/^(日期|到期|结束|到|截止)[:：]?(\d{4}-\d{2}-\d{2}|今天|明天|后天|\d{1,2}[-/月]\d{1,2}日?)$/))) { date = importDate(m[2], today); if (!date) return bad('日期不对：', m[2]); }
+        else if ((m = k.match(/^(开始|从)[:：]?(\d{4}-\d{2}-\d{2}|今天|明天|后天|\d{1,2}[-/月]\d{1,2}日?)$/))) { start = importDate(m[2], today); if (!start) return bad('日期不对：', m[2]); }
         else if (/^(手动|手动勾选|manual|正计时|up|番茄钟?|pomo|倒计时(\d+)?(分钟|分|min)?|down|(满|累计|阈值)\d+(分钟|分)?|(每天|每周|目标)?\d+次)$/i.test(k)) continue; // 特别任务用不上，当作没写
-        else return bad('看不懂这一项：', o);
+        else ignored.push(o);
       }
       if (!date) date = start;
       if (date && date < today) return bad('这个日期已经过去了，选今天或以后的日子');
@@ -497,7 +530,7 @@
       } else sp = spByKey[key] = { name: gname, date, repeat, bonusMin: bMin, bonusTix: bTix, items: [], fresh: true };
       const dupe = (state.specials || []).some(g => !g.repeat === !sp.repeat && (g.date || null) === (sp.date || null) && g.items.some(x => x.name === name)) || sp.items.some(x => x.name === name);
       if (dupe) { skipped.push({ n, name, why: '已经有同名任务' }); return; }
-      it.defaulted = defaulted; sp.items.push(it);
+      it.defaulted = defaulted; it.ignored = ignored; sp.items.push(it);
       if (sp.fresh) { sp.fresh = false; specials.push(sp); }
     }
     String(text || '').split(/\r?\n/).forEach((raw, i) => {
@@ -522,8 +555,8 @@
         else if (/^(手动|手动勾选|manual)$/i.test(k)) t.manual = true;
         else if ((m = k.match(/^(满|累计|阈值)(\d+)(分钟|分)?$/))) { t.threshold = +m[2]; if (t.threshold < 1 || t.threshold > 999) return bad('「满多少分钟」要在 1 到 999 之间'); }
         else if ((m = k.match(/^(每天|每周|目标)?(\d+)次$/))) { t.target = +m[2]; if (t.target < 1 || t.target > 99) return bad('目标次数要在 1 到 99 之间'); }
-        else if ((m = k.match(/^(开始|从)[:：]?(\d{4}-\d{2}-\d{2})$/))) { if (!validDate(m[2])) return bad('开始日期不对：', m[2]); t.startDate = m[2]; }
-        else if ((m = k.match(/^(结束|到|截止)[:：]?(\d{4}-\d{2}-\d{2})$/))) { if (!validDate(m[2])) return bad('结束日期不对：', m[2]); t.endDate = m[2]; }
+        else if ((m = k.match(/^(开始|从)[:：]?(\d{4}-\d{2}-\d{2}|今天|明天|后天|\d{1,2}[-/月]\d{1,2}日?)$/))) { t.startDate = importDate(m[2], today); if (!t.startDate) return bad('开始日期不对：', m[2]); }
+        else if ((m = k.match(/^(结束|到|截止)[:：]?(\d{4}-\d{2}-\d{2}|今天|明天|后天|\d{1,2}[-/月]\d{1,2}日?)$/))) { t.endDate = importDate(m[2], today); if (!t.endDate) return bad('结束日期不对：', m[2]); }
         else return bad('看不懂这一项：', o);
       }
       if (t.startDate && t.endDate && t.endDate < t.startDate) return bad('结束日期不能早于开始日期');
@@ -534,6 +567,6 @@
     return { items, specials: specials.filter(g => g.items.length).map(g => { delete g.fresh; return g; }), errors, skipped };
   }
 
-  const api = { parseTaskImport, migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, progCells, progReached, progDone, progressAdvance, progressTick, specialLeft };
+  const api = { TIERS, withSteps, stepDone, stepsLeft, toggleStep, parseTaskImport, migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, progCells, progReached, progDone, progressAdvance, progressTick, specialLeft };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

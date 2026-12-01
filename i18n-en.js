@@ -354,4 +354,11 @@ window.I18N_EN = {
   '抽奖券要在 1 到 99 张之间': 'Tickets must be between 1 and 99', '奖励的分钟数要在 1 到 999 之间': 'The reward minutes must be between 1 and 999',
   '条件太长了（最多 60 个字）': 'The condition is too long (60 characters at most)', '全部完成的奖励要在 1 到 999 之间': 'The all-done reward must be between 1 and 999',
   '日期不对：': 'Invalid date: ', '这个日期已经过去了，选今天或以后的日子': 'That date has passed. Pick today or a later day.', '同一组的日期要一样': 'Lines in the same group must have the same date',
+  '（没用上：': ' (not used: ', '）': ')',
+  // 难度档位、步骤清单
+  '档位': 'Level', '小': 'Small', '中': 'Medium', '大': 'Large',
+  '步骤（可不填，每行一个，全部勾完才能点完成）': 'Steps (optional, one per line; all must be checked before you can finish)',
+  ' 项的步骤最多 12 个。': ' can have 12 steps at most.', '勾选步骤：': 'Check step: ',
+  '步骤后面要写内容，用「、」隔开': 'Write the steps after 步骤, separated by 、', '步骤最多 12 个': 'At most 12 steps',
+  '，步骤 ': ', steps: ',
 };

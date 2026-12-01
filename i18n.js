@@ -35,6 +35,7 @@
     [/^特别任务全部完成：(.*)$/, 'All special tasks done: $1'],
     [/^特别任务全部完成$/, 'All special tasks done'],
     [/^特别任务：(.*)$/, 'Special task: $1'],
+    [/^准时奖：(.*)$/, 'On-time bonus: $1'],
     [/^玩游戏 (\d+) 分钟$/, 'Played $1 min'],
     [/^手动扣除游戏时间$/, 'Manual game time deduction'],
     [/^测试礼包$/, 'Welcome gift'],

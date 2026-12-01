@@ -361,4 +361,18 @@ window.I18N_EN = {
   ' 项的步骤最多 12 个。': ' can have 12 steps at most.', '勾选步骤：': 'Check step: ',
   '步骤后面要写内容，用「、」隔开': 'Write the steps after 步骤, separated by 、', '步骤最多 12 个': 'At most 12 steps',
   '，步骤 ': ', steps: ',
+  // 今日限时
+  '今日限时': 'Due today', '添加限时任务': 'Add a timed task', '准时完成再多 ': 'On time: ', ' 张券': ' tickets',
+  '今天有什么要赶在几点前做完的事？点右边的 + 加一个，准时完成多拿 1 张券。': 'Anything that must be done by a certain time today? Tap + to add it. Finishing on time earns 1 extra ticket.',
+  ' 小时 ': ' h ', ' 分': ' min', ' 前': ' ', ' 前（已过时，仍可完成）': ' (past due, you can still finish it)', ' 前，还剩 ': ', left: ',
+  '添加今日限时任务': 'Add a timed task for today',
+  '今天要赶在几点前做完的事。准时完成多拿 1 张券；过了时间也能完成，只是没有这张，不扣任何东西。': 'Something to finish by a certain time today. Finishing on time earns 1 extra ticket; after the time you can still finish it, you just do not get that ticket, and nothing is taken away.',
+  '几点前完成': 'Finish by', '从现在起': 'From now', '奖励档位': 'Reward level', '请写要做的事。': 'Please write what to do.', '请选几点前完成。': 'Please choose the time.',
+  '新建限时任务：': 'New timed task: ', '已添加限时任务。': 'Timed task added.',
+  '限时：几点前完成（可不填，要配合今天的日期）': 'Timed: finish by (optional, uses today\'s date)',
+  '填了会放进学习页最上面的「今日限时」，准时完成多拿 1 张券。不能和「每天重复」「按间隔天数」一起用。': 'Shows up in "Due today" at the top of the study page; finishing on time earns 1 extra ticket. Cannot be combined with "repeat daily" or "by interval".',
+  '限时不能和「每天重复」「按间隔天数」一起用。': 'A timed task cannot be combined with "repeat daily" or "by interval".',
+  '，': ', ', ' 前（限时）': ' (timed)',
+  '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
+  '比如：交作业': 'For example: hand in the assignment', '步骤（可不填，每行一个）': 'Steps (optional, one per line)', '添加': 'Add',
 };

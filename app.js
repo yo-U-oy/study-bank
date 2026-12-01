@@ -1,6 +1,6 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.22.0', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '1.23.0', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -692,14 +692,14 @@
     h += daylineHtml(now);
 
     // 学习页分两页：日常任务（每日、每周、非必要）和特别任务。点上方切换，或在任务区左右滑动
-    const today0 = L.dayKey(now), spLeft = (S.specials || []).reduce((a, g) => a + (L.isProgress(g) ? (g.due === today0 && !L.progDone(g) ? 1 : 0) : (!g.repeat && g.date === today0 ? g.items.filter(x => !x.done).length : 0)), 0); // 只数今天截止、还没做的
+    const today0 = L.dayKey(now), spLeft = (S.specials || []).reduce((a, g) => a + (L.isProgress(g) ? (g.due === today0 && !L.progDone(g) ? 1 : 0) : (!g.repeat && !L.isLimited(g) && g.date === today0 ? g.items.filter(x => !x.done).length : 0)), 0); // 只数今天截止、还没做的
     h += '<div class="segctl pagetabs" role="tablist">' +
       '<button role="tab" data-act="tpage" data-p="routine" aria-pressed="' + (todayPage !== 'special') + '">' + tt('日常任务') + '</button>' +
       '<button role="tab" data-act="tpage" data-p="special" aria-pressed="' + (todayPage === 'special') + '">' + tt('特别任务') + (spLeft ? ' <span class="badge num">' + spLeft + '</span>' : '') + '</button></div>';
     h += '<div class="pager' + (pageAnim ? ' ' + pageAnim : '') + '" id="pager">';
     pageAnim = '';
     if (todayPage === 'special') h += specialsHtml(now);
-    else L.GROUPS.forEach(g => {
+    else { h += limitedHtml(now); L.GROUPS.forEach(g => {
       const list = S.tasks.filter(x => x.group === g.id && !L.isEnded(S, x)), open = !collapsed[g.id];
       const adds = (S.scheduled || []).filter(q => q.type === 'task-add' && q.data.group === g.id);
       let meta = '';
@@ -713,7 +713,7 @@
       if (open) h += (list.length ? list.map(x => card(x, g, now)).join('') : (adds.length ? '' : tt('<p class="muted small" style="margin:0 0 0 16px">这里还没有任务。</p>'))) +
         adds.map(q => '<p class="small muted qadd">' + tt('# 加入：').replace('#', mdLabel(q.at)) + esc(q.data.name) + '</p>').join('');
       h += '</section>';
-    });
+    }); }
     h += '</div>';
     h += '<button class="btn" data-act="free"' + (t ? ' disabled' : '') + tt('>自由学习（不选任务，直接计时）</button>');
     return h;
@@ -764,16 +764,45 @@
 
   /* ---------- 特别任务 ---------- */
   const rewardText = (min, tix) => [min ? '+' + min + tt(' 分钟') : '', tix ? '+' + tix + tt(' 张券') : ''].filter(Boolean).join(' ');
-  function specialsHtml(now) {
-    const list = (S.specials || []).filter(g => L.specialVisible(g, now)), open = !collapsed.special;
-    let h = tt('<section class="group" data-g="special"><div class="ghead"><h2>特别任务</h2><span class="meta">') + '</span>' +
-      '<button class="icon" data-act="collapse" data-g="special" aria-label="' + (open ? tt('收起') : tt('展开')) + tt('特别任务">') + (open ? '&#8964;' : '&#8250;') + '</button>' +
-      tt('<button class="icon" data-act="sp-add" aria-label="新建特别任务">+</button></div>');
-    if (open) {
-      const spAdds = (S.scheduled || []).filter(q => q.type === 'sp-add');
-      if (!list.length && !spAdds.length) h += tt('<p class="muted small" style="margin:0 0 0 16px">想给自己定一件额外的事？点右边的 + 新建，完成后直接拿奖励。</p>');
-      h += spAdds.map(q => '<p class="small muted qadd">' + tt('# 加入：').replace('#', mdLabel(q.at)) + esc(q.data.spec.name || q.data.spec.items.map(i => i.name).join(tt('、'))) + '</p>').join('');
-      const cardFor = g => {
+  /* ---------- 今日限时任务：当天要赶在几点前做完的事，放在学习页最上面的专区 ---------- */
+  const limText = (ms, now) => {
+    const left = Math.ceil((ms - now) / 1000);
+    if (left <= 0) return '';
+    if (left >= 3600) return Math.floor(left / 3600) + tt(' 小时 ') + Math.floor(left % 3600 / 60) + tt(' 分');
+    if (left >= 600) return Math.ceil(left / 60) + tt(' 分钟');
+    return Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  };
+  function limTag(g, now, allDone) {
+    const ms = L.dueMs(g), late = now > ms;
+    return ' <span class="tag lim' + (allDone ? ' ok' : late ? ' late' : '') + '" data-due="' + ms + '" data-lim="' + (allDone ? 'done' : '') + '">' + limLabel(g, ms, now, allDone) + '</span>';
+  }
+  function limLabel(g, ms, now, allDone) {
+    if (allDone) return g.dueTime + tt(' 前');
+    return now > ms ? g.dueTime + tt(' 前（已过时，仍可完成）') : g.dueTime + tt(' 前，还剩 ') + limText(ms, now);
+  }
+  const limRank = (g, now) => g.items.every(x => L.specialDone(g, x, now)) ? 2 : now > L.dueMs(g) ? 1 : 0;
+  function limitedHtml(now) {
+    const today = L.dayKey(now), open = !collapsed.limited;
+    const list = (S.specials || []).filter(g => L.isLimited(g) && g.date === today).sort((a, b) => limRank(a, now) - limRank(b, now) || L.dueMs(a) - L.dueMs(b));
+    // 排序：还没过时的在上面，已过时的在后面，做完的在最下面；各自按截止时间排
+    const done = list.filter(g => g.items.every(x => L.specialDone(g, x, now))).length;
+    let h = '<section class="group" data-g="limited"><div class="ghead"><h2>' + tt('今日限时') + '</h2><span class="meta">' + (list.length ? tt('完成 ') + done + '/' + list.length : '') + '</span>' +
+      '<button class="icon" data-act="collapse" data-g="limited" aria-label="' + (open ? tt('收起') : tt('展开')) + tt('今日限时') + '">' + (open ? '&#8964;' : '&#8250;') + '</button>' +
+      '<button class="icon" data-act="lim-add" aria-label="' + tt('添加限时任务') + '">+</button></div>';
+    if (open) h += list.length ? list.map(g => spCard(g, now)).join('') : tt('<p class="muted small" style="margin:0 0 0 16px">今天有什么要赶在几点前做完的事？点右边的 + 加一个，准时完成多拿 1 张券。</p>');
+    return h + '</section>';
+  }
+  // 每秒更新倒计时；过了截止时间的，换成「已过时」的样子
+  function updateLimited(now) {
+    document.querySelectorAll('[data-due]').forEach(el => {
+      if (el.dataset.lim === 'done') return;
+      const ms = Number(el.dataset.due), g = (S.specials || []).find(x => x.dueTime && L.dueMs(x) === ms); if (!g) return;
+      const late = now > ms, was = el.classList.contains('late');
+      el.textContent = limLabel(g, ms, now, false); el.classList.toggle('late', late);
+      if (late && !was) renderMain(); // 刚过时：整块重画一次，去掉「准时完成再多 1 张券」那行
+    });
+  }
+  function spCard(g, now) {
         let h = '';
         if (L.isProgress(g)) return progCardHtml(g, now);
         const today = L.dayKey(now), multi = g.items.length > 1, started = L.specialStarted(g, now), allDone = started && g.items.every(x => L.specialDone(g, x, now));
@@ -782,6 +811,7 @@
         let tags = '';
         if (g.repeat === 'daily') tags += tt(' <span class="tag">每天</span>') + (started ? '' : ' <span class="tag">' + tt('从#开始').replace('#', g.date === L.nextDayKey(now) ? tt('明天') : g.date.slice(5).replace('-', '/')) + '</span>');
         else if (g.repeat === 'gap') tags += tt(' <span class="tag">按间隔</span>');
+        else if (L.isLimited(g)) tags += limTag(g, now, allDone);
         else if (g.date) tags += ' <span class="tag">' + (g.date === today ? tt('今天') : g.date.slice(5).replace('-', '/')) + '</span>';
         if (allDone) tags += tt(' <span class="tag ok">已完成</span>');
         queued('sp-edit', 'gid', g.id).forEach(q => { tags += ' <span class="tag">' + tt('# 修改').replace('#', mdLabel(q.at)) + '</span>'; });
@@ -797,6 +827,7 @@
           const running = S.timer && S.timer.taskId === x.id, sec = (x.sec || 0) + (running ? liveExtra(now) : 0);
           const xd = L.specialDone(g, x, now), rw = L.specialReward(g, x, now);
           let gapNote = '';
+          if (L.isLimited(g) && !xd && started && now <= L.dueMs(g)) gapNote += '<div class="small muted">' + tt('准时完成再多 ') + L.ONTIME_TIX + tt(' 张券') + '</div>';
           if (g.repeat === 'gap' && !xd) { const gd = L.specialGap(g, now); gapNote = '<div class="small muted">' + (gd === null ? tt('还没有完成记录，这次按较多的奖励') : tt('距上次完成 ') + gd + tt(' 天') + (gd <= g.gapDays ? tt('，在 ') + g.gapDays + tt(' 天之内，奖励更多') : '')) + '</div>'; }
           h += '<div class="spitem' + (xd ? ' done' : '') + '"><div class="grow"><div class="spname">' + esc(x.name) + '</div>' +
             (x.cond ? tt('<div class="small muted">条件：') + esc(x.cond) + '</div>' : '') + gapNote +
@@ -808,7 +839,17 @@
         if (multi && (g.bonusMin || g.bonusTix)) h += '<div class="spbonus small' + (bGot ? ' got' : '') + '">' + (g.repeat ? tt('每天') : '') + tt('全部完成再 <b class="num">') + rewardText(g.bonusMin, g.bonusTix) + '</b>' + (bGot ? tt('　已领取') : '') + '</div>';
         h += '</article>';
         return h;
-      };
+  }
+  function specialsHtml(now) {
+    const list = (S.specials || []).filter(g => L.specialVisible(g, now) && !(L.isLimited(g) && g.date === L.dayKey(now))), open = !collapsed.special;
+    let h = tt('<section class="group" data-g="special"><div class="ghead"><h2>特别任务</h2><span class="meta">') + '</span>' +
+      '<button class="icon" data-act="collapse" data-g="special" aria-label="' + (open ? tt('收起') : tt('展开')) + tt('特别任务">') + (open ? '&#8964;' : '&#8250;') + '</button>' +
+      tt('<button class="icon" data-act="sp-add" aria-label="新建特别任务">+</button></div>');
+    if (open) {
+      const spAdds = (S.scheduled || []).filter(q => q.type === 'sp-add');
+      if (!list.length && !spAdds.length) h += tt('<p class="muted small" style="margin:0 0 0 16px">想给自己定一件额外的事？点右边的 + 新建，完成后直接拿奖励。</p>');
+      h += spAdds.map(q => '<p class="small muted qadd">' + tt('# 加入：').replace('#', mdLabel(q.at)) + esc(q.data.spec.name || q.data.spec.items.map(i => i.name).join(tt('、'))) + '</p>').join('');
+      const cardFor = g => spCard(g, now);
       // 分类：每天（每天重复、按间隔）/ 待办（一次性）/ 长期（进度任务）；没做完的在上面、按日期排，今天做完的收在最下面
       const cat = g => L.isProgress(g) ? 'long' : g.repeat ? 'daily' : 'todo';
       const doneNow = g => L.isProgress(g) ? L.progDone(g) : (L.specialStarted(g, now) && g.items.every(x => L.specialDone(g, x, now)));
@@ -1018,7 +1059,7 @@
   function spDraftRead() {
     const m = modal; if (!m || m.type !== 'sp-new') return;
     if (m.draft.kind === 'progress') { progDraftRead(m.draft); const wr0 = whenRaw(); m.draft.when = wr0.sel; m.draft.whenDate = wr0.date; return; }
-    m.draft.name = $('#sp-name').value; m.draft.date = $('#sp-date').value; m.draft.repeat = $('#sp-rep').checked; const wr = whenRaw(); m.draft.when = wr.sel; m.draft.whenDate = wr.date; m.draft.gap = $('#sp-gap').checked;
+    m.draft.name = $('#sp-name').value; m.draft.date = $('#sp-date').value; m.draft.dueTime = ($('#sp-due') || {}).value || ''; m.draft.repeat = $('#sp-rep').checked; const wr = whenRaw(); m.draft.when = wr.sel; m.draft.whenDate = wr.date; m.draft.gap = $('#sp-gap').checked;
     m.draft.gapDays = $('#sp-gd').value; m.draft.gapAmt = $('#sp-ga').value; m.draft.gapType = $('#sp-gt').value;
     m.draft.bonus = $('#sp-bonus').value; m.draft.bonusType = $('#sp-btype').value;
     m.draft.items = m.draft.items.map((it, i) => ({ name: $('#sp-n' + i).value, amt: $('#sp-a' + i).value, type: $('#sp-t' + i).value, cond: $('#sp-c' + i).value, showCond: it.showCond || !!$('#sp-c' + i).value, steps: ($('#sp-s' + i) || {}).value || '', id: it.id }));
@@ -1030,6 +1071,7 @@
     let b = '<h3>' + (m.editId ? tt('修改特别任务') : tt('新建特别任务')) + '</h3>' + kindSeg(m) + '<p class="small muted" style="margin:0">' + (m.editId ? tt('改完点"保存修改"。已经完成的状态和领到的奖励不会变。') : tt('自己定一件或几件想做的事，完成后直接拿奖励。奖励多少由你决定。')) + '</p>' +
       tt('<div class="grid2"><label class="field">组名（可不填）<input type="text" id="sp-name" maxlength="30" placeholder="比如：11/19 特别任务" value="') + esc(d.name) + '"></label>' +
       tt('<label class="field">日期（可不填）<input type="date" id="sp-date" value="') + esc(d.date) + '"></label></div>' +
+      tt('<label class="field">限时：几点前完成（可不填，要配合今天的日期）<input type="time" id="sp-due" value="') + esc(d.dueTime || '') + tt('"></label><p class="small muted" style="margin:-4px 0 0">填了会放进学习页最上面的「今日限时」，准时完成多拿 1 张券。不能和「每天重复」「按间隔天数」一起用。</p>') +
       '<label class="check"><input type="checkbox" id="sp-rep"' + (d.repeat ? ' checked' : '') + tt('>每天重复（比如整理书桌，每天都能完成一次）</label>') +
       tt('<p class="small muted" style="margin:-4px 0 0">不重复时：填了日期，只在那一天显示，过了自动收起，不扣任何东西；不填就一直留到完成。<br>每天重复时：日期表示从哪天开始，不填就从今天开始。</p>') +
       '<label class="check"><input type="checkbox" id="sp-gap"' + (d.gap ? ' checked' : '') + tt('>按间隔天数给奖励（比如定期整理房间：越及时，奖励越多）</label>') +
@@ -1070,7 +1112,8 @@
       if (!(gapDays > 0)) { err.textContent = tt('"几天之内"要填大于 0 的数字。'); return; }
       if (!(gapAmt > 0)) { err.textContent = tt('"及时完成的奖励"要填大于 0 的数字。'); return; }
     }
-    const spec = { name: d.name.trim(), date: d.date || null, repeat: d.gap ? 'gap' : (d.repeat ? 'daily' : null), gapDays, gapMin: d.gapType === 'tix' ? 0 : gapAmt, gapTix: d.gapType === 'tix' ? gapAmt : 0, items, bonusMin: d.bonusType === 'tix' ? 0 : bonus, bonusTix: d.bonusType === 'tix' ? bonus : 0 };
+    if (d.dueTime && (d.repeat || d.gap)) { err.textContent = tt('限时不能和「每天重复」「按间隔天数」一起用。'); return; }
+    const spec = { dueTime: d.dueTime || null, name: d.name.trim(), date: d.date || null, repeat: d.gap ? 'gap' : (d.repeat ? 'daily' : null), gapDays, gapMin: d.gapType === 'tix' ? 0 : gapAmt, gapTix: d.gapType === 'tix' ? gapAmt : 0, items, bonusMin: d.bonusType === 'tix' ? 0 : bonus, bonusTix: d.bonusType === 'tix' ? bonus : 0 };
     const eg = modal.editId ? (S.specials || []).find(x => x.id === modal.editId) : null;
     if (modal.editId && !eg) { closeModal(); return; }
     const w = readWhen(err); if (!w) return;
@@ -1595,6 +1638,7 @@
     else if (m.type === 'deduct') b = tt('<h3>手动扣除游戏时间</h3><p class="muted small" style="margin:0">忘记开计时就玩了的时候用。现在余额 ') + fmtMin(S.bank) + tt('。</p><label class="field">扣除分钟数<input type="number" inputmode="numeric" min="1" id="ded"></label><label class="field">备注（选填）<input type="text" id="ded-note" maxlength="60" placeholder="比如：玩了哪个游戏"></label><p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="m-deduct">扣除</button><button class="btn ghost" data-act="m-close">取消</button></div>');
     else if (m.type === 'copy') b = tt('<h3>复制备份内容</h3><p class="muted small" style="margin:0">这里没法直接下载文件。请复制下面的内容，粘贴到一个文本文件里保存，文件名以 .json 结尾。</p><textarea id="copyta" readonly style="width:100%;height:160px;background:var(--ink);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px"></textarea><div class="row"><button class="btn primary" data-act="m-copy">复制</button><button class="btn ghost" data-act="m-close">关闭</button></div>');
     else if (m.type === 'import') b = importHtml();
+    else if (m.type === 'lim') b = limFormHtml(m);
     else if (m.type === 'task') {
       const x = m.task, isNew = !m.id, g = L.GROUPS.find(q => q.id === x.group), per = g.period;
       const note = '';
@@ -1622,6 +1666,7 @@
     '日期写成「日期今天」「日期明天」「日期后天」，或者「日期12-05」。没有日期就不写。\n' +
     '每日、每周、非必要任务，需要时才加选项：倒计时25、番茄钟、手动、每周3次、满10分钟。每日、每周各最多 6 个。\n' +
     '特别任务也可以不写券数，改写难度：难度小（1券）、难度中（2券）、难度大（3券）、难度BOSS（5券）。一件事可以拆成几步，写成「步骤查资料、写初稿、改稿」（用「、」隔开，全部勾完才算完成）。\n' +
+    '【限时】是当天要赶在几点前做完的事，会放进「今日限时」：限时｜名称｜截止16:00｜难度中。必须写截止时间；日期不写就是今天。\n' +
     '更少用的（需要才写）：特别任务可以加「条件xxx」「每天」；几件特别任务放一组，写同一个「组名xxx」，并可以加「全部完成奖2券」。\n' +
     '我没说清楚的地方，用最常见的默认值，不要问我。\n' +
     '例子：\n特别｜交报告｜3券｜日期明天\n特别｜复习笔记｜2券｜日期12-05\n每日｜背单词｜倒计时25\n每周｜网课｜手动｜每周3次\n';
@@ -1644,7 +1689,7 @@
           (t.manual ? '' : tt('，满 ') + t.threshold + tt(' 分钟')) + (t.target > 1 ? tt('，目标 ') + t.target + tt(' 次') : '') +
           (t.startDate ? tt('，开始 ') + esc(t.startDate) : '') + (t.endDate ? tt('，结束 ') + esc(t.endDate) : '') + '</span></div>').join('') + '</div>';
       if (nSp) h += '<div style="display:flex;flex-direction:column;gap:6px">' + r.specials.map(g => g.items.map(x => '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span><b>' + tt('特别') + '</b>　' + esc(x.name) + (g.name ? ' <span class="small muted">' + esc(g.name) + '</span>' : '') + '</span><span class="small muted">' + rewardText(x.min, x.tix) + (x.defaulted ? tt('（没写奖励，按 1 张）') : '') +
-          (g.repeat ? tt('，每天') : '') + (g.date ? tt('，') + esc(g.date) : '') + (x.cond ? tt('，条件：') + esc(x.cond) : '') + (x.steps && x.steps.length ? tt('，步骤 ') + x.steps.length + tt(' 个') : '') + (g.bonusMin || g.bonusTix ? tt('，全部完成再 ') + rewardText(g.bonusMin, g.bonusTix) : '') + (x.ignored && x.ignored.length ? tt('（没用上：') + esc(x.ignored.join('、')) + tt('）') : '') + '</span></div>').join('')).join('') + '</div>';
+          (g.repeat ? tt('，每天') : '') + (g.date ? tt('，') + esc(g.date) : '') + (g.dueTime ? tt('，') + g.dueTime + tt(' 前（限时）') : '') + (x.cond ? tt('，条件：') + esc(x.cond) : '') + (x.steps && x.steps.length ? tt('，步骤 ') + x.steps.length + tt(' 个') : '') + (g.bonusMin || g.bonusTix ? tt('，全部完成再 ') + rewardText(g.bonusMin, g.bonusTix) : '') + (x.ignored && x.ignored.length ? tt('（没用上：') + esc(x.ignored.join('、')) + tt('）') : '') + '</span></div>').join('')).join('') + '</div>';
       if (!total) h += tt('<p style="margin:0">没有可以添加的任务。</p>');
       if (r.skipped.length) h += tt('<p class="small muted" style="margin:0">跳过（已经有同名任务）：') + r.skipped.map(x => esc(x.name)).join('、') + '</p>';
       if (r.errors.length) h += tt('<p class="small" style="margin:0;color:var(--warn)">这几行看不懂，没有添加：</p>') + '<div class="small" style="display:flex;flex-direction:column;gap:4px">' +
@@ -1661,10 +1706,32 @@
     if (!total) { modal.step = 'in'; renderLayer(); return; }
     const u = begin(tt('导入任务：') + total + tt(' 个'));
     r.items.forEach(t => { S.seq = (S.seq || 0) + 1; S.tasks.push(L.newTask('t' + S.seq, t.name, t.group, { mode: t.mode, downMin: t.downMin, manual: t.manual, threshold: t.threshold, target: t.target, startDate: t.startDate, endDate: t.endDate })); });
-    r.specials.forEach(g => L.newSpecial(S, { name: g.name, date: g.date, repeat: g.repeat, bonusMin: g.bonusMin, bonusTix: g.bonusTix, items: g.items.map(x => ({ name: x.name, min: x.min, tix: x.tix, cond: x.cond, steps: x.steps })) }, Date.now()));
+    r.specials.forEach(g => L.newSpecial(S, { name: g.name, date: g.date, dueTime: g.dueTime, repeat: g.repeat, bonusMin: g.bonusMin, bonusTix: g.bonusTix, items: g.items.map(x => ({ name: x.name, min: x.min, tix: x.tix, cond: x.cond, steps: x.steps })) }, Date.now()));
     if (nSp) collapsed.special = false;
     const ev = L.settle(S); logAppend(ev); celebrate(ev);
     S.undo = u; save(); closeModal(); toastUndo(tt('已添加 ') + total + tt(' 个任务。'));
+  }
+  // 限时任务的添加窗口：名字、几点前、档位，步骤可不填
+  const hhmm = ms => { const d = new Date(ms + 9 * 3600e3); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
+  function limFormHtml(m) {
+    const d = m.draft;
+    return tt('<h3>添加今日限时任务</h3><p class="muted small" style="margin:0">今天要赶在几点前做完的事。准时完成多拿 1 张券；过了时间也能完成，只是没有这张，不扣任何东西。</p>') +
+      tt('<label class="field">要做的事') + '<input type="text" id="lim-n" maxlength="40" placeholder="' + tt('比如：交作业') + '" value="' + esc(d.name) + '"></label>' +
+      tt('<label class="field">几点前完成<input type="time" id="lim-t" value="') + esc(d.time) + '"></label>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="small muted">' + tt('从现在起') + '</span>' + [30, 60, 120, 180].map(x => '<button class="btn ghost sm" data-act="lim-chip" data-m="' + x + '">' + (x < 60 ? x + tt(' 分钟') : x / 60 + tt(' 小时')) + '</button>').join('') + '</div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="small muted">' + tt('奖励档位') + '</span>' + Object.keys(L.TIERS).map(k => '<button class="btn sm' + (d.tix === L.TIERS[k] ? ' primary' : ' ghost') + '" data-act="lim-tier" data-k="' + k + '">' + (k === 'BOSS' ? 'BOSS' : tt(k)) + ' ' + L.TIERS[k] + tt('张券') + '</button>').join('') + '</div>' +
+      tt('<label class="field">步骤（可不填，每行一个）') + '<textarea id="lim-s" rows="3" maxlength="500" placeholder="查资料&#10;写初稿&#10;改稿" style="width:100%">' + esc(d.steps) + '</textarea></label>' +
+      '<p class="small" id="merr" style="margin:0;color:var(--warn)"></p>' + tt('<div class="row"><button class="btn primary" data-act="lim-save">添加</button><button class="btn ghost" data-act="m-close">取消</button></div>');
+  }
+  function limDraftRead() { const m = modal; if (!m || m.type !== 'lim') return; const d = m.draft; d.name = ($('#lim-n') || {}).value || ''; d.time = ($('#lim-t') || {}).value || ''; d.steps = ($('#lim-s') || {}).value || ''; }
+  function limSave() {
+    limDraftRead(); const d = modal.draft, err = $('#merr'), name = d.name.trim(), now = Date.now();
+    if (!name) { err.textContent = tt('请写要做的事。'); return; }
+    if (!/^\d{2}:\d{2}$/.test(d.time)) { err.textContent = tt('请选几点前完成。'); return; }
+    const steps = d.steps.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    if (steps.length > 12) { err.textContent = tt('步骤最多 12 个。'); return; }
+    act(tt('新建限时任务：') + name, () => L.newSpecial(S, { name: '', date: L.dayKey(now), dueTime: d.time, items: [{ name, min: 0, tix: d.tix, cond: '', steps }] }, now));
+    collapsed.limited = false; todayPage = 'routine'; save(); closeModal(); toastUndo(tt('已添加限时任务。'));
   }
   function saveTask() {
     const m = modal, name = $('#t-name').value.trim(), err = $('#merr');
@@ -1812,7 +1879,7 @@
       if (L.isProgress(g)) { modal = { type: 'sp-new', editId: g.id, draft: { kind: 'progress', lockMode: true, p: progDraftFrom(g), items: [] } }; renderLayer(); return; }
       const amt = (min, tix) => String(tix || min || ''), typ = (min, tix) => (tix ? 'tix' : 'min');
       modal = { type: 'sp-new', editId: g.id, draft: {
-        name: g.name || '', date: g.date || '', repeat: g.repeat === 'daily', gap: g.repeat === 'gap',
+        name: g.name || '', date: g.date || '', dueTime: g.dueTime || '', repeat: g.repeat === 'daily', gap: g.repeat === 'gap',
         gapDays: String(g.gapDays || 3), gapAmt: amt(g.gapMin, g.gapTix), gapType: typ(g.gapMin, g.gapTix),
         bonus: amt(g.bonusMin, g.bonusTix), bonusType: typ(g.bonusMin, g.bonusTix),
         items: g.items.map(x => ({ id: x.id, name: x.name, amt: amt(x.min, x.tix), type: typ(x.min, x.tix), cond: x.cond || '', steps: (x.steps || []).map(q => q.name).join('\n'), showCond: !!x.cond }))
@@ -1899,6 +1966,10 @@
     },
     'm-copy': async () => { try { await navigator.clipboard.writeText(modal.data); toast(tt('已复制。')); } catch (e) { const ta = $('#copyta'); ta.focus(); ta.select(); toast(tt('请手动全选并复制。')); } },
     'm-task-save': saveTask, 'm-task-del': deleteTask,
+    'lim-add': () => { const t = Date.now() + 3600e3; modal = { type: 'lim', draft: { name: '', time: hhmm(t - t % 300000 + 300000), tix: 1, steps: '' } }; renderLayer(); const n = $('#lim-n'); if (n) n.focus(); },
+    'lim-chip': el => { limDraftRead(); const t = Date.now() + Number(el.dataset.m) * 60000; modal.draft.time = hhmm(t - t % 60000 + 60000); renderLayer(); },
+    'lim-tier': el => { limDraftRead(); modal.draft.tix = L.TIERS[el.dataset.k]; renderLayer(); },
+    'lim-save': limSave,
     'imp-open': () => { modal = { type: 'import', step: 'in', text: '' }; renderLayer(); const n = $('#imp-text'); if (n) n.focus(); },
     'imp-preview': () => { const n = $('#imp-text'); if (n) modal.text = n.value; modal.step = 'preview'; renderLayer(); },
     'imp-back': () => { modal.step = 'in'; renderLayer(); },
@@ -1924,6 +1995,7 @@
     if (phase !== 'ready' || !S) return;
     const now = Date.now();
     if (checkRollover(now)) render();
+    updateLimited(now);
     if (S.timer) {
       updateClock(now); checkLong(now); tryCheckpoint(now); checkRemind(now);
       const m = Math.floor(now / 60000);

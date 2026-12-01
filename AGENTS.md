@@ -60,6 +60,12 @@
 - 步骤存在任务项上：`item.steps = [{ name, done, doneDay }]`，没有步骤就没有这个字段。重复类（perDay）的步骤按 doneDay 记，所以每天自动重置。`L.toggleStep`、`L.stepsLeft`、`L.withSteps`；`completeSpecial` 在步骤没勾完时直接不发奖
 - 勾步骤不发奖，只有点「完成」才发。改格式时：解析（logic.js）、导入预览和添加（app.js 的 importHtml / importApply）、IMPORT_PROMPT 都要同步
 
+## 3.4.3 今日限时（1.23.0 起）
+- 限时任务就是普通特别任务加一个组上的 `dueTime: 'HH:MM'`（注意进度类特别任务本来就有 `due` 日期字段，别混用）。`L.isLimited(g)`、`L.dueMs(g)`（0:00 到 3:59 算第二天的凌晨，因为一天从 4 点开始）。不能和每天重复、按间隔天数同时用
+- `completeSpecial`：在 dueMs 之前完成，额外发 `ONTIME_TIX`（1 张）并记「准时奖：名字」；过了时间不发这一张，其余不变。任何情况下都不扣东西
+- 界面：`limitedHtml`（学习页日常任务页最上面的专区，今天的限时任务只在这里显示，特别任务页和徽标数字都排除它）、`limFormHtml`（快速添加）、`updateLimited`（每秒更新倒计时，刚过时就重画一次）。卡片复用 `spCard`
+- 导入：分组「限时」（必须有截止时间）；特别任务行里写「16:00前」「截止16:00」也算
+
 ## 3.5 界面文字与翻译（1.9.0 起）
 
 - 新加的界面文字一律写成 `tt('中文')`，并在 `i18n-en.js` 里补上英文。检查漏翻：在页面里设 `window.I18N_MISSING = new Set()`，切到英文点一遍，看里面收集到的片段。

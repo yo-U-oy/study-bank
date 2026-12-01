@@ -398,6 +398,7 @@
     if (spec.kind === 'progress') return newProgress(state, spec, now);
     state.seq = (state.seq || 0) + 1;
     const g = { id: 's' + state.seq, name: spec.name || '', date: spec.date || null, repeat: spec.repeat || null, bonusMin: spec.bonusMin || 0, bonusTix: spec.bonusTix || 0, bonusDone: false, bonusDay: null, created: dayKey(now), items: [] };
+    if (spec.dueTime && /^\d{2}:\d{2}$/.test(spec.dueTime) && !g.repeat) { g.dueTime = spec.dueTime; if (!g.date) g.date = dayKey(now); }
     if (g.repeat === 'gap') { g.gapDays = spec.gapDays || 3; g.gapMin = spec.gapMin || 0; g.gapTix = spec.gapTix || 0; g.lastDay = null; }
     spec.items.forEach((it, i) => g.items.push(withSteps({ id: g.id + '-' + (i + 1), name: it.name, min: it.min || 0, tix: it.tix || 0, cond: it.cond || '', sec: it.sec || 0, done: false, doneAt: null }, it.steps, null)));
     if (!Array.isArray(state.specials)) state.specials = [];
@@ -435,6 +436,15 @@
     }
     return { min: it.min || 0, tix: it.tix || 0 };
   }
+  // ---------- 限时任务：给当天的特别任务定一个截止时间，赶在这之前完成多拿 1 张抽奖券（过了时间照样能完成，只是没有这张，不扣任何东西）----------
+  const ONTIME_TIX = 1;
+  function isLimited(g) { return !isProgress(g) && !!g.dueTime && !g.repeat; }
+  // 截止时刻（毫秒）：一天从凌晨 4 点开始，所以 0:00 到 3:59 的截止时间算在这一天的"夜里"，也就是日历上的第二天
+  function dueMs(g) {
+    if (!g.dueTime || !g.date) return null;
+    const h = +g.dueTime.slice(0, 2), m = +g.dueTime.slice(3, 5);
+    return Date.parse(g.date + 'T00:00:00Z') - 9 * 3600e3 + (h * 60 + m + (h < 4 ? 1440 : 0)) * 60e3;
+  }
   function completeSpecial(state, gid, iid, now) {
     const ev = [], g = (state.specials || []).find(x => x.id === gid); if (!g) return ev;
     const it = g.items.find(x => x.id === iid); if (!it || specialDone(g, it, now) || !specialStarted(g, now) || stepsLeft(g, it, now) > 0) return ev;
@@ -443,6 +453,7 @@
     if (g.repeat === 'gap') g.lastDay = dayKey(now);
     it.doneAt = now;
     give(state, ev, '特别任务：' + it.name, r.min, r.tix);
+    if (isLimited(g) && now <= dueMs(g)) give(state, ev, '准时奖：' + it.name, 0, ONTIME_TIX);
     const bonusTaken = perDay(g) ? g.bonusDay === dayKey(now) : g.bonusDone;
     if (g.items.length > 1 && !bonusTaken && g.items.every(x => specialDone(g, x, now)) && (g.bonusMin || g.bonusTix)) {
       if (perDay(g)) g.bonusDay = dayKey(now); else g.bonusDone = true;
@@ -458,6 +469,7 @@
     const wasPer = perDay(g), today = dayKey(now), old = g.items;
     g.name = spec.name || ''; g.date = spec.date || null; g.repeat = spec.repeat || null;
     g.bonusMin = spec.bonusMin || 0; g.bonusTix = spec.bonusTix || 0;
+    if (spec.dueTime && /^\d{2}:\d{2}$/.test(spec.dueTime) && !g.repeat) { g.dueTime = spec.dueTime; if (!g.date) g.date = dayKey(now); } else delete g.dueTime;
     if (g.repeat === 'gap') { g.gapDays = spec.gapDays || 3; g.gapMin = spec.gapMin || 0; g.gapTix = spec.gapTix || 0; if (!g.lastDay) g.lastDay = null; }
     let n = old.reduce((a, x) => Math.max(a, parseInt(String(x.id).split('-').pop(), 10) || 0), 0);
     g.items = spec.items.map(it => {
@@ -476,7 +488,7 @@
   // ---------- 批量导入任务（AI 写好一段文字，粘贴进来）----------
   // 每行一个任务：分组｜名称｜选项｜选项……。分组：每日 / 每周 / 非必要。
   // 选项：正计时、倒计时25、番茄钟、手动、满10分钟、每天2次、每周3次、开始2026-12-10、结束2026-12-31
-  const IMPORT_GROUPS = { '每日': 'daily', '每天': 'daily', 'daily': 'daily', '每周': 'weekly', 'weekly': 'weekly', '非必要': 'extra', 'extra': 'extra', '特别': 'special', '特别任务': 'special', 'special': 'special' };
+  const IMPORT_GROUPS = { '每日': 'daily', '每天': 'daily', 'daily': 'daily', '每周': 'weekly', 'weekly': 'weekly', '非必要': 'extra', 'extra': 'extra', '特别': 'special', '特别任务': 'special', 'special': 'special', '限时': 'limited', '限时任务': 'limited' };
   const GROUP_CAP = 6; // 每日、每周任务各最多 6 个（和手动添加时的限制一致）
   function validDate(s) { const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s; }
   // 日期可以写 2026-12-05、12-05、12月5日，或者 今天、明天、后天（按 App 里的"今天"算）
@@ -500,8 +512,8 @@
 
     // 特别任务：特别｜名称｜2券｜奖励30分钟｜日期2026-12-02｜每天｜条件……｜组名……｜全部完成奖2券
     // 没有「组名」的行各自成一组；组名相同的行放进同一组。没写奖励时按 1 张抽奖券。
-    function parseSpecialLine(parts, name, n, bad) {
-      const it = { name, min: 0, tix: 0, cond: '' }; let gname = '', date = null, start = null, repeat = null, bMin = 0, bTix = 0, m; const ignored = [];
+    function parseSpecialLine(parts, name, n, bad, limited) {
+      const it = { name, min: 0, tix: 0, cond: '' }; let gname = '', date = null, start = null, repeat = null, bMin = 0, bTix = 0, m, dueTime = null; const ignored = [];
       for (const o of parts.slice(2)) {
         const k = o.replace(/\s+/g, ''); if (!k) continue;
         if ((m = k.match(/^(\d+)(张)?(抽奖)?券$/))) { it.tix = +m[1]; if (it.tix < 1 || it.tix > 99) return bad('抽奖券要在 1 到 99 张之间'); }
@@ -511,6 +523,7 @@
         else if ((m = k.match(/^全部完成再?奖(励)?(\d+)(张)?(抽奖)?(券|分钟|分)$/))) { if (/券$/.test(k)) bTix = +m[2]; else bMin = +m[2]; if (+m[2] < 1 || +m[2] > 999) return bad('全部完成的奖励要在 1 到 999 之间'); }
         else if ((m = k.match(/^难度(小|中|大|BOSS)$/i))) it.tix = TIERS[m[1].toUpperCase() === 'BOSS' ? 'BOSS' : m[1]];
         else if ((m = o.match(/^\s*步骤\s*[:：]?\s*(.+)$/))) { it.steps = m[1].split(/[、;；\/]/).map(x => x.trim()).filter(Boolean); if (!it.steps.length) return bad('步骤后面要写内容，用「、」隔开'); if (it.steps.length > STEP_MAX) return bad('步骤最多 12 个'); }
+        else if ((m = k.match(/^(?:(?:截止|限时|到)(\d{1,2})[:：](\d{2})|(\d{1,2})[:：](\d{2})前)$/))) { const hh = +(m[1] || m[3]), mm = +(m[2] || m[4]); if (hh > 23 || mm > 59) return bad('时间不对：', o); dueTime = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); }
         else if (/^每天$/.test(k)) repeat = 'daily';
         else if ((m = k.match(/^(日期|到期|结束|到|截止)[:：]?(\d{4}-\d{2}-\d{2}|今天|明天|后天|\d{1,2}[-/月]\d{1,2}日?)$/))) { date = importDate(m[2], today); if (!date) return bad('日期不对：', m[2]); }
         else if ((m = k.match(/^(开始|从)[:：]?(\d{4}-\d{2}-\d{2}|今天|明天|后天|\d{1,2}[-/月]\d{1,2}日?)$/))) { start = importDate(m[2], today); if (!start) return bad('日期不对：', m[2]); }
@@ -518,6 +531,9 @@
         else ignored.push(o);
       }
       if (!date) date = start;
+      if (limited && !dueTime) return bad('限时任务要写截止时间，比如：截止16:00');
+      if (dueTime && repeat) return bad('限时任务不能和「每天」一起用');
+      if (dueTime && !date) date = today;
       if (date && date < today) return bad('这个日期已经过去了，选今天或以后的日子');
       const defaulted = !it.min && !it.tix; if (defaulted) it.tix = 1;
       const key = gname || ('#' + n);
@@ -526,8 +542,9 @@
         if (date && sp.date && date !== sp.date) return bad('同一组的日期要一样');
         if (!!repeat !== !!sp.repeat && repeat) sp.repeat = 'daily';
         if (date && !sp.date) sp.date = date;
+        if (dueTime && !sp.dueTime) sp.dueTime = dueTime;
         if (bMin || bTix) { sp.bonusMin = bMin || sp.bonusMin; sp.bonusTix = bTix || sp.bonusTix; }
-      } else sp = spByKey[key] = { name: gname, date, repeat, bonusMin: bMin, bonusTix: bTix, items: [], fresh: true };
+      } else sp = spByKey[key] = { name: gname, date, repeat, bonusMin: bMin, bonusTix: bTix, dueTime, items: [], fresh: true };
       const dupe = (state.specials || []).some(g => !g.repeat === !sp.repeat && (g.date || null) === (sp.date || null) && g.items.some(x => x.name === name)) || sp.items.some(x => x.name === name);
       if (dupe) { skipped.push({ n, name, why: '已经有同名任务' }); return; }
       it.defaulted = defaulted; it.ignored = ignored; sp.items.push(it);
@@ -544,7 +561,7 @@
       if (!group) return bad('分组要写「每日」「每周」「非必要」或「特别」');
       const name = parts[1];
       if (name.length > 40) return bad('名称太长了（最多 40 个字）');
-      if (group === 'special') return parseSpecialLine(parts, name, i + 1, bad);
+      if (group === 'special' || group === 'limited') return parseSpecialLine(parts, name, i + 1, bad, group === 'limited');
       const t = { group, name, mode: 'up', downMin: 25, manual: false, threshold: 10, target: 1, startDate: null, endDate: null };
       for (const o of parts.slice(2)) {
         const k = o.replace(/\s+/g, ''); let m;
@@ -567,6 +584,6 @@
     return { items, specials: specials.filter(g => g.items.length).map(g => { delete g.fresh; return g; }), errors, skipped };
   }
 
-  const api = { TIERS, withSteps, stepDone, stepsLeft, toggleStep, parseTaskImport, migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, progCells, progReached, progDone, progressAdvance, progressTick, specialLeft };
+  const api = { isLimited, dueMs, ONTIME_TIX, TIERS, withSteps, stepDone, stepsLeft, toggleStep, parseTaskImport, migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, progCells, progReached, progDone, progressAdvance, progressTick, specialLeft };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

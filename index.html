@@ -265,7 +265,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .cal .h1,.cal .h2,.cal .h3{color:var(--text)} .cal .h4{color:#0b1220;font-weight:600}
 .hours svg{width:100%;height:auto;display:block}
 .hours line{stroke:var(--line)} .hours text{fill:var(--muted);font-size:10px}
-@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important}.circle .runes{animation:none}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-iteration-count:1!important}.circle .runes,.circle .mate,.cheer img,.cheer .rays,.spwho img,.slide-text{animation:none!important}.circle .mate.hop{animation:none!important}}
 .alarm{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(120,14,10,.92);animation:alarmflash 1.1s ease-in-out infinite}
 .alarm-box{width:min(92vw,380px);display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding:26px 20px;border:2px solid #ffcf8a;border-radius:8px;background:#1d0e0b;box-shadow:0 0 40px rgba(255,90,60,.6)}
 .alarm-box h2{margin:0;font-size:28px;color:#ffe2b0;font-family:var(--display);letter-spacing:.08em}

@@ -1,9 +1,11 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.17.1', APP_DATE = '2026-11-30'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '1.18.0', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
-  const main = $('#main'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
+  const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
+  // iPad 等大屏：宽度 >= 700px 且高度 >= 600px（手机横过来高度很小，不算）。这时多显示一块常驻面板 #side
+  const bigMQ = window.matchMedia ? window.matchMedia('(min-width:700px) and (min-height:600px)') : { matches: false };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clone = o => JSON.parse(JSON.stringify(o));
   const pad = n => String(n).padStart(2, '0');
@@ -249,7 +251,7 @@
       if (session) d.sessions.push(Object.assign({ a: aid }, session));
       await writeLog(k);
       if (ledgerKeys && !ledgerKeys.includes(k)) ledgerKeys.unshift(k);
-      if (logView()) renderMain();
+      if (logView()) renderMain(); else renderSide();
     }).catch(() => { toast(tt('这一笔流水没能写入记录，但余额已经正确保存。')); });
   }
 
@@ -390,7 +392,7 @@
         const d = await loadLog(k);
         const ne = d.entries.filter(e => !(e.a >= aid)), ns = d.sessions.filter(e => !(e.a >= aid));
         if (ne.length !== d.entries.length || ns.length !== d.sessions.length) { d.entries = ne; d.sessions = ns; await writeLog(k); }
-        if (logView()) renderMain();
+        if (logView()) renderMain(); else renderSide();
       }).catch(() => { });
     });
   }
@@ -513,7 +515,7 @@
   }
   function alarmClose() { if (alarmLoop) { clearInterval(alarmLoop); alarmLoop = null; } const el = $('#alarm'); if (el) el.remove(); }
   function updateClock(now) {
-    const t = S && S.timer, clock = $('#clock'), hint = $('#hint'), run = $('#runT');
+    const t = S && S.timer, clock = $('#clock'), hint = $('#hint'), run = $('#runT'), runS = $('#runS');
     if (!t) return;
     const el = L.elapsedSec(t, now);
     let text = fmtClock(el), tip = '', frac = 0;
@@ -537,6 +539,7 @@
     const arc = $('#arc'); if (arc) arc.setAttribute('stroke-dashoffset', (100 - frac * 100).toFixed(2));
     if (hint) hint.textContent = tip;
     if (run) run.textContent = text;
+    if (runS) runS.textContent = text;
   }
 
   /* ---------- 页面：今天 ---------- */
@@ -554,18 +557,19 @@
       '<button class="btn primary" data-act="play"' + (t ? ' disabled' : '') + tt('>开始游戏计时</button>') +
       tt('<button class="btn ghost" data-act="deduct">手动扣除</button></div></section>');
   }
-  function runningHtml() {
+  function runningHtml(id) {
     const t = S.timer; if (!t) return '';
-    return '<button class="running' + (t.kind === 'play' ? ' play' : '') + '" data-act="ov-open"><span class="grow">' + (t.paused ? tt('已暂停：') : tt('正在计时：')) + esc(nm(t.name)) + '</span><span class="t" id="runT"></span></button>';
+    return '<button class="running' + (t.kind === 'play' ? ' play' : '') + '" data-act="ov-open"><span class="grow">' + (t.paused ? tt('已暂停：') : tt('正在计时：')) + esc(nm(t.name)) + '</span><span class="t" id="' + (id || 'runT') + '"></span></button>';
   }
   function recentHtml() {
     const d = logCache[L.dayKey(Date.now())], list = d ? d.entries.slice(-8).reverse() : [];
-    return tt('<section class="sec"><div class="row spread"><h2>今天的流水</h2><button class="btn sm" data-act="tab" data-tab="ledger" data-back="draw">全部流水</button></div>') +
+    return tt('<section class="sec recent"><div class="row spread"><h2>今天的流水</h2><button class="btn sm" data-act="tab" data-tab="ledger" data-back="draw">全部流水</button></div>') +
       (list.length ? '<div>' + list.map(e => '<div class="entry"><span class="time">' + fmtTime(e.t) + '</span><span class="grow">' + esc(e.label) + '</span><span class="amt">' + amount(e) + '</span></div>').join('') + '</div>'
         : '<p class="muted small" style="margin:0">' + (ledgerKeys ? tt('今天还没有收入和支出。') : tt('正在读取')) + '</p>') + '</section>';
   }
-  function viewToday() {
-    const s = S.settings, d = S.today, now = Date.now(), t = S.timer;
+  // 今天的学习进度条（学习页和大屏的右侧面板都用它）
+  function daylineHtml(now) {
+    const s = S.settings, d = S.today;
     const live = d.totalSec + liveExtra(now), segSec = s.segMin * 60;
     let segs = '', nextTip, head;
     if (s.segCap > 0) {
@@ -580,11 +584,14 @@
       head = tt('时长券 ') + d.segs + tt(' 张');
       nextTip = tt('再学 ') + Math.max(1, Math.ceil((segSec - live % segSec) / 60)) + tt(' 分钟得 1 张抽奖券');
     }
+    return tt('<section class="dayline"><div class="row spread small"><span>今日经验 · 已学 <strong>') + Math.floor(live / 60) + tt('</strong> 分钟 · ') + head + '</span><span class="muted">' + nextTip + '</span></div><div class="segs">' + segs + '</div></section>';
+  }
+  function viewToday() {
+    const s = S.settings, d = S.today, now = Date.now(), t = S.timer;
     let h = banners();
     h += runningHtml();
-    if (false) h += '<button class="running' + (t.kind === 'play' ? ' play' : '') + '" data-act="ov-open"><span class="grow">' + (t.paused ? tt('已暂停：') : tt('正在计时：')) + esc(nm(t.name)) + '</span><span class="t" id="runT"></span></button>';
     h += buddyHtml(); // 学习页不放标题，让任务往上靠
-    h += tt('<section class="dayline"><div class="row spread small"><span>今日经验 · 已学 <strong>') + Math.floor(live / 60) + tt('</strong> 分钟 · ') + head + '</span><span class="muted">' + nextTip + '</span></div><div class="segs">' + segs + '</div></section>';
+    h += daylineHtml(now);
 
     // 学习页分两页：日常任务（每日、每周、非必要）和特别任务。点上方切换，或在任务区左右滑动
     const today0 = L.dayKey(now), spLeft = (S.specials || []).reduce((a, g) => a + (L.isProgress(g) ? (g.due === today0 && !L.progDone(g) ? 1 : 0) : (!g.repeat && g.date === today0 ? g.items.filter(x => !x.done).length : 0)), 0); // 只数今天截止、还没做的
@@ -1178,8 +1185,9 @@
         ledgerKeys = keys.sort().reverse();
       }
       await loadLog(today);
-      if (logView()) renderMain();
-    }).catch(() => { ledgerKeys = ledgerKeys || [today]; if (logView()) renderMain(); });
+      sideLoading = false;
+      if (logView()) renderMain(); else renderSide();
+    }).catch(() => { sideLoading = false; ledgerKeys = ledgerKeys || [today]; if (logView()) renderMain(); else renderSide(); });
   }
   function viewLedger() {
     if (!ledgerKeys) return tt('<div class="center"><p class="muted">正在读取流水</p></div>');
@@ -1549,12 +1557,25 @@
     const top = main.scrollTop;
     tabs.hidden = phase !== 'ready';
     if (phase === 'loading') return;
-    if (phase === 'onboard') { main.innerHTML = viewOnboard(); return; }
+    if (phase === 'onboard') { main.innerHTML = viewOnboard(); renderSide(); return; }
     main.innerHTML = ttPlural(view === 'draw' ? viewDraw() : view === 'stats' ? viewStats() : view === 'ledger' ? viewLedger() : view === 'settings' ? viewSettings() : viewToday());
     const cur = view === 'stats' || view === 'ledger' ? backTo : view;
     tabs.querySelectorAll('button').forEach(b => { if (b.dataset.tab === cur) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     main.scrollTop = top;
+    renderSide();
     partySetup();
+    updateClock(Date.now());
+  }
+  // 大屏的常驻面板：同伴、余额和抽奖券、正在计时、今日进度、最近流水（竖屏时只显示前几项，CSS 控制）
+  let sideLoading = false;
+  function renderSide() {
+    if (!side) return;
+    if (!bigMQ.matches || phase !== 'ready' || !S) { if (!side.hidden) { side.hidden = true; side.innerHTML = ''; } return; }
+    if (!ledgerKeys && !sideLoading) { sideLoading = true; openLedger(); } // 最近流水要先把流水读进来
+    const top = side.scrollTop;
+    side.hidden = false;
+    side.innerHTML = ttPlural(buddyHtml() + bankHtml() + runningHtml('runS') + daylineHtml(Date.now()) + recentHtml());
+    side.scrollTop = top;
     updateClock(Date.now());
   }
   function renderLayer() {
@@ -1685,7 +1706,7 @@
         const d = await loadLog(m.k), e = d.entries.find(x => x.t === m.t && (x.a || 0) === m.a && x.label === m.raw);
         if (!e) { toast(tt('找不到这一笔，可能已经被撤销了。')); return; }
         if (note) e.note = note; else delete e.note;
-        await writeLog(m.k); if (logView()) renderMain(); toast(note ? tt('备注已保存。') : tt('备注已删除。'));
+        await writeLog(m.k); if (logView()) renderMain(); else renderSide(); toast(note ? tt('备注已保存。') : tt('备注已删除。'));
       }).catch(() => toast(tt('备注没能保存。')));
     },
     'hist-pick': el => pickHist(Number(el.dataset.i)),
@@ -1721,10 +1742,14 @@
     if (S.timer) {
       updateClock(now); checkLong(now); tryCheckpoint(now); checkRemind(now);
       const m = Math.floor(now / 60000);
-      if (m !== lastMin) { lastMin = m; if (view === 'today' && !modal) renderMain(); }
+      if (m !== lastMin) { lastMin = m; if (!modal) { if (view === 'today') renderMain(); else renderSide(); } }
     }
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S && phase === 'ready') { checkRollover(Date.now()); render(); checkRemind(Date.now()); checkLong(Date.now()); } });
+
+  // 屏幕大小跨过大屏的界线时（比如 iPad 分屏、转屏）重新排一次
+  const onBig = () => { if (S && phase === 'ready') render(); };
+  if (bigMQ.addEventListener) bigMQ.addEventListener('change', onBig); else if (bigMQ.addListener) bigMQ.addListener(onBig);
 
   boot();
 })();

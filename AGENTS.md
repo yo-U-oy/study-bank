@@ -37,6 +37,15 @@
 - **同步到 GitHub（1.7.0 起，只上传）**：设置里填入作者自己的私有仓库和令牌（fine-grained token，只给那一个仓库的 Contents 读写权限）后，记账约 30 秒后把 `{app, v, exported, state, logs}`（与导出备份同格式）上传为仓库里的 `data.json`，每次上传是一个提交。配置存在 localStorage 的 `bank-gh-sync`，不进 state、不进备份。AI 要看作者的流水、做统计时，读那个私有仓库的 `data.json`（仓库名问作者，不要写进这个公开仓库）。
 - 历史：项目最早在 Claude artifact 里开发，1.8.0 后迁出成为现在的独立网页；当时的云端存储代码已在 1.16.2 删除。
 
+## 3.3 大屏排版（1.18.0 起）
+
+- 判断大屏：宽度 >= 700px 且高度 >= 600px（`index.html` 的媒体查询和 `app.js` 的 `bigMQ` 用同一个条件；手机横过来高度很小，不算大屏）。宽度 >= 1000px 是横屏排版：左边竖导航（`nav.tabs` 变成竖的），中间 `main`，右边常驻面板 `#side`；700–999px 是竖屏排版：顶部状态栏 `#side` + 底部导航。
+- `#side` 由 `renderSide()` 生成（同伴、`bankHtml`、`runningHtml('runS')`、`daylineHtml`、`recentHtml`），在 `renderMain()` 末尾、每分钟的计时刷新、写入流水后都会刷新。面板里已有的内容，主页面里用 CSS 隐藏（`main .buddy / .dayline / .running / .bank / .recent`），手机上不隐藏。
+- 面板里的计时时间用 `#runS`，主页面里的用 `#runT`，`updateClock()` 两个都更新；不要让同一个 id 在页面里出现两次。
+- 新加的主页面内容，如果面板里也有，要在大屏的 CSS 里隐藏其中一份；新加的全屏弹层要想一下大屏的尺寸（计时界面用 `--cs` 统一缩放）。
+- 屏幕大小跨过界线时 `bigMQ` 的 change 事件会重新 `render()`。
+- 手机、手机横屏、iPad 横屏和竖屏都要测：`test` 时用 Playwright 的 `viewport` 设成 390x844、844x390、1180x820、820x1180，并检查没有横向溢出。
+
 ## 3.4 设置页
 
 大板块用 `foldSection()` 包成可以折叠的 `<details>`，默认收起，打开状态记在 `foldOpen`（只在本次打开页面期间记住）。新增大板块时加进 `viewSettings()` 末尾的列表。

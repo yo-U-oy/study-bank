@@ -416,10 +416,71 @@ html[lang="en"] .inline>b{font-size:15px;overflow-wrap:anywhere}
 html[lang="en"] .prize .grade,html[lang="en"] .crit,html[lang="en"] .cheer .ctier{letter-spacing:.06em}
 .spitem{flex-wrap:wrap}
 .spitem>.grow{flex:1 1 9em;min-width:0}
+
+/* ---------- iPad 等大屏（1.18.0 起）----------
+   条件是宽度 >= 700px 且高度 >= 600px，手机横过来（高度很小）不算。
+   竖屏：顶部多一条状态栏，任务卡片分两列。横屏（宽度 >= 1000px）：左边竖导航，中间主页面，右边常驻面板。
+   手机（宽度 < 700px）完全不变。 */
+#side{display:none}
+@media (min-width:700px) and (min-height:600px){
+  #app{max-width:920px}
+  #side{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:10px 16px;align-items:start;padding:18px 18px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(199,155,75,.06),transparent)}
+  #side[hidden]{display:none}
+  #side .buddy{grid-column:1;grid-row:1 / span 2;align-self:center}
+  #side .bank{grid-column:2;grid-row:1}
+  #side .dayline{grid-column:2;grid-row:2}
+  #side .bank{padding:12px 14px;gap:8px}
+  #side .bank .amount{font-size:34px}
+  #side .running{grid-column:1 / -1;grid-row:3}
+  #side .recent{display:none}
+  /* 面板里有的内容，主页面里就不重复放 */
+  main .buddy,main .dayline,main .running,main .bank,main .recent{display:none}
+  main{padding:20px 22px 30px;gap:18px}
+  /* 任务卡片分两列；特别任务页的内容形式不一样，保持一列 */
+  .group[data-g="daily"],.group[data-g="weekly"],.group[data-g="temp"],.group[data-g="extra"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+  .group[data-g]>.ghead,.group[data-g]>p{grid-column:1 / -1}
+  .card .name{font-size:20px}
+  .small{font-size:14px}
+  .btn{min-height:48px}
+  .btn.sm{min-height:42px}
+  .icon{width:46px;height:46px}
+  nav.tabs button{padding:10px 4px 14px;font-size:14px}
+  nav.tabs svg{width:28px;height:28px}
+  .sheet{max-width:640px}
+  .pagehead h1{font-size:28px}
+}
+@media (min-width:1000px) and (min-height:600px){
+  #app{max-width:1500px;display:grid;grid-template-columns:104px minmax(0,1fr) 380px;grid-template-rows:minmax(0,1fr)}
+  nav.tabs{grid-column:1;grid-row:1;flex-direction:column;justify-content:flex-start;gap:10px;padding:22px 8px;border-top:0;border-right:1px solid var(--line);box-shadow:1px 0 0 rgba(199,155,75,.18);background:linear-gradient(90deg,#1b1612,#120f0d)}
+  nav.tabs button{flex:none;padding:14px 4px;gap:6px}
+  main{grid-column:2;grid-row:1;padding:24px 30px 40px}
+  #side{grid-column:3;grid-row:1;display:flex;flex-direction:column;align-items:stretch;gap:16px;overflow-y:auto;padding:22px 20px 30px;border-bottom:0;border-left:1px solid var(--line);background:linear-gradient(270deg,rgba(199,155,75,.05),transparent)}
+  #side[hidden]{display:none}
+  #side>*{flex-shrink:0}
+  #side .buddy,#side .bank,#side .dayline,#side .running{grid-column:auto;grid-row:auto}
+  #side .buddy img{height:132px}
+  #side .bank{padding:18px;gap:14px}
+  #side .bank .amount{font-size:44px}
+  #side .recent{display:flex}
+  #side .recent .entry{font-size:14px;padding:8px 0}
+  #side .recent .entry .notebtn{display:none}
+}
+
+/* 计时的全屏界面：大屏上放大，放在桌上也看得清。圆环、时间、任务名都按圆环的大小来缩放 */
+@media (min-width:700px) and (min-height:600px){
+  .overlay{--cs:min(60vh,60vw,620px);gap:28px}
+  .overlay .task{font-size:clamp(28px,4.2vmin,46px);max-width:24em}
+  .circle{width:var(--cs)}
+  .overlay .clock{font-size:calc(var(--cs) * .25)}
+  .overlay .hint{font-size:clamp(17px,2.4vmin,24px);max-width:30em}
+  .overlay .btn{min-height:64px;min-width:150px;font-size:20px;padding:0 30px}
+  .overlay .btn.sm{min-height:48px;min-width:0;font-size:16px;padding:0 20px}
+}
 </style>
 </head>
 <body>
 <div id="app">
+  <aside id="side" hidden aria-label="今天的概况"></aside>
   <main id="main"><div class="center"><h1>学习抽卡银行</h1><p class="muted" id="bootmsg">正在读取你的数据</p></div></main>
   <nav class="tabs" id="tabs" hidden>
     <button data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C6.5 4 9.5 4 12 5.8 14.5 4 17.5 4 20 5.5V19c-2.5-1.4-5.5-1.4-8 .5-2.5-1.9-5.5-1.9-8-.5z"/><path d="M12 5.8V19.5"/></svg>学习</button>

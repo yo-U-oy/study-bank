@@ -1,6 +1,6 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.20.1', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '1.21.0', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -1611,10 +1611,12 @@
   }
   const IMPORT_PROMPT = '以后我发任务给你，你就把它们整理成「学习抽卡银行」能导入的格式。每次只输出整理好的几行，放在一个代码块里，不要加别的说明。\n' +
     '格式：每行一个任务，字段之间用「｜」隔开：分组｜名称｜选项｜选项……（选项可以没有，也可以有好几个，每个选项占一个字段）\n' +
-    '分组只能写：每日、每周、非必要。\n' +
-    '选项可以写：正计时、倒计时25（分钟）、番茄钟、手动（不计时，只勾选）、满10分钟（累计多少分钟算完成一次）、每天2次 或 每周3次（目标次数）、开始2026-12-10、结束2026-12-31。\n' +
-    '每日任务和每周任务各最多 6 个。我没说清楚的地方，用最常见的默认值就行，不用问我。\n' +
-    '例子：\n每日｜背单词｜倒计时25｜满20分钟\n每周｜网课｜手动｜每周3次\n非必要｜整理书桌｜正计时\n';
+    '分组只能写：每日、每周、非必要、特别。\n' +
+    '【每日 / 每周 / 非必要】选项：正计时、倒计时25（分钟）、番茄钟、手动（不计时，只勾选）、满10分钟（累计多少分钟算完成一次）、每天2次 或 每周3次（目标次数）、开始2026-12-10、结束2026-12-31。每日任务和每周任务各最多 6 个。\n' +
+    '【特别】是一次性或临时的事，做完拿奖励。选项：2券（完成后拿几张抽奖券）、奖励30分钟（拿游戏时间，一般不用）、日期2026-12-02（哪天做；不写就一直显示到做完）、每天（每天重复）、条件xxx（完成的条件，选填）、组名xxx（几件事放在一起时，写同一个组名）、全部完成奖2券（同一组全部做完再多拿的奖励，选填）。\n' +
+    '特别任务的券数按事情大小估：1 张抽奖券约等于 20 分钟游戏时间。5 到 15 分钟的小事 1 张；30 到 60 分钟 2 张；1 到 2 小时 3 张；更大的作业或项目 4 到 6 张。我没写奖励时按这个估，不用问我。\n' +
+    '我没说清楚的地方，用最常见的默认值就行，不用问我。\n' +
+    '例子：\n每日｜背单词｜倒计时25｜满20分钟\n每周｜网课｜手动｜每周3次\n非必要｜整理书桌｜正计时\n特别｜交报告｜3券｜日期2026-12-05\n特别｜BOSS：补考｜4券｜日期2026-12-08｜条件14:00准时｜组名期末周｜全部完成奖2券\n特别｜支线：复习笔记｜2券｜日期2026-12-08｜组名期末周\n';
   function copyPrompt() {
     const done = () => toast(tt('已复制。发给 AI 就行；也可以存进 AI 的自定义指令里，以后直接发任务。'), 5000), fail = () => toast(tt('没能自动复制。请到「导入任务」窗口里长按那段说明，选择复制。'), 5000);
     if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(IMPORT_PROMPT).then(done).catch(fail); return; }
@@ -1626,16 +1628,20 @@
     if (m.step === 'preview') {
       const r = L.parseTaskImport(m.text, S), gname = id => tt(L.GROUPS.find(g => g.id === id).name);
       const mode = t => t.manual ? tt('手动勾选') : t.mode === 'down' ? tt('倒计时 ') + t.downMin + tt(' 分钟') : t.mode === 'pomo' ? tt('番茄钟') : tt('正计时');
+      const nSp = r.specials.reduce((a, g) => a + g.items.length, 0), total = r.items.length + nSp;
       let h = tt('<h3>导入任务：确认</h3>');
-      if (r.items.length) h += tt('<p class="small" style="margin:0">将要添加 ') + r.items.length + tt(' 个任务：</p>') + '<div style="display:flex;flex-direction:column;gap:6px">' +
+      if (total) h += tt('<p class="small" style="margin:0">将要添加 ') + total + tt(' 个任务：</p>');
+      if (r.items.length) h += '<div style="display:flex;flex-direction:column;gap:6px">' +
         r.items.map(t => '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span><b>' + gname(t.group) + '</b>　' + esc(t.name) + '</span><span class="small muted">' + mode(t) +
           (t.manual ? '' : tt('，满 ') + t.threshold + tt(' 分钟')) + (t.target > 1 ? tt('，目标 ') + t.target + tt(' 次') : '') +
           (t.startDate ? tt('，开始 ') + esc(t.startDate) : '') + (t.endDate ? tt('，结束 ') + esc(t.endDate) : '') + '</span></div>').join('') + '</div>';
-      else h += tt('<p style="margin:0">没有可以添加的任务。</p>');
+      if (nSp) h += '<div style="display:flex;flex-direction:column;gap:6px">' + r.specials.map(g => g.items.map(x => '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span><b>' + tt('特别') + '</b>　' + esc(x.name) + (g.name ? ' <span class="small muted">' + esc(g.name) + '</span>' : '') + '</span><span class="small muted">' + rewardText(x.min, x.tix) + (x.defaulted ? tt('（没写奖励，按 1 张）') : '') +
+          (g.repeat ? tt('，每天') : '') + (g.date ? tt('，') + esc(g.date) : '') + (x.cond ? tt('，条件：') + esc(x.cond) : '') + (g.bonusMin || g.bonusTix ? tt('，全部完成再 ') + rewardText(g.bonusMin, g.bonusTix) : '') + '</span></div>').join('')).join('') + '</div>';
+      if (!total) h += tt('<p style="margin:0">没有可以添加的任务。</p>');
       if (r.skipped.length) h += tt('<p class="small muted" style="margin:0">跳过（已经有同名任务）：') + r.skipped.map(x => esc(x.name)).join('、') + '</p>';
       if (r.errors.length) h += tt('<p class="small" style="margin:0;color:var(--warn)">这几行看不懂，没有添加：</p>') + '<div class="small" style="display:flex;flex-direction:column;gap:4px">' +
         r.errors.map(e => '<div>' + tt('第 ') + e.n + tt(' 行：') + esc(e.text) + '<br><span class="muted">' + tt(e.why) + esc(e.bit) + '</span></div>').join('') + '</div>';
-      return h + '<div class="row">' + (r.items.length ? tt('<button class="btn primary" data-act="imp-ok">确认添加</button>') : '') + tt('<button class="btn ghost" data-act="imp-back">返回修改</button><button class="btn ghost" data-act="m-close">取消</button>') + '</div>';
+      return h + '<div class="row">' + (total ? tt('<button class="btn primary" data-act="imp-ok">确认添加</button>') : '') + tt('<button class="btn ghost" data-act="imp-back">返回修改</button><button class="btn ghost" data-act="m-close">取消</button>') + '</div>';
     }
     return tt('<h3>导入任务</h3><p class="muted small" style="margin:0">让 AI 按固定格式写好任务，复制后粘贴到下面。每行一个任务，添加前会先给你看一遍。</p>') +
       tt('<label class="field">任务文字') + '<textarea id="imp-text" rows="8" placeholder="每日｜背单词｜倒计时25｜满20分钟&#10;每周｜网课｜手动｜每周3次&#10;非必要｜整理书桌｜正计时" style="width:100%;resize:vertical">' + esc(m.text || '') + '</textarea></label>' +
@@ -1643,11 +1649,14 @@
       tt('<div class="row"><button class="btn primary" data-act="imp-preview">下一步：预览</button><button class="btn ghost" data-act="m-close">取消</button></div>');
   }
   function importApply() {
-    const r = L.parseTaskImport(modal.text, S); if (!r.items.length) { modal.step = 'in'; renderLayer(); return; }
-    const u = begin(tt('导入任务：') + r.items.length + tt(' 个'));
+    const r = L.parseTaskImport(modal.text, S), nSp = r.specials.reduce((a, g) => a + g.items.length, 0), total = r.items.length + nSp;
+    if (!total) { modal.step = 'in'; renderLayer(); return; }
+    const u = begin(tt('导入任务：') + total + tt(' 个'));
     r.items.forEach(t => { S.seq = (S.seq || 0) + 1; S.tasks.push(L.newTask('t' + S.seq, t.name, t.group, { mode: t.mode, downMin: t.downMin, manual: t.manual, threshold: t.threshold, target: t.target, startDate: t.startDate, endDate: t.endDate })); });
+    r.specials.forEach(g => L.newSpecial(S, { name: g.name, date: g.date, repeat: g.repeat, bonusMin: g.bonusMin, bonusTix: g.bonusTix, items: g.items.map(x => ({ name: x.name, min: x.min, tix: x.tix, cond: x.cond })) }, Date.now()));
+    if (nSp) collapsed.special = false;
     const ev = L.settle(S); logAppend(ev); celebrate(ev);
-    S.undo = u; save(); closeModal(); toastUndo(tt('已添加 ') + r.items.length + tt(' 个任务。'));
+    S.undo = u; save(); closeModal(); toastUndo(tt('已添加 ') + total + tt(' 个任务。'));
   }
   function saveTask() {
     const m = modal, name = $('#t-name').value.trim(), err = $('#merr');

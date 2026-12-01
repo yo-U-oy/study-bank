@@ -52,7 +52,7 @@
 
 ## 3.4.1 导入任务（1.20.0 起）
 - 解析在 logic.js 的 `parseTaskImport(text, state)`（纯函数）：每行「分组｜名称｜选项……」，返回 items / errors / skipped；界面在 app.js 的 `importHtml` / `importApply`（modal type `import`，两步：输入、预览）
-- 只导入每日、每周、非必要任务；特别任务、临时任务不在内。每日、每周各最多 6 个（GROUP_CAP）；同名跳过；看不懂的行不加，并说明原因
+- 1.21.0 起分组「特别」也能导入（`parseSpecialLine`，一行一件事，「组名」相同的行合成一组；没写奖励默认 1 券；日期过去的拒绝；同日同名跳过）。进度条类特别任务、临时任务不在内。其余分组：每日、每周各最多 6 个（GROUP_CAP）；同名跳过；看不懂的行不加，并说明原因
 - 给 AI 的说明文字是 `IMPORT_PROMPT`（数据，不经过 tt）。改格式时三处要同步：解析、IMPORT_PROMPT、CHANGELOG
 
 ## 3.5 界面文字与翻译（1.9.0 起）

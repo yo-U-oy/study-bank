@@ -342,7 +342,7 @@ window.I18N_EN = {
   '，满 ': ', ', '，目标 ': ', goal ', ' 次': ' times', '，开始 ': ', starts ', '，结束 ': ', ends ',
   '导入任务：': 'Import tasks: ', ' 个': '', '已添加 ': 'Added ', ' 个任务。': ' tasks.',
   '至少要写「分组｜名称」': 'Each line needs at least "group | name"',
-  '分组要写「每日」「每周」或「非必要」': 'The group must be 每日 (daily), 每周 (weekly) or 非必要 (optional)',
+  '分组要写「每日」「每周」「非必要」或「特别」': 'The group must be 每日 (daily), 每周 (weekly), 非必要 (optional) or 特别 (special)',
   '名称太长了（最多 40 个字）': 'The name is too long (40 characters at most)',
   '倒计时要在 1 到 999 分钟之间': 'A countdown must be between 1 and 999 minutes',
   '「满多少分钟」要在 1 到 999 之间': 'The minutes needed must be between 1 and 999',
@@ -350,4 +350,8 @@ window.I18N_EN = {
   '开始日期不对：': 'Invalid start date: ', '结束日期不对：': 'Invalid end date: ', '看不懂这一项：': 'Cannot read this item: ',
   '结束日期不能早于开始日期': 'The end date cannot be before the start date',
   '这个分组已经放满了（每日、每周任务各最多 6 个）': 'This group is full (6 tasks at most for daily and weekly)',
+  '特别': 'Special', '（没写奖励，按 1 张）': ' (no reward given, using 1 ticket)', '，每天': ', daily', '，': ', ', '，条件：': ', condition: ', '，全部完成再 ': ', all done: ',
+  '抽奖券要在 1 到 99 张之间': 'Tickets must be between 1 and 99', '奖励的分钟数要在 1 到 999 之间': 'The reward minutes must be between 1 and 999',
+  '条件太长了（最多 60 个字）': 'The condition is too long (60 characters at most)', '全部完成的奖励要在 1 到 999 之间': 'The all-done reward must be between 1 and 999',
+  '日期不对：': 'Invalid date: ', '这个日期已经过去了，选今天或以后的日子': 'That date has passed. Pick today or a later day.', '同一组的日期要一样': 'Lines in the same group must have the same date',
 };

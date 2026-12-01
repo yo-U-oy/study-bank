@@ -34,7 +34,7 @@
 
 - 网址：GitHub Pages，`https://yo-u-oy.github.io/study-bank/`，作者用手机"添加到主屏幕"当 App 用（PWA）。
 - 数据存在浏览器的 `localStorage`（键：`bank-local-state`、`bank-local-logs`），只在那台设备里。
-- **同步到 GitHub（1.7.0 起，只上传）**：设置里填入作者自己的私有仓库和令牌（fine-grained token，只给那一个仓库的 Contents 读写权限）后，记账约 30 秒后把 `{app, v, exported, state, logs}`（与导出备份同格式）上传为仓库里的 `data.json`，每次上传是一个提交。配置存在 localStorage 的 `bank-gh-sync`，不进 state、不进备份。AI 要看作者的流水、做统计时，读那个私有仓库的 `data.json`（仓库名问作者，不要写进这个公开仓库）。
+- **同步到 GitHub（1.7.0 起上传，1.19.0 起双向）**：设置里填入作者自己的私有仓库和令牌（fine-grained token，只给那一个仓库的 Contents 读写权限）后，手机、iPad 填同一个仓库就共用同一份数据（`data.json`，格式与导出备份一致，`{app, v, exported, state, logs}`，但 `state` 里没有 `timer / undo / hist / timerBase`）。配置存在 localStorage 的 `bank-gh-sync`（`{repo, token, lastOk, lastErr, baseSha, baseHash}`），不进 state、不进备份。AI 要看作者的流水、做统计时，读那个私有仓库的 `data.json`（仓库名问作者，不要写进这个公开仓库）。规则见下面 5「同步」。
 - 历史：项目最早在 Claude artifact 里开发，1.8.0 后迁出成为现在的独立网页；当时的云端存储代码已在 1.16.2 删除。
 
 ## 3.3 大屏排版（1.18.0 起）
@@ -69,6 +69,7 @@
 ## 5. 不能破坏的地方
 
 - **不要用旧数据覆盖新数据**：以前因为旧缓存覆盖新数据丢过一次余额。以后做多设备同步时，写入前要先确认远端没有更新的版本（比如 GitHub 的 `sha`）。
+- **同步（1.19.0 起）**：核心是**永远不去覆盖更新的数据**。`ghSync()` 每次先读远端 `data.json`（`ghRemote`，超过 1MB 时改读 blob），再按这个顺序判断（`ghSyncOnce`）：远端没有文件 → 上传；内容和这台一样 → 什么都不做；远端 sha 等于上次同步的 `baseSha` → 这台有新记录就上传，上传一定带上 sha，被别人抢先改过 GitHub 会返回 409/422，这时重新判断，不能硬写；远端变了且这台没有新记录 → 下载并替换（`ghApply`，替换前存 `bank-gh-undo`）；远端变了且这台也有新记录 → 冲突，弹窗让用户选，**不自动合并**。比较用 `syncHash`（键排序后算指纹，忽略 `timer / undo / hist / timerBase / act`）。计时只留在开始它的那台：不上传 `timer`，下载时丢掉远端的 `timer`，这台正在计时就先不下载、也不弹冲突窗。检查的时机：打开 App、从后台切回前台、记账后约 30 秒。远端文件读不懂（`app` 字段不对或不是 JSON）一律不覆盖。新增 state 字段如果是只属于这台设备的（像计时），要加进 `GH_LOCAL_ONLY`。改同步代码后要跑模拟两台设备的测试（假 GitHub，覆盖首次连接、下载、上传、三种冲突选择、409 抢先写、计时中、大文件、读不懂的文件、旧设置升级）。
 - **数据结构向后兼容**：state 有版本号 `v`（当前 7；第 5 版加入特别任务 `state.specials`，第 6 版把临时任务并入特别任务，第 7 版加入修改排队 `state.scheduled` 和任务的 `startDate / endDate`，去掉了 `pendingSettings`、任务的 `pending / activeFrom / endAt`）。改数据结构时在 `logic.js` 的 `migrate()` 里加升级步骤，不要让旧数据读不出来。
 - **日界线**：东京时间凌晨 4:00 算新的一天，每周从周一开始（`dayKey` / `weekKey`）。
 - **修改都要问生效时间（1.12.0 起）**：改奖励数值 / 奖池、增删改任务、增删改特别任务时，都要显示「什么时候生效？」（`whenHtml` / `readWhen`），选项是立即（默认）、下周一、自选日期。以后的日子用 `L.schedule()` 放进 `state.scheduled` 排队，换日时 `applyScheduled()` 按日期先后执行，可以排多条，设置页「准备生效的修改」可以取消。这是作者要求的：给自己时间适应新规则，防止一时冲动改规则。新增可修改的东西时也要接上这套。
@@ -83,7 +84,7 @@
 
 ## 6. 修改数据（不是功能）
 
-- 网页目前不会从 GitHub 下载数据，所以 AI 不能直接改作者手机里的数据。做法：拿私有仓库里最新的 `data.json`（或请作者导出备份），在上面修改，发回一个新的备份 JSON，请作者在设置里"导入备份"。
+- 1.19.0 起网页会从 GitHub 下载更新的数据（见 5「同步」），所以 AI 可以直接改私有仓库里的 `data.json`：作者的设备在打开或切回前台时会发现远端变了，没有未上传的新记录就自动下载，有就弹窗让作者选。改的时候必须保持 `{app:'study-gacha-bank', v:1, exported, state, logs}` 的格式（`app` 字段不对，网页会拒绝同步），`exported` 写成当前时间；余额 `state.bank` 和流水要一起改；改之前先读到最新的 `data.json`，不要拿旧的覆盖。作者正在计时或刚记过账的话，可能会进入冲突弹窗，提前告诉作者。下面这条是 1.19.0 之前的做法，仍然可用：拿私有仓库里最新的 `data.json`（或请作者导出备份），在上面修改，发回一个新的备份 JSON，请作者在设置里"导入备份"。
 - 导入会覆盖整份数据：提醒作者先更新到最新版本，导入前不要再记新的东西。先看 `data.json` 的同步时间，确认它是最新的。
 - 修改时余额 `state.bank` 和流水 `logs[日期].entries` 要一起改，保持一致。新增特别任务时用 `logic.js` 的 `newSpecial()` 生成，格式才不会错。
 - **个人数据备份文件不要提交到仓库**（`.gitignore` 已排除）。

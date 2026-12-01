@@ -1,6 +1,6 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.20.0', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '1.20.1', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -1460,7 +1460,7 @@
     h += tt('<section class="sec"><h2>奖池</h2><div class="inline small muted"><span>稀有度</span><span>概率 %</span><span>分钟</span></div>') +
       cur.pool.map((p, i) => '<div class="inline"><b class="t' + p.k + '" style="font-family:var(--display)">' + rName(p.k) + '</b><input type="number" inputmode="decimal" min="0" step="any" id="pool-p-' + i + '" value="' + p.p + '" aria-label="' + p.k + tt(' 赏概率"><input type="number" inputmode="decimal" min="0" step="any" id="pool-m-') + i + '" value="' + p.m + '" aria-label="' + p.k + tt(' 赏分钟"></div>')).join('') +
       whenHtml() + tt('<p class="small" id="seterr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="save-settings">保存设置</button><button class="btn ghost" data-act="reset-settings">填回默认值</button></div></section>');
-    h += tt('<section class="sec"><h2>导入任务</h2><p class="small muted" style="margin:0">让 AI 写好一段文字，粘贴进来，任务就自动加好了。</p><div class="row"><button class="btn" data-act="imp-open">导入任务</button></div></section>');
+    h += tt('<section class="sec"><h2>导入任务</h2><p class="small muted" style="margin:0">让 AI 写好一段文字，粘贴进来，任务就自动加好了。</p><div class="row"><button class="btn" data-act="imp-open">导入任务</button><button class="btn" data-act="imp-copy">复制给 AI 的说明</button></div></section>');
     h += tt('<section class="sec"><h2>备份</h2><p class="small muted" style="margin:0">') + tt('数据只保存在这台设备的这个浏览器里，换设备或清除 Safari 数据会丢失。') + tt('建议每周导出一次备份，存到“文件”App 或 iCloud，需要时再导入恢复。</p><div class="row">') +
       tt('<button class="btn" data-act="export">导出备份</button><label class="btn" for="importfile" tabindex="0">导入备份</label><input type="file" id="importfile" accept=".json,application/json" hidden></div></section>');
     h += langHtml();
@@ -1609,12 +1609,18 @@
     }
     return '<div class="scrim" data-act="m-scrim"><div class="sheet" role="dialog" aria-modal="true">' + b + '</div></div>';
   }
-  const IMPORT_PROMPT = '请把我下面给你的任务整理成固定格式。每行一个任务，字段之间用「｜」隔开，只输出这些行，不要加别的说明。\n' +
-    '格式：分组｜名称｜选项｜选项……（选项可以没有，也可以有好几个，每个选项占一个字段）\n' +
+  const IMPORT_PROMPT = '以后我发任务给你，你就把它们整理成「学习抽卡银行」能导入的格式。每次只输出整理好的几行，放在一个代码块里，不要加别的说明。\n' +
+    '格式：每行一个任务，字段之间用「｜」隔开：分组｜名称｜选项｜选项……（选项可以没有，也可以有好几个，每个选项占一个字段）\n' +
     '分组只能写：每日、每周、非必要。\n' +
     '选项可以写：正计时、倒计时25（分钟）、番茄钟、手动（不计时，只勾选）、满10分钟（累计多少分钟算完成一次）、每天2次 或 每周3次（目标次数）、开始2026-12-10、结束2026-12-31。\n' +
-    '每日任务和每周任务各最多 6 个。\n' +
-    '例子：\n每日｜背单词｜倒计时25｜满20分钟\n每周｜网课｜手动｜每周3次\n非必要｜整理书桌｜正计时\n\n我的任务是：\n';
+    '每日任务和每周任务各最多 6 个。我没说清楚的地方，用最常见的默认值就行，不用问我。\n' +
+    '例子：\n每日｜背单词｜倒计时25｜满20分钟\n每周｜网课｜手动｜每周3次\n非必要｜整理书桌｜正计时\n';
+  function copyPrompt() {
+    const done = () => toast(tt('已复制。发给 AI 就行；也可以存进 AI 的自定义指令里，以后直接发任务。'), 5000), fail = () => toast(tt('没能自动复制。请到「导入任务」窗口里长按那段说明，选择复制。'), 5000);
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(IMPORT_PROMPT).then(done).catch(fail); return; }
+    const n = $('#imp-prompt'); if (!n) { fail(); return; }
+    n.focus(); n.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { } ok ? done() : fail();
+  }
   function importHtml() {
     const m = modal;
     if (m.step === 'preview') {
@@ -1633,7 +1639,7 @@
     }
     return tt('<h3>导入任务</h3><p class="muted small" style="margin:0">让 AI 按固定格式写好任务，复制后粘贴到下面。每行一个任务，添加前会先给你看一遍。</p>') +
       tt('<label class="field">任务文字') + '<textarea id="imp-text" rows="8" placeholder="每日｜背单词｜倒计时25｜满20分钟&#10;每周｜网课｜手动｜每周3次&#10;非必要｜整理书桌｜正计时" style="width:100%;resize:vertical">' + esc(m.text || '') + '</textarea></label>' +
-      tt('<details><summary class="small">给 AI 的说明（先复制这段发给 AI）</summary>') + '<textarea id="imp-prompt" readonly rows="7" style="width:100%;margin-top:8px">' + esc(IMPORT_PROMPT) + tt('</textarea><div class="row" style="margin-top:6px"><button class="btn sm" data-act="imp-copy">复制说明</button></div></details>') +
+      tt('<details open><summary class="small">给 AI 的说明</summary><p class="small muted" style="margin:6px 0 0">第一次用：先把这段说明发给 AI。它写得像长期指令，也可以存进 AI 的自定义指令或记忆里，以后直接发任务就行。</p>') + '<textarea id="imp-prompt" readonly rows="7" style="width:100%;margin-top:8px">' + esc(IMPORT_PROMPT) + tt('</textarea><div class="row" style="margin-top:6px"><button class="btn sm" data-act="imp-copy">复制说明</button></div></details>') +
       tt('<div class="row"><button class="btn primary" data-act="imp-preview">下一步：预览</button><button class="btn ghost" data-act="m-close">取消</button></div>');
   }
   function importApply() {
@@ -1878,7 +1884,7 @@
     'imp-preview': () => { const n = $('#imp-text'); if (n) modal.text = n.value; modal.step = 'preview'; renderLayer(); },
     'imp-back': () => { modal.step = 'in'; renderLayer(); },
     'imp-ok': importApply,
-    'imp-copy': () => { const n = $('#imp-prompt'); if (!n) return; n.focus(); n.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { } if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(IMPORT_PROMPT).then(() => toast(tt('已复制，发给 AI 就行。'))).catch(() => { }); else if (ok) toast(tt('已复制，发给 AI 就行。')); },
+    'imp-copy': copyPrompt,
   };
   window.APP_VERSION = APP_VERSION;
   window.appToast = (h, ms) => toast(h, ms, true);

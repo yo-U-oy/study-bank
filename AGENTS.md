@@ -50,6 +50,11 @@
 
 大板块用 `foldSection()` 包成可以折叠的 `<details>`，默认收起，打开状态记在 `foldOpen`（只在本次打开页面期间记住）。新增大板块时加进 `viewSettings()` 末尾的列表。
 
+## 3.4.1 导入任务（1.20.0 起）
+- 解析在 logic.js 的 `parseTaskImport(text, state)`（纯函数）：每行「分组｜名称｜选项……」，返回 items / errors / skipped；界面在 app.js 的 `importHtml` / `importApply`（modal type `import`，两步：输入、预览）
+- 只导入每日、每周、非必要任务；特别任务、临时任务不在内。每日、每周各最多 6 个（GROUP_CAP）；同名跳过；看不懂的行不加，并说明原因
+- 给 AI 的说明文字是 `IMPORT_PROMPT`（数据，不经过 tt）。改格式时三处要同步：解析、IMPORT_PROMPT、CHANGELOG
+
 ## 3.5 界面文字与翻译（1.9.0 起）
 
 - 新加的界面文字一律写成 `tt('中文')`，并在 `i18n-en.js` 里补上英文。检查漏翻：在页面里设 `window.I18N_MISSING = new Set()`，切到英文点一遍，看里面收集到的片段。

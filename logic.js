@@ -453,6 +453,52 @@
     return g;
   }
 
-  const api = { migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, progCells, progReached, progDone, progressAdvance, progressTick, specialLeft };
+  // ---------- 批量导入任务（AI 写好一段文字，粘贴进来）----------
+  // 每行一个任务：分组｜名称｜选项｜选项……。分组：每日 / 每周 / 非必要。
+  // 选项：正计时、倒计时25、番茄钟、手动、满10分钟、每天2次、每周3次、开始2026-12-10、结束2026-12-31
+  const IMPORT_GROUPS = { '每日': 'daily', '每天': 'daily', 'daily': 'daily', '每周': 'weekly', 'weekly': 'weekly', '非必要': 'extra', 'extra': 'extra' };
+  const GROUP_CAP = 6; // 每日、每周任务各最多 6 个（和手动添加时的限制一致）
+  function validDate(s) { const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s; }
+  function parseTaskImport(text, state) {
+    const items = [], errors = [], skipped = [], used = {}, names = {};
+    GROUPS.forEach(g => {
+      const cur = (state.tasks || []).filter(x => x.group === g.id && !isEnded(state, x));
+      used[g.id] = cur.length + (state.scheduled || []).filter(q => q.type === 'task-add' && q.data.group === g.id).length;
+      names[g.id] = new Set(cur.map(x => x.name));
+    });
+    String(text || '').split(/\r?\n/).forEach((raw, i) => {
+      let s = raw.trim();
+      if (!s || /^(```|#|\/\/)/.test(s)) return;
+      s = s.replace(/^([-*•·]|\d+[.、)）])\s*/, '');
+      const bad = (why, bit) => errors.push({ n: i + 1, text: raw.trim(), why, bit: bit || '' });
+      const parts = s.split(/\s*[|｜\t]\s*/).map(x => x.trim());
+      if (parts.length < 2 || !parts[1]) return bad('至少要写「分组｜名称」');
+      const group = IMPORT_GROUPS[parts[0].toLowerCase()];
+      if (!group) return bad('分组要写「每日」「每周」或「非必要」');
+      const name = parts[1];
+      if (name.length > 40) return bad('名称太长了（最多 40 个字）');
+      const t = { group, name, mode: 'up', downMin: 25, manual: false, threshold: 10, target: 1, startDate: null, endDate: null };
+      for (const o of parts.slice(2)) {
+        const k = o.replace(/\s+/g, ''); let m;
+        if (!k) continue;
+        if (/^(正计时|up)$/i.test(k)) t.mode = 'up';
+        else if (/^(番茄钟?|pomo)$/i.test(k)) t.mode = 'pomo';
+        else if ((m = k.match(/^(倒计时|down)(\d+)?(分钟|分|min)?$/i))) { t.mode = 'down'; if (m[2]) t.downMin = +m[2]; if (t.downMin < 1 || t.downMin > 999) return bad('倒计时要在 1 到 999 分钟之间'); }
+        else if (/^(手动|手动勾选|manual)$/i.test(k)) t.manual = true;
+        else if ((m = k.match(/^(满|累计|阈值)(\d+)(分钟|分)?$/))) { t.threshold = +m[2]; if (t.threshold < 1 || t.threshold > 999) return bad('「满多少分钟」要在 1 到 999 之间'); }
+        else if ((m = k.match(/^(每天|每周|目标)?(\d+)次$/))) { t.target = +m[2]; if (t.target < 1 || t.target > 99) return bad('目标次数要在 1 到 99 之间'); }
+        else if ((m = k.match(/^(开始|从)[:：]?(\d{4}-\d{2}-\d{2})$/))) { if (!validDate(m[2])) return bad('开始日期不对：', m[2]); t.startDate = m[2]; }
+        else if ((m = k.match(/^(结束|到|截止)[:：]?(\d{4}-\d{2}-\d{2})$/))) { if (!validDate(m[2])) return bad('结束日期不对：', m[2]); t.endDate = m[2]; }
+        else return bad('看不懂这一项：', o);
+      }
+      if (t.startDate && t.endDate && t.endDate < t.startDate) return bad('结束日期不能早于开始日期');
+      if (names[group].has(name)) { skipped.push({ n: i + 1, name, why: '已经有同名任务' }); return; }
+      if ((group === 'daily' || group === 'weekly') && used[group] >= GROUP_CAP) return bad('这个分组已经放满了（每日、每周任务各最多 6 个）');
+      used[group]++; names[group].add(name); items.push(t);
+    });
+    return { items, errors, skipped };
+  }
+
+  const api = { parseTaskImport, migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, progCells, progReached, progDone, progressAdvance, progressTick, specialLeft };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

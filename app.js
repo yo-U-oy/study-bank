@@ -1,6 +1,6 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.19.3', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '1.20.0', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -1460,6 +1460,7 @@
     h += tt('<section class="sec"><h2>奖池</h2><div class="inline small muted"><span>稀有度</span><span>概率 %</span><span>分钟</span></div>') +
       cur.pool.map((p, i) => '<div class="inline"><b class="t' + p.k + '" style="font-family:var(--display)">' + rName(p.k) + '</b><input type="number" inputmode="decimal" min="0" step="any" id="pool-p-' + i + '" value="' + p.p + '" aria-label="' + p.k + tt(' 赏概率"><input type="number" inputmode="decimal" min="0" step="any" id="pool-m-') + i + '" value="' + p.m + '" aria-label="' + p.k + tt(' 赏分钟"></div>')).join('') +
       whenHtml() + tt('<p class="small" id="seterr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="save-settings">保存设置</button><button class="btn ghost" data-act="reset-settings">填回默认值</button></div></section>');
+    h += tt('<section class="sec"><h2>导入任务</h2><p class="small muted" style="margin:0">让 AI 写好一段文字，粘贴进来，任务就自动加好了。</p><div class="row"><button class="btn" data-act="imp-open">导入任务</button></div></section>');
     h += tt('<section class="sec"><h2>备份</h2><p class="small muted" style="margin:0">') + tt('数据只保存在这台设备的这个浏览器里，换设备或清除 Safari 数据会丢失。') + tt('建议每周导出一次备份，存到“文件”App 或 iCloud，需要时再导入恢复。</p><div class="row">') +
       tt('<button class="btn" data-act="export">导出备份</button><label class="btn" for="importfile" tabindex="0">导入备份</label><input type="file" id="importfile" accept=".json,application/json" hidden></div></section>');
     h += langHtml();
@@ -1588,6 +1589,7 @@
     else if (m.type === 'note') b = tt('<h3>这一笔的备注</h3>') + '<p class="muted small" style="margin:0">' + esc(m.label) + '</p>' + tt('<label class="field">备注<input type="text" id="note-in" maxlength="60" placeholder="比如：玩了哪个游戏" value="') + esc(m.note) + tt('"></label><p class="small muted" style="margin:0">留空再保存，就是删掉备注。</p><div class="row"><button class="btn primary" data-act="m-note">保存</button><button class="btn ghost" data-act="m-close">取消</button></div>');
     else if (m.type === 'deduct') b = tt('<h3>手动扣除游戏时间</h3><p class="muted small" style="margin:0">忘记开计时就玩了的时候用。现在余额 ') + fmtMin(S.bank) + tt('。</p><label class="field">扣除分钟数<input type="number" inputmode="numeric" min="1" id="ded"></label><label class="field">备注（选填）<input type="text" id="ded-note" maxlength="60" placeholder="比如：玩了哪个游戏"></label><p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="m-deduct">扣除</button><button class="btn ghost" data-act="m-close">取消</button></div>');
     else if (m.type === 'copy') b = tt('<h3>复制备份内容</h3><p class="muted small" style="margin:0">这里没法直接下载文件。请复制下面的内容，粘贴到一个文本文件里保存，文件名以 .json 结尾。</p><textarea id="copyta" readonly style="width:100%;height:160px;background:var(--ink);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px"></textarea><div class="row"><button class="btn primary" data-act="m-copy">复制</button><button class="btn ghost" data-act="m-close">关闭</button></div>');
+    else if (m.type === 'import') b = importHtml();
     else if (m.type === 'task') {
       const x = m.task, isNew = !m.id, g = L.GROUPS.find(q => q.id === x.group), per = g.period;
       const note = '';
@@ -1603,9 +1605,43 @@
         '<p class="small muted" style="margin:-4px 0 0">' + tt('填了日期，任务只在这段时间里显示和计算奖励；不填就一直有效。') + '</p>';
       b += whenHtml();
       b += (note ? '<p class="small muted" style="margin:0">' + note + '</p>' : '') + '<p class="small" id="merr" style="margin:0;color:var(--warn)"></p>' +
-        tt('<div class="row"><button class="btn primary" data-act="m-task-save">保存</button><button class="btn ghost" data-act="m-close">取消</button>') + (isNew ? '' : tt('<span class="grow"></span><button class="btn ghost danger" data-act="m-task-del">删除任务</button>')) + '</div>';
+        tt('<div class="row"><button class="btn primary" data-act="m-task-save">保存</button><button class="btn ghost" data-act="m-close">取消</button>') + (isNew ? tt('<span class="grow"></span><button class="btn ghost" data-act="imp-open">批量导入</button>') : tt('<span class="grow"></span><button class="btn ghost danger" data-act="m-task-del">删除任务</button>')) + '</div>';
     }
     return '<div class="scrim" data-act="m-scrim"><div class="sheet" role="dialog" aria-modal="true">' + b + '</div></div>';
+  }
+  const IMPORT_PROMPT = '请把我下面给你的任务整理成固定格式。每行一个任务，字段之间用「｜」隔开，只输出这些行，不要加别的说明。\n' +
+    '格式：分组｜名称｜选项｜选项……（选项可以没有，也可以有好几个，每个选项占一个字段）\n' +
+    '分组只能写：每日、每周、非必要。\n' +
+    '选项可以写：正计时、倒计时25（分钟）、番茄钟、手动（不计时，只勾选）、满10分钟（累计多少分钟算完成一次）、每天2次 或 每周3次（目标次数）、开始2026-12-10、结束2026-12-31。\n' +
+    '每日任务和每周任务各最多 6 个。\n' +
+    '例子：\n每日｜背单词｜倒计时25｜满20分钟\n每周｜网课｜手动｜每周3次\n非必要｜整理书桌｜正计时\n\n我的任务是：\n';
+  function importHtml() {
+    const m = modal;
+    if (m.step === 'preview') {
+      const r = L.parseTaskImport(m.text, S), gname = id => tt(L.GROUPS.find(g => g.id === id).name);
+      const mode = t => t.manual ? tt('手动勾选') : t.mode === 'down' ? tt('倒计时 ') + t.downMin + tt(' 分钟') : t.mode === 'pomo' ? tt('番茄钟') : tt('正计时');
+      let h = tt('<h3>导入任务：确认</h3>');
+      if (r.items.length) h += tt('<p class="small" style="margin:0">将要添加 ') + r.items.length + tt(' 个任务：</p>') + '<div style="display:flex;flex-direction:column;gap:6px">' +
+        r.items.map(t => '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span><b>' + gname(t.group) + '</b>　' + esc(t.name) + '</span><span class="small muted">' + mode(t) +
+          (t.manual ? '' : tt('，满 ') + t.threshold + tt(' 分钟')) + (t.target > 1 ? tt('，目标 ') + t.target + tt(' 次') : '') +
+          (t.startDate ? tt('，开始 ') + esc(t.startDate) : '') + (t.endDate ? tt('，结束 ') + esc(t.endDate) : '') + '</span></div>').join('') + '</div>';
+      else h += tt('<p style="margin:0">没有可以添加的任务。</p>');
+      if (r.skipped.length) h += tt('<p class="small muted" style="margin:0">跳过（已经有同名任务）：') + r.skipped.map(x => esc(x.name)).join('、') + '</p>';
+      if (r.errors.length) h += tt('<p class="small" style="margin:0;color:var(--warn)">这几行看不懂，没有添加：</p>') + '<div class="small" style="display:flex;flex-direction:column;gap:4px">' +
+        r.errors.map(e => '<div>' + tt('第 ') + e.n + tt(' 行：') + esc(e.text) + '<br><span class="muted">' + tt(e.why) + esc(e.bit) + '</span></div>').join('') + '</div>';
+      return h + '<div class="row">' + (r.items.length ? tt('<button class="btn primary" data-act="imp-ok">确认添加</button>') : '') + tt('<button class="btn ghost" data-act="imp-back">返回修改</button><button class="btn ghost" data-act="m-close">取消</button>') + '</div>';
+    }
+    return tt('<h3>导入任务</h3><p class="muted small" style="margin:0">让 AI 按固定格式写好任务，复制后粘贴到下面。每行一个任务，添加前会先给你看一遍。</p>') +
+      tt('<label class="field">任务文字') + '<textarea id="imp-text" rows="8" placeholder="每日｜背单词｜倒计时25｜满20分钟&#10;每周｜网课｜手动｜每周3次&#10;非必要｜整理书桌｜正计时" style="width:100%;resize:vertical">' + esc(m.text || '') + '</textarea></label>' +
+      tt('<details><summary class="small">给 AI 的说明（先复制这段发给 AI）</summary>') + '<textarea id="imp-prompt" readonly rows="7" style="width:100%;margin-top:8px">' + esc(IMPORT_PROMPT) + tt('</textarea><div class="row" style="margin-top:6px"><button class="btn sm" data-act="imp-copy">复制说明</button></div></details>') +
+      tt('<div class="row"><button class="btn primary" data-act="imp-preview">下一步：预览</button><button class="btn ghost" data-act="m-close">取消</button></div>');
+  }
+  function importApply() {
+    const r = L.parseTaskImport(modal.text, S); if (!r.items.length) { modal.step = 'in'; renderLayer(); return; }
+    const u = begin(tt('导入任务：') + r.items.length + tt(' 个'));
+    r.items.forEach(t => { S.seq = (S.seq || 0) + 1; S.tasks.push(L.newTask('t' + S.seq, t.name, t.group, { mode: t.mode, downMin: t.downMin, manual: t.manual, threshold: t.threshold, target: t.target, startDate: t.startDate, endDate: t.endDate })); });
+    const ev = L.settle(S); logAppend(ev); celebrate(ev);
+    S.undo = u; save(); closeModal(); toastUndo(tt('已添加 ') + r.items.length + tt(' 个任务。'));
   }
   function saveTask() {
     const m = modal, name = $('#t-name').value.trim(), err = $('#merr');
@@ -1838,6 +1874,11 @@
     },
     'm-copy': async () => { try { await navigator.clipboard.writeText(modal.data); toast(tt('已复制。')); } catch (e) { const ta = $('#copyta'); ta.focus(); ta.select(); toast(tt('请手动全选并复制。')); } },
     'm-task-save': saveTask, 'm-task-del': deleteTask,
+    'imp-open': () => { modal = { type: 'import', step: 'in', text: '' }; renderLayer(); const n = $('#imp-text'); if (n) n.focus(); },
+    'imp-preview': () => { const n = $('#imp-text'); if (n) modal.text = n.value; modal.step = 'preview'; renderLayer(); },
+    'imp-back': () => { modal.step = 'in'; renderLayer(); },
+    'imp-ok': importApply,
+    'imp-copy': () => { const n = $('#imp-prompt'); if (!n) return; n.focus(); n.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { } if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(IMPORT_PROMPT).then(() => toast(tt('已复制，发给 AI 就行。'))).catch(() => { }); else if (ok) toast(tt('已复制，发给 AI 就行。')); },
   };
   window.APP_VERSION = APP_VERSION;
   window.appToast = (h, ms) => toast(h, ms, true);

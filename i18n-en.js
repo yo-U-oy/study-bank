@@ -151,7 +151,7 @@ window.I18N_EN = {
   '完成「': 'Finish "', '完成后它会从列表里移走。': 'It will be removed from the list once done.', '完成临时任务：': 'Quick task done: ',
 
   // 流水、统计
-  '正在读取流水': 'Loading log', '&#8249; 返回': '&#8249; Back', '&#8249; 回到日历': '&#8249; Back to calendar', '流水': 'Log', '撤销上一步': 'Undo last action',
+  '正在读取流水': 'Loading log', '&#8249; 返回': '&#8249; Back', '流水': 'Log', '撤销上一步': 'Undo last action',
   '还没有记录。完成第一次专注后，每一笔收入和支出都会出现在这里。': 'No records yet. After your first timer, every income and spending will show up here.',
   '这里显示最近 14 天。更早的记录仍然保存着，导出备份时会一起带上。': 'Showing the last 14 days. Older records are kept and included when you export a backup.',
   '正在读取计时记录': 'Loading timer records', '冒险记录': 'Adventure Log',
@@ -391,7 +391,7 @@ window.I18N_EN = {
   '安排时间：': 'Set time: ', '安排好了：': 'Set for ', '移出时间轴：': 'Moved off the timeline: ', '已移到「随时做」。': 'Moved to Anytime.',
   '这个任务要靠计时完成，点它再选「开始计时」。': 'This one is finished by running the timer. Tap it and choose Start timer.',
   '今天页': 'Today page', '打开今天页时先看日历': 'Open the Today page on the calendar',
-  '只影响这台设备。日历、日常任务两页随时可以在今天页上方切换。': 'This device only. You can switch between Calendar and Routine at the top of the Today page at any time.',
+  '只影响这台设备。日历、日常任务、特别任务三页随时可以在今天页上方切换。': 'This device only. You can switch between Calendar, Routine and Special at the top of the Today page at any time.',
   '以后打开今天页先看日历。': 'The Today page will open on the calendar from now on.', '以后打开今天页先看日常任务。': 'The Today page will open on Routine from now on.',
   '固定时间（课表，可不填）': 'Fixed weekly times (optional)', '删掉这个时间': 'Delete this time', '+ 再加一个时间': '+ Add another time',
   '填了就会每周自动出现在日历上，比如上课。只影响日历的摆放，不影响奖励。': 'Filled in, it appears on the calendar every week, like a class. It only affects where things sit on the calendar, not the rewards.',

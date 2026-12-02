@@ -1,6 +1,6 @@
 /* 抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta6', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta5', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -22,7 +22,7 @@
   let stat = { mode: 'week', off: 0, moff: 0, tip: '', tm: 'play', td: 30, ttip: '' };
   let remind = { a: false, b: false, over: 0 }, AC = null;
   let todayPage = 'routine', pageAnim = '', spFilter = 'all', spOpen = new Set(), calFirst = false;
-  const PAGES = ['cal', 'routine']; // 'special' 页不再有标签，只能从日历里的进度类任务进去
+  const PAGES = ['cal', 'routine', 'special'];
   try { spFilter = localStorage.getItem('bank-sp-filter') || 'all'; spOpen = new Set(JSON.parse(localStorage.getItem('bank-sp-open') || '[]')); } catch (e) { }
   try { calFirst = localStorage.getItem('bank-cal-first') === '1'; } catch (e) { }
   if (calFirst) todayPage = 'cal';
@@ -39,7 +39,7 @@
   document.addEventListener('touchend', e => {
     if (!swipe0 || view !== 'today') return; const t0 = swipe0; swipe0 = null;
     const c = e.changedTouches[0], dx = c.clientX - t0.x, dy = c.clientY - t0.y;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) setTodayPage(PAGES[Math.max(0, Math.min(1, PAGES.indexOf(todayPage) + (dx < 0 ? 1 : -1)))]);
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) setTodayPage(PAGES[Math.max(0, Math.min(2, PAGES.indexOf(todayPage) + (dx < 0 ? 1 : -1)))]);
   }, { passive: true });
   let collapsed = {}, lastDraw = null, ledgerKeys = null, lastCheckMin = -1, lastMin = -1;
   const logCache = {}; let logChain = Promise.resolve();
@@ -646,15 +646,17 @@
     h += runningHtml();
     h += daylineHtml(now);
 
-    // 今天页分两页：日历、日常任务（每日、每周、非必要）。点上方切换，或在任务区左右滑动
+    // 今天页分三页：日历、日常任务（每日、每周、非必要）、特别任务。点上方切换，或在任务区左右滑动
+    const today0 = L.dayKey(now), spLeft = (S.specials || []).reduce((a, g) => a + (L.isProgress(g) ? (g.due === today0 && !L.progDone(g) ? 1 : 0) : (!g.repeat && !L.isLimited(g) && g.date === today0 ? g.items.filter(x => !x.done).length : 0)), 0); // 只数今天截止、还没做的
     h += '<div class="segctl pagetabs" role="tablist">' +
       '<button role="tab" data-act="tpage" data-p="cal" aria-pressed="' + (todayPage === 'cal') + '">' + tt('日历') + '</button>' +
-      '<button role="tab" data-act="tpage" data-p="routine" aria-pressed="' + (todayPage === 'routine') + '">' + tt('日常任务') + '</button></div>';
+      '<button role="tab" data-act="tpage" data-p="routine" aria-pressed="' + (todayPage === 'routine') + '">' + tt('日常任务') + '</button>' +
+      '<button role="tab" data-act="tpage" data-p="special" aria-pressed="' + (todayPage === 'special') + '">' + tt('特别任务') + (spLeft ? ' <span class="badge num">' + spLeft + '</span>' : '') + '</button></div>';
     h += '<div class="pager' + (pageAnim ? ' ' + pageAnim : '') + '" id="pager">';
     pageAnim = '';
     if (todayPage === 'cal') h += calHtml(now);
-    else if (todayPage === 'special') h += tt('<button class="btn sm ghost" data-act="tpage" data-p="cal" style="align-self:flex-start">&#8249; 回到日历</button>') + specialsHtml(now);
-    else { L.GROUPS.forEach(g => {
+    else if (todayPage === 'special') h += specialsHtml(now);
+    else { h += limitedHtml(now); L.GROUPS.forEach(g => {
       const list = S.tasks.filter(x => x.group === g.id && !L.isEnded(S, x)), open = !collapsed[g.id];
       const adds = (S.scheduled || []).filter(q => q.type === 'task-add' && q.data.group === g.id);
       let meta = '';
@@ -1589,7 +1591,7 @@
     h += tt('<section class="sec"><h2>备份</h2><p class="small muted" style="margin:0">') + tt('数据只保存在这台设备的这个浏览器里，换设备或清除 Safari 数据会丢失。') + tt('建议每周导出一次备份，存到“文件”App 或 iCloud，需要时再导入恢复。</p><div class="row">') +
       tt('<button class="btn" data-act="export">导出备份</button><label class="btn" for="importfile" tabindex="0">导入备份</label><input type="file" id="importfile" accept=".json,application/json" hidden></div></section>');
     h += '<section class="sec"><h2>' + tt('今天页') + '</h2><label class="check"><input type="checkbox" data-act="cal-first"' + (calFirst ? ' checked' : '') +
-      tt('>打开今天页时先看日历</label><p class="small muted" style="margin:-4px 0 0">只影响这台设备。日历、日常任务两页随时可以在今天页上方切换。</p></section>');
+      tt('>打开今天页时先看日历</label><p class="small muted" style="margin:-4px 0 0">只影响这台设备。日历、日常任务、特别任务三页随时可以在今天页上方切换。</p></section>');
     h += langHtml();
     h += ghSettingsHtml();
     h += creditSectionHtml();

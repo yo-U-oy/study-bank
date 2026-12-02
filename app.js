@@ -1,6 +1,6 @@
 /* 抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta14', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta15', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -75,9 +75,11 @@
     return h ? h + tt(' 小时') + (m ? ' ' + m + tt(' 分钟') : '') : m + tt(' 分钟');
   }
   function fmtTime(ms) { const d = new Date(ms + 9 * 3600e3); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); }
+  const yen = n => '\u00a5' + Math.round(n).toLocaleString('en-US');
   function amount(e) {
     const parts = [];
     if (e.min) parts.push('<span class="' + (e.min > 0 ? 'plus' : 'minus') + '">' + (e.min > 0 ? '+' : '−') + Math.abs(e.min) + tt(' 分钟</span>'));
+    if (e.yen) parts.push('<span class="' + (e.yen > 0 ? 'plus' : 'minus') + '">' + (e.yen > 0 ? '+' : '\u2212') + yen(Math.abs(e.yen)) + '</span>');
     if (e.tix) parts.push('<span class="' + (e.tix > 0 ? 'plus' : 'minus') + '">' + (e.tix > 0 ? '+' : '−') + Math.abs(e.tix) + tt(' 券</span>'));
     return parts.join(' ');
   }
@@ -299,7 +301,7 @@
     if (!(entries && entries.length) && !session) return;
     logChain = logChain.then(async () => {
       const d = await loadLog(k);
-      (entries || []).forEach(e => { const o = { t: now, a: aid, label: e.label, min: e.min || 0, tix: e.tix || 0 }; if (e.note) o.note = e.note; d.entries.push(o); });
+      (entries || []).forEach(e => { const o = { t: now, a: aid, label: e.label, min: e.min || 0, tix: e.tix || 0 }; if (e.yen) o.yen = e.yen; if (e.note) o.note = e.note; d.entries.push(o); });
       if (session) d.sessions.push(Object.assign({ a: aid }, session));
       await writeLog(k);
       if (ledgerKeys && !ledgerKeys.includes(k)) ledgerKeys.unshift(k);
@@ -611,14 +613,17 @@
     return h;
   }
   function bankHtml() {
-    const t = S.timer;
-    return '<section class="bank' + (S.bank <= 0 ? ' empty' : '') + '">' +
-      tt('<div class="row spread"><span class="label">剩余游戏时间') + (S.settings.bankCapMin > 0 ? tt('（最多存 ') + fmtMin(S.settings.bankCapMin) + tt('）') : '') + tt('</span><span class="small muted">抽奖券 <strong class="num" style="color:var(--brass-hi);font-size:18px">') + S.tickets + tt('</strong> 张</span></div>') +
+    const t = S.timer, mc = L.moneyCfg(S), moneyOnly = mc.on && mc.show === 'money';
+    const head = tt('<div class="row spread"><span class="label">') + (moneyOnly ? tt('零花钱') : tt('剩余游戏时间') + (S.settings.bankCapMin > 0 ? tt('（最多存 ') + fmtMin(S.settings.bankCapMin) + tt('）') : '')) + tt('</span><span class="small muted">抽奖券 <strong class="num" style="color:var(--brass-hi);font-size:18px">') + S.tickets + tt('</strong> 张</span></div>');
+    const capNote = mc.on && mc.cap > 0 ? '<p class="small muted" style="margin:0">' + tt('本月还能抽到 ') + yen(L.moneyRoom(S)) + tt('（上限 ') + yen(mc.cap) + tt('）') + '</p>' : '';
+    if (moneyOnly) return '<section class="bank">' + head + '<div class="amount">' + yen(S.money || 0) + '</div>' + capNote + '<div class="row"><button class="btn primary" data-act="spend">' + tt('花掉') + '</button></div></section>';
+    return '<section class="bank' + (S.bank <= 0 ? ' empty' : '') + '">' + head +
       '<div class="amount">' + (S.bank < 0 ? tt('<small style="margin-left:0">欠</small>') : '') + Math.floor(Math.abs(S.bank) / 60) + tt('<small>小时</small>') + (Math.abs(S.bank) % 60) + tt('<small>分钟</small></div>') +
       (S.bank < 0 ? tt('<p class="small muted" style="margin:0">之后抽到的游戏时间会先用来还账。</p>') : '') +
+      (mc.on ? '<div class="row spread"><span class="label">' + tt('零花钱') + '</span><strong class="num" style="font-size:22px">' + yen(S.money || 0) + '</strong></div>' + capNote : '') +
       '<div class="row">' +
       '<button class="btn primary" data-act="play"' + (t ? ' disabled' : '') + tt('>开始游戏计时</button>') +
-      tt('<button class="btn ghost" data-act="deduct">手动扣除</button></div></section>');
+      tt('<button class="btn ghost" data-act="deduct">手动扣除</button>') + (mc.on ? '<button class="btn ghost" data-act="spend">' + tt('花掉') + '</button>' : '') + '</div></section>';
   }
   function runningHtml(id) {
     const t = S.timer; if (!t) return '';
@@ -1217,30 +1222,31 @@
   document.addEventListener('pointercancel', pullEnd);
   function viewDraw() {
     const s = S.settings, r = lastDraw;
-    let prize = tt('<p class="muted">每一抽都有奖，最少 ') + s.pool[s.pool.length - 1].m + tt(' 分钟。</p>'), face = 20, flash = false, pulls = '';
+    const lastMin = [...s.pool].reverse().find(x => x.u !== 'y'), mc = L.moneyCfg(S), prz = x => x.unit === 'y' ? yen(x.got) : x.got + tt(' 分钟');
+    let prize = (lastMin ? tt('<p class="muted">每一抽都有奖，最少 ') + lastMin.m + tt(' 分钟。</p>') : tt('<p class="muted">每一抽都有奖。</p>')), face = 20, flash = false, pulls = '';
     if (r && r.rolling) { prize = tt('<p class="muted">骰子在转</p>'); face = 1 + Math.floor(Math.random() * 20); }
     else if (r) {
-      const best = r.results.reduce((a, b) => (b.idx < a.idx ? b : a)), total = r.results.reduce((a, b) => a + b.got, 0), lost = r.results.reduce((a, b) => a + b.min - b.got, 0);
+      const best = r.results.reduce((a, b) => (b.idx < a.idx ? b : a)), totMin = r.results.reduce((a, b) => a + (b.unit === 'y' ? 0 : b.got), 0), totYen = r.results.reduce((a, b) => a + (b.unit === 'y' ? b.got : 0), 0), lost = r.results.reduce((a, b) => a + (b.unit === 'y' ? 0 : b.min - b.got), 0), lostY = r.results.reduce((a, b) => a + (b.unit === 'y' ? b.min - b.got : 0), 0);
       face = best.n; flash = best.idx <= 1 || r.results.some(x => x.crit);
       if (r.results.length === 1) {
         prize = tt('<div class="reveal"><div class="grade">掷出 ') + best.n + ' · ' + best.k + tt(' 赏</div><div class="tier t') + best.k + '">' + rName(best.k) + '</div>' + (best.crit ? tt('<div class="crit">暴击 翻倍</div>') : '') +
-          '<div class="mins">+' + best.got + tt(' 分钟') + (best.pity ? tt('（保底）') : '') + '</div>' + (lost ? tt('<div class="small muted">余额到上限了，有 ') + lost + tt(' 分钟没能存进去</div>') : '') + '</div>';
+          '<div class="mins">+' + prz(best) + (best.pity ? tt('（保底）') : '') + '</div>' + (lost ? tt('<div class="small muted">余额到上限了，有 ') + lost + tt(' 分钟没能存进去</div>') : '') + (lostY ? tt('<div class="small muted">本月零花钱到上限了，有 ') + yen(lostY) + tt(' 没能发出来</div>') : '') + '</div>';
       } else {
-        prize = tt('<div class="reveal"><div class="grade">最高 ') + rName(best.k) + tt(' · 掷出 ') + best.n + '</div><div class="tier t' + best.k + '">+' + total + '</div><div class="mins">' + r.results.length + tt(' 抽共获得 ') + fmtMin(total) + '</div></div>';
-        pulls = '<div class="pulls">' + r.results.map(x => '<div><b class="t' + x.k + '">' + rName(x.k) + '</b>+' + x.got + (x.crit ? tt(' 暴击') : '') + (x.pity ? tt(' 保底') : '') + '</div>').join('') + '</div>';
+        prize = tt('<div class="reveal"><div class="grade">最高 ') + rName(best.k) + tt(' · 掷出 ') + best.n + '</div><div class="tier t' + best.k + '">' + [totMin ? '+' + totMin : '', totYen ? '+' + yen(totYen) : ''].filter(Boolean).join(' ') + '</div><div class="mins">' + r.results.length + tt(' 抽共获得 ') + [totMin ? fmtMin(totMin) : '', totYen ? yen(totYen) : ''].filter(Boolean).join(' + ') + '</div></div>';
+        pulls = '<div class="pulls">' + r.results.map(x => '<div><b class="t' + x.k + '">' + rName(x.k) + '</b>+' + (x.unit === 'y' ? yen(x.got) : x.got) + (x.crit ? tt(' 暴击') : '') + (x.pity ? tt(' 保底') : '') + '</div>').join('') + '</div>';
       }
     }
-    const rolling = r && r.rolling, full = L.bankRoom(S) <= 0;
+    const rolling = r && r.rolling, full = !L.canDraw(S);
     let h = banners() + pageHead(tt('营地')) + bankHtml() + runningHtml() + '<section class="altar' + (flash ? ' flash' : '') + tt('"><h1>命运之骰</h1>') + pouchSvg(rolling, !S.tickets || full) + '<p class="small muted pullhint" style="margin:-6px 0 0">' + (rolling ? '' : S.tickets && !full ? tt('向下拉开袋口') : '') + '</p>' + dieSvg(face, rolling) +
       '<div class="prize">' + prize + '</div>' + pulls +
       '<div class="row" style="justify-content:center"><button class="btn primary" data-act="draw1"' + (S.tickets && !rolling && !full ? '' : ' disabled') + tt('>直接掷骰</button>') +
       '<button class="btn" data-act="drawall"' + (S.tickets > 1 && !rolling && !full ? '' : ' disabled') + tt('>全部掷完（') + S.tickets + tt('）</button></div>') +
       tt('<p class="small muted" style="margin:0">持有 ') + S.tickets + tt(' 张券 · 距保底还剩 ') + Math.max(1, s.pityN - S.pity) + tt(' 抽</p>') +
-      (full ? tt('<p class="small" style="margin:0;color:var(--brass-hi)">余额已经存满 ') + fmtMin(S.settings.bankCapMin) + tt('。先去玩一会儿再来抽，抽奖券会一直留着。</p>') : '') +
+      (full && S.tickets ? (L.bankRoom(S) <= 0 ? tt('<p class="small" style="margin:0;color:var(--brass-hi)">余额已经存满 ') + fmtMin(S.settings.bankCapMin) + tt('。先去玩一会儿再来抽，抽奖券会一直留着。</p>') : tt('<p class="small" style="margin:0;color:var(--brass-hi)">本月零花钱已经发满了（上限 ') + yen(mc.cap) + tt('）。下个月再来，抽奖券会一直留着。</p>')) : '') +
       (S.tickets ? '' : tt('<p class="small" style="margin:0">没有券了。开始专注 ') + s.startMin + tt(' 分钟就能拿到今天的第一张。</p>')) + '</section>';
     h += recentHtml();
-    h += tt('<details class="sec pooldet"><summary><h2 style="display:inline">奖池与概率</h2><span class="small muted">　点开查看</span></summary><div class="tablewrap"><table><thead><tr><th>稀有度</th><th class="n">概率</th><th class="n">游戏时间</th></tr></thead><tbody>') +
-      s.pool.map(p => '<tr><td><b class="t' + p.k + '" style="font-family:var(--display)">' + rName(p.k) + '</b> <span class="muted small num">' + p.k + '</span></td><td class="n">' + p.p + '%</td><td class="n">' + p.m + tt(' 分钟</td></tr>')).join('') +
+    h += tt('<details class="sec pooldet"><summary><h2 style="display:inline">奖池与概率</h2><span class="small muted">　点开查看</span></summary><div class="tablewrap"><table><thead><tr><th>稀有度</th><th class="n">概率</th><th class="n">') + (s.pool.some(x => x.u === 'y') ? tt('奖励') : tt('游戏时间')) + tt('</th></tr></thead><tbody>') +
+      s.pool.map(p => '<tr><td><b class="t' + p.k + '" style="font-family:var(--display)">' + rName(p.k) + '</b> <span class="muted small num">' + p.k + '</span></td><td class="n">' + p.p + '%</td><td class="n">' + (p.u === 'y' ? yen(p.m) + (mc.on ? '' : tt('（零花钱未开启）')) : p.m + tt(' 分钟')) + '</td></tr>').join('') +
       tt('</tbody></table></div><p class="small muted" style="margin:0">连续 ') + (s.pityN - 1) + tt(' 抽没出') + rName(s.pool[0].k) + tt('或') + rName(s.pool[1].k) + tt('，下一抽必出') + rName(s.pool[1].k) + tt('。每一抽另有 ') + s.critPct + tt('% 概率暴击，奖励翻倍。骰面点数只是表现，结果按上表的概率决定。</p></details>');
     return h;
   }
@@ -1249,7 +1255,7 @@
     for (let i = 0; i < n; i++) {
       const r = L.draw(S, Math.random); if (!r) break;
       r.n = dieNum(r.k); results.push(r);
-      ev.push({ label: '抽奖 ' + (RAR[r.k] || r.k) + '（' + r.k + ' 赏）' + (r.crit ? '（暴击）' : '') + (r.pity ? '（保底）' : ''), min: r.got, tix: -1 });
+      ev.push({ label: '抽奖 ' + (RAR[r.k] || r.k) + '（' + r.k + ' 赏）' + (r.crit ? '（暴击）' : '') + (r.pity ? '（保底）' : ''), min: r.unit === 'y' ? 0 : r.got, yen: r.unit === 'y' ? r.got : 0, tix: -1 });
     }
     if (!results.length) return;
     S.undo = null; S.hist = []; S.timerBase = null; // 抽奖不能撤回，也不能越过抽奖往前撤（否则可以靠撤回重抽）
@@ -1260,7 +1266,7 @@
     setTimeout(() => {
       if (flick) clearInterval(flick); if (lastDraw) lastDraw.rolling = false; if (view === 'draw') renderMain();
       const legends = results.filter(x => x.k === 'S');
-      if (legends.length) setTimeout(() => { modal = { type: 'legend', count: legends.length, min: legends.reduce((a, b) => a + b.got, 0) }; renderLayer(); }, reduce ? 0 : 450);
+      if (legends.length) setTimeout(() => { modal = { type: 'legend', count: legends.length, min: legends.reduce((a, b) => a + (b.unit === 'y' ? 0 : b.got), 0), yen: legends.reduce((a, b) => a + (b.unit === 'y' ? b.got : 0), 0) }; renderLayer(); }, reduce ? 0 : 450);
     }, reduce ? 50 : 1250);
   }
 
@@ -1449,9 +1455,16 @@
     h += queueHtml();
     h += tt('<section class="sec"><h2>奖励数值</h2><p class="small muted" style="margin:0">') + tt('下面是现在正在用的数值。保存时可以选择立即生效，或者排到以后的日子。') + (nq ? ' ' + tt('有 # 个数值修改在排队，见上面「准备生效的修改」。').replace('#', nq) : '') + '</p>' +
       fieldsHtml(cur) + '</section>';
-    h += tt('<section class="sec"><h2>奖池</h2><div class="inline small muted"><span>稀有度</span><span>概率 %</span><span>分钟</span></div>') +
-      cur.pool.map((p, i) => '<div class="inline"><b class="t' + p.k + '" style="font-family:var(--display)">' + rName(p.k) + '</b><input type="number" inputmode="decimal" min="0" step="any" id="pool-p-' + i + '" value="' + p.p + '" aria-label="' + p.k + tt(' 赏概率"><input type="number" inputmode="decimal" min="0" step="any" id="pool-m-') + i + '" value="' + p.m + '" aria-label="' + p.k + tt(' 赏分钟"></div>')).join('') +
+    const mc = L.moneyCfg(S), mrow = mc.on ? ' y' : '';
+    h += tt('<section class="sec"><h2>奖池</h2>') +
+      '<label class="check"><input type="checkbox" id="set-moneyOn"' + (mc.on ? ' checked' : '') + '>' + tt('开启零花钱（奖池里可以有日元的奖）') + '</label>' +
+      (mc.on ? '<label class="setrow"><span>' + tt('每月最多发（日元，0 为不限）') + '</span><input type="number" inputmode="numeric" min="0" id="set-moneyCap" value="' + mc.cap + '"></label><p class="small muted" style="margin:0">' + tt('这个月已经发出 ') + yen(L.moneyPaid(S)) + tt('。到了上限就只会抽到游戏时间的奖。') + '</p>'
+        : tt('<p class="small muted" style="margin:0">打开后，奖池里的 S、A 两档会换成日元的奖（之后可以再改），每月有发放上限，防止花得太多。</p>')) +
+      '<div class="inline' + mrow + ' small muted"><span>' + tt('稀有度') + '</span><span>' + tt('概率 %') + '</span><span>' + tt('数量') + '</span>' + (mc.on ? '<span>' + tt('单位') + '</span>' : '') + '</div>' +
+      cur.pool.map((p, i) => '<div class="inline' + mrow + '"><b class="t' + p.k + '" style="font-family:var(--display)">' + rName(p.k) + '</b><input type="number" inputmode="decimal" min="0" step="any" id="pool-p-' + i + '" value="' + p.p + '" aria-label="' + p.k + tt(' 赏概率"><input type="number" inputmode="decimal" min="0" step="any" id="pool-m-') + i + '" value="' + p.m + '" aria-label="' + p.k + tt(' 赏数量">') +
+        (mc.on ? '<select id="pool-u-' + i + '" aria-label="' + p.k + tt(' 赏单位') + '"><option value="min"' + (p.u === 'y' ? '' : ' selected') + '>' + tt('分钟') + '</option><option value="y"' + (p.u === 'y' ? ' selected' : '') + '>' + tt('日元') + '</option></select>' : '') + '</div>').join('') +
       whenHtml() + tt('<p class="small" id="seterr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="save-settings">保存设置</button><button class="btn ghost" data-act="reset-settings">填回默认值</button></div></section>');
+    if (mc.on) h += '<section class="sec"><h2>' + tt('银行显示') + '</h2><p class="small muted" style="margin:0">' + tt('只想看零花钱的话，可以不显示游戏时间。这个设置马上生效。') + '</p><div class="segctl">' + [['both', '游戏时间和零花钱'], ['money', '只显示零花钱']].map(([k, l]) => '<button data-act="bank-show" data-v="' + k + '" aria-pressed="' + (mc.show === k) + '">' + tt(l) + '</button>').join('') + '</div></section>';
     h += tt('<section class="sec"><h2>导入任务</h2><p class="small muted" style="margin:0">让 AI 写好一段文字，粘贴进来，任务就自动加好了。</p><div class="row"><button class="btn" data-act="imp-open">导入任务</button><button class="btn" data-act="imp-copy">复制给 AI 的说明</button></div></section>');
     h += tt('<section class="sec"><h2>备份</h2><p class="small muted" style="margin:0">') + tt('数据只保存在这台设备的这个浏览器里，换设备或清除 Safari 数据会丢失。') + tt('建议每周导出一次备份，存到“文件”App 或 iCloud，需要时再导入恢复。</p><div class="row">') +
       tt('<button class="btn" data-act="export">导出备份</button><label class="btn" for="importfile" tabindex="0">导入备份</label><input type="file" id="importfile" accept=".json,application/json" hidden></div></section>');
@@ -1517,7 +1530,12 @@
   function readSettings() {
     const s = clone(S.settings);
     FIELDS.forEach(f => { s[f[0]] = Number($('#set-' + f[0]).value); if ($('#set-' + f[0]).value === '') s[f[0]] = NaN; });
-    s.pool = s.pool.map((p, i) => ({ k: p.k, p: Number($('#pool-p-' + i).value), m: Number($('#pool-m-' + i).value) }));
+    s.pool = s.pool.map((p, i) => { const o = { k: p.k, p: Number($('#pool-p-' + i).value), m: Number($('#pool-m-' + i).value) }, u = $('#pool-u-' + i); if (u ? u.value === 'y' : p.u === 'y') o.u = 'y'; return o; });
+    const cur = S.settings, on = $('#set-moneyOn') ? $('#set-moneyOn').checked : !!cur.moneyOn;
+    if (on || cur.moneyOn !== undefined) s.moneyOn = on;
+    if ($('#set-moneyCap')) s.moneyCapMonth = $('#set-moneyCap').value === '' ? NaN : Math.round(Number($('#set-moneyCap').value));
+    else if (on && s.moneyCapMonth == null) s.moneyCapMonth = 3000;
+    if (on && !cur.moneyOn && !s.pool.some(x => x.u === 'y')) s.pool.forEach(x => { if (L.RECOMMEND_YEN[x.k]) { x.u = 'y'; x.m = L.RECOMMEND_YEN[x.k]; } }); // 刚打开零花钱：套用推荐奖池
     return s;
   }
   function saveSettings() {
@@ -1563,7 +1581,7 @@
     if (m.type === 'legend') {
       return tt('<div class="scrim legend" data-act="m-scrim"><div class="cheer" role="dialog" aria-modal="true" aria-label="抽到传说">') +
         '<div class="rays" aria-hidden="true"></div>' +
-        tt('<div class="ctier tS">传说') + (m.count > 1 ? ' ×' + m.count : '') + '</div><div class="cmin">+' + m.min + tt(' 分钟</div><button class="btn primary" data-act="m-close">收下</button></div></div>');
+        tt('<div class="ctier tS">传说') + (m.count > 1 ? ' ×' + m.count : '') + '</div><div class="cmin">' + [m.min ? '+' + m.min + tt(' 分钟') : '', m.yen ? '+' + yen(m.yen) : ''].filter(Boolean).join(' · ') + tt('</div><button class="btn primary" data-act="m-close">收下</button></div></div>');
     }
     if (m.type === 'sp-confirm') return spConfirmHtml(m);
     if (m.type === 'prog') b = progDetailHtml(m);
@@ -1577,6 +1595,7 @@
     else if (m.type === 'hist') b = histHtml();
     else if (m.type === 'syncc') b = syncConflictHtml();
     else if (m.type === 'note') b = tt('<h3>这一笔的备注</h3>') + '<p class="muted small" style="margin:0">' + esc(m.label) + '</p>' + tt('<label class="field">备注<input type="text" id="note-in" maxlength="60" placeholder="比如：玩了哪个游戏" value="') + esc(m.note) + tt('"></label><p class="small muted" style="margin:0">留空再保存，就是删掉备注。</p><div class="row"><button class="btn primary" data-act="m-note">保存</button><button class="btn ghost" data-act="m-close">取消</button></div>');
+    else if (m.type === 'spend') b = tt('<h3>花掉零花钱</h3><p class="muted small" style="margin:0">现在有 ') + yen(S.money || 0) + tt('。</p><label class="field">金额<input type="number" inputmode="numeric" min="1" id="ys-amt"></label><label class="field">用在哪里（选填）<input type="text" id="ys-note" maxlength="60" placeholder="比如：奶茶"></label><p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="m-spend">花掉</button><button class="btn ghost" data-act="m-close">取消</button></div>');
     else if (m.type === 'deduct') b = tt('<h3>手动扣除游戏时间</h3><p class="muted small" style="margin:0">忘记开计时就玩了的时候用。现在余额 ') + fmtMin(S.bank) + tt('。</p><label class="field">扣除分钟数<input type="number" inputmode="numeric" min="1" id="ded"></label><label class="field">备注（选填）<input type="text" id="ded-note" maxlength="60" placeholder="比如：玩了哪个游戏"></label><p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="m-deduct">扣除</button><button class="btn ghost" data-act="m-close">取消</button></div>');
     else if (m.type === 'copy') b = '<h3>' + (m.title || tt('复制备份内容')) + '</h3><p class="muted small" style="margin:0">' + (m.title ? tt('没能自动复制。请长按下面的文字，全选并复制，然后粘贴给 AI。') : tt('这里没法直接下载文件。请复制下面的内容，粘贴到一个文本文件里保存，文件名以 .json 结尾。')) + '</p><textarea id="copyta" readonly style="width:100%;height:160px;background:var(--ink);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px"></textarea>' + tt('<div class="row"><button class="btn primary" data-act="m-copy">复制</button><button class="btn ghost" data-act="m-close">关闭</button></div>');
     else if (m.type === 'import') b = importHtml();
@@ -1775,6 +1794,16 @@
     collapse: el => { collapsed[el.dataset.g] = !collapsed[el.dataset.g]; renderMain(); },
     add: el => { modal = { type: 'task', id: null, task: Object.assign(L.newTask('', '', el.dataset.g), { rows: [] }) }; renderLayer(); const n = $('#t-name'); if (n) n.focus(); },
     edit: el => { const x = S.tasks.find(q => q.id === el.dataset.id); if (!x) return; modal = { type: 'task', id: x.id, task: Object.assign({}, x) }; renderLayer(); },
+    spend: () => { modal = { type: 'spend' }; renderLayer(); const n = $('#ys-amt'); if (n) n.focus(); },
+    'bank-show': el => { S.settings = Object.assign({}, S.settings, { bankShow: el.dataset.v === 'money' ? 'money' : 'both' }); save(); render(); },
+    'm-spend': () => {
+      const v = Math.round(Number($('#ys-amt').value));
+      if (!(v > 0)) { $('#merr').textContent = tt('请输入大于 0 的金额。'); return; }
+      if (v > (S.money || 0)) { $('#merr').textContent = tt('零花钱不够，现在只有 ') + yen(S.money || 0) + tt('。'); return; }
+      const note = ($('#ys-note').value || '').trim().slice(0, NOTE_MAX);
+      const got = act(tt('花掉 ') + yen(v), () => { const a = L.spendMoney(S, v); if (a) logAppend([{ label: '花掉零花钱', min: 0, tix: 0, yen: -a, note }]); return a; });
+      save(); closeModal(); toast(tt('已花掉 ') + yen(got) + tt('。现在还有 ') + yen(S.money || 0) + tt('。'));
+    },
     deduct: () => { modal = { type: 'deduct' }; renderLayer(); const n = $('#ded'); if (n) n.focus(); },
     'ov-open': () => { overlayOpen = true; renderLayer(); },
     'ov-close': () => { overlayOpen = false; renderLayer(); },
@@ -1854,7 +1883,7 @@
     'trend-tip': el => { stat.ttip = el.dataset.tip; const t = $('#trendtip'); if (t) t.textContent = stat.ttip; },
     'stat-tip': el => { stat.tip = el.dataset.tip; const t = $('#stattip'); if (t) t.textContent = stat.tip; },
     'save-settings': saveSettings,
-    'reset-settings': () => { const d = L.defaultSettings(); FIELDS.forEach(f => { $('#set-' + f[0]).value = d[f[0]]; }); d.pool.forEach((p, i) => { $('#pool-p-' + i).value = p.p; $('#pool-m-' + i).value = p.m; }); $('#seterr').textContent = tt('已填回默认值，点保存设置后才会生效。'); },
+    'reset-settings': () => { const d = L.defaultSettings(); FIELDS.forEach(f => { $('#set-' + f[0]).value = d[f[0]]; }); d.pool.forEach((p, i) => { $('#pool-p-' + i).value = p.p; $('#pool-m-' + i).value = p.m; if ($('#pool-u-' + i)) $('#pool-u-' + i).value = 'min'; }); if ($('#set-moneyOn')) $('#set-moneyOn').checked = false; $('#seterr').textContent = tt('已填回默认值，点保存设置后才会生效。'); },
     'q-cancel': el => { act(tt('取消排队的修改'), () => L.cancelScheduled(S, el.dataset.id)); save(); renderMain(); toastUndo(tt('已取消这条修改。')); },
     export: exportBackup,
     lang: el => { if (el.dataset.l !== window.LANG) window.setLang(el.dataset.l); },

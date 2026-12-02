@@ -164,7 +164,7 @@
   function cancelScheduled(state, id) { state.scheduled = (state.scheduled || []).filter(q => q.id !== id); }
   function applyOne(state, q, now) {
     const d = q.data;
-    if (q.type === 'settings') state.settings = d.patch ? Object.assign({}, state.settings, JSON.parse(JSON.stringify(d.patch))) : d.settings;
+    if (q.type === 'settings') state.settings = d.patch ? Object.assign({}, state.settings, JSON.parse(JSON.stringify(d.patch))) : Object.assign({}, d.settings, state.settings.bankShow ? { bankShow: state.settings.bankShow } : {});
     else if (q.type === 'task-add') { state.seq = (state.seq || 0) + 1; state.tasks.push(newTask('t' + state.seq, d.name, d.group, pickFields(d))); }
     else if (q.type === 'task-edit') { const t = state.tasks.find(x => x.id === d.id); if (t) Object.assign(t, pickFields(d.fields)); }
     else if (q.type === 'task-del') state.tasks = state.tasks.filter(x => x.id !== d.id);
@@ -237,22 +237,45 @@
     return ev;
   }
 
+  /* ---------- 零花钱（2.0.0-beta15）----------
+     奖池里的每一档可以是「分钟」（默认）或「日元」（tier.u === 'y'）。日元只在打开零花钱后才会抽到；
+     每月发出去的钱有上限（0 为不限），到了上限就只抽分钟的奖。零花钱不会变成负数，没有欠账。 */
+  const RECOMMEND_YEN = { S: 1000, A: 300 }; // 打开零花钱时的推荐奖池：S 和 A 两档改成日元
+  function moneyCfg(state) {
+    const s = state.settings || {};
+    return { on: !!s.moneyOn, cap: s.moneyCapMonth == null ? 3000 : Math.max(0, Math.round(Number(s.moneyCapMonth) || 0)), show: s.bankShow === 'money' ? 'money' : 'both' };
+  }
+  const monthKeyOf = state => String((state.today && state.today.key) || '').slice(0, 7);
+  function moneyPaid(state) { const m = state.moneyMonth; return m && m.key === monthKeyOf(state) ? m.paid : 0; }
+  // 这个月还能再发多少钱（没打开零花钱时是 0）
+  function moneyRoom(state) { const c = moneyCfg(state); if (!c.on) return 0; return c.cap > 0 ? Math.max(0, c.cap - moneyPaid(state)) : Infinity; }
+  function tierOk(state, t) { return t.u === 'y' ? moneyRoom(state) > 0 : bankRoom(state) > 0; }
+  function canDraw(state) {
+    if (!(state.tickets > 0)) return false;
+    return state.settings.pool.reduce((a, t) => a + (tierOk(state, t) ? Number(t.p) || 0 : 0), 0) > 0;
+  }
+  function spendMoney(state, yen) { const a = Math.max(0, Math.min(Math.round(yen), state.money || 0)); state.money = (state.money || 0) - a; return a; }
   function draw(state, rng) {
     const s = state.settings, pool = s.pool;
-    if (state.tickets <= 0 || bankRoom(state) <= 0) return null;
+    const ok = pool.map(t => tierOk(state, t)), sumP = pool.reduce((a, t, i) => a + (ok[i] ? Number(t.p) || 0 : 0), 0);
+    if (state.tickets <= 0 || !(sumP > 0)) return null;
     let idx, pity = false;
-    if (state.pity >= s.pityN - 1) { idx = 1; pity = true; }
-    else {
-      const r = rng() * 100; let acc = 0; idx = pool.length - 1;
-      for (let i = 0; i < pool.length; i++) { acc += pool[i].p; if (r < acc) { idx = i; break; } }
+    if (state.pity >= s.pityN - 1) { // 保底：第二档；这一档暂时不能发（比如钱发满了）就找最近的能发的
+      const f = [1, 0].concat(pool.map((x, i) => i).slice(2)).find(i => i < pool.length && ok[i]);
+      if (f !== undefined) { idx = f; pity = true; }
     }
-    const crit = rng() * 100 < s.critPct;
+    if (idx === undefined) {
+      const r = rng() * sumP; let acc = 0; idx = -1;
+      for (let i = 0; i < pool.length; i++) { if (!ok[i]) continue; acc += Number(pool[i].p) || 0; idx = i; if (r < acc) break; }
+    }
+    const crit = rng() * 100 < s.critPct, yen = pool[idx].u === 'y';
     state.pity = idx <= 1 ? 0 : state.pity + 1;
-    const min = pool[idx].m * (crit ? 2 : 1), got = Math.min(min, bankRoom(state));
-    state.tickets--; state.bank += got;
-    return { k: pool[idx].k, idx, min, got, crit, pity };
+    const amt = pool[idx].m * (crit ? 2 : 1), got = Math.round(Math.min(amt, yen ? moneyRoom(state) : bankRoom(state)));
+    state.tickets--;
+    if (yen) { state.money = (state.money || 0) + got; state.moneyMonth = { key: monthKeyOf(state), paid: moneyPaid(state) + got }; }
+    else state.bank += got;
+    return { k: pool[idx].k, idx, min: amt, got, crit, pity, unit: yen ? 'y' : 'min' };
   }
-
   function playCost(sec, roundTo) { return sec < 60 ? 0 : Math.ceil(sec / 60 / roundTo) * roundTo; }
   function spend(state, min) { const a = Math.max(0, Math.round(min)); state.bank -= a; return a; } // 允许变成负数（欠账），之后的奖励先还账
 
@@ -266,7 +289,8 @@
     const nums = ['segMin', 'segReward', 'segTickets', 'segCap', 'bankCapMin', 'startMin', 'startTickets', 'dailyTaskTickets', 'dailyAllMin', 'dailyAllTickets', 'weeklyAllMin', 'weeklyAllTickets', 'tempTickets', 'tempMinMin', 'pityN', 'critPct', 'roundTo'];
     for (const k of nums) if (!(Number.isFinite(s[k]) && s[k] >= 0)) return '有一项数值为空或为负数，请检查。';
     if (s.segMin < 1 || s.pityN < 2 || s.roundTo < 1 || s.startMin < 1) return '每段分钟数、启动分钟数、取整分钟数至少为 1，保底抽数至少为 2。';
-    if (s.pool.some(x => !(x.p >= 0) || !(x.m >= 0))) return '奖项的概率和分钟数不能为负数。';
+    if (s.pool.some(x => !(x.p >= 0) || !(x.m >= 0))) return '奖项的概率和数量不能为负数。';
+    if (s.moneyCapMonth != null && !(Number.isFinite(s.moneyCapMonth) && s.moneyCapMonth >= 0)) return '每月零花钱上限要填 0 或以上的数字（0 为不限）。';
     return null;
   }
 
@@ -666,6 +690,6 @@
     return { items, progs, specials: specials.filter(g => g.items.length).map(g => { delete g.fresh; return g; }), plans, errors, skipped };
   }
 
-  const api = { hmNorm, hmToMin, minToHm, isLimited, dueMs, ONTIME_TIX, TIERS, withSteps, stepDone, stepsLeft, toggleStep, parseTaskImport, migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, recordSec, progSec, progCells, progReached, progDone, progressAdvance, progressTick };
+  const api = { hmNorm, hmToMin, minToHm, RECOMMEND_YEN, moneyCfg, moneyPaid, moneyRoom, canDraw, spendMoney, isLimited, dueMs, ONTIME_TIX, TIERS, withSteps, stepDone, stepsLeft, toggleStep, parseTaskImport, migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, recordSec, progSec, progCells, progReached, progDone, progressAdvance, progressTick };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -418,4 +418,7 @@ window.I18N_EN = {
   '（零花钱未开启）': ' (pocket money is off)', '每一抽都有奖。': 'Every draw wins something.', '现在有 ': 'You have ', '金额': 'Amount', '用在哪里（选填）': 'What for (optional)', '比如：奶茶': 'e.g. bubble tea',
   '请输入大于 0 的金额。': 'Enter an amount above 0.', '零花钱不够，现在只有 ': 'Not enough pocket money, you only have ', '已花掉 ': 'Spent ', '。现在还有 ': '. You now have ', '花掉 ': 'Spend ',
   '每月零花钱上限要填 0 或以上的数字（0 为不限）。': 'The monthly pocket money limit must be 0 or more (0 = no limit).',
+  '填了会显示倒计时，准时完成多拿 1 张券。不能和「每天重复」「按间隔天数」一起用。': 'Shows a countdown; finishing on time earns 1 extra ticket. Cannot be combined with "Repeat daily" or "By gap days".',
+  '要先在设置里打开零花钱，才能奖励日元': 'Turn on pocket money in Settings first to give yen rewards', '全部完成的日元奖励要在 1 到 100000 之间': 'The yen bonus for completing everything must be between 1 and 100000', '日元奖励要在 1 到 100000 之间': 'Yen rewards must be between 1 and 100000',
+  '一个任务只写一种奖励：券、分钟或日元': 'Give only one kind of reward per task: tickets, minutes or yen', '全部完成的奖励只写一种：券、分钟或日元': 'Give only one kind of bonus: tickets, minutes or yen', '每格的奖励只写一种：券、分钟或日元': 'Give only one kind of reward per step: tickets, minutes or yen',
 };

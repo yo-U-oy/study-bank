@@ -194,11 +194,13 @@
 
   // 余额上限（0 为不限）：还能再存多少分钟
   function bankRoom(state) { const cap = state.settings.bankCapMin || 0; return cap > 0 ? Math.max(0, cap - state.bank) : Infinity; }
-  function give(state, events, label, min, tix) {
+  function give(state, events, label, min, tix, yen) {
     min = Math.min(min, bankRoom(state));
-    if (!min && !tix) return;
+    yen = Math.round(Math.min(yen || 0, moneyRoom(state))); // 直接给的钱也受每月上限限制；没打开零花钱时是 0
+    if (!min && !tix && !yen) return;
     state.bank += min; state.tickets += tix;
-    events.push({ label, min, tix });
+    if (yen) { state.money = (state.money || 0) + yen; state.moneyMonth = { key: monthKeyOf(state), paid: moneyPaid(state) + yen }; }
+    events.push(yen ? { label, min, tix, yen } : { label, min, tix });
   }
 
   // 根据当前累计进度补发所有应得奖励（可重复调用，不会重复发）
@@ -342,8 +344,8 @@
   function progFields(g, spec) {
     g.name = spec.name || ''; g.unit = spec.unit || (g.mode === 'count' ? '页' : '');
     g.total = Math.max(1, Math.round(spec.total || 1)); g.step = Math.max(1, Math.round(spec.step || 1));
-    g.stepMin = spec.stepMin || 0; g.stepTix = spec.stepTix || 0;
-    g.bonusMin = spec.bonusMin || 0; g.bonusTix = spec.bonusTix || 0;
+    g.stepMin = spec.stepMin || 0; g.stepTix = spec.stepTix || 0; g.stepYen = spec.stepYen || 0;
+    g.bonusMin = spec.bonusMin || 0; g.bonusTix = spec.bonusTix || 0; g.bonusYen = spec.bonusYen || 0;
     g.date = spec.date || null; g.due = spec.due || null;
   }
   function newProgress(state, spec, now) {
@@ -373,7 +375,7 @@
     to = Math.max(0, Math.min(g.total, Math.round(to)));
     if (to <= g.cur) return ev;
     const reached = progReached(g, to), k = reached - g.paid;
-    if (k > 0) give(state, ev, '特别任务：' + g.name + ' ' + to + '/' + g.total + g.unit, k * g.stepMin, k * g.stepTix);
+    if (k > 0) give(state, ev, '特别任务：' + g.name + ' ' + to + '/' + g.total + g.unit, k * g.stepMin, k * g.stepTix, k * (g.stepYen || 0));
     g.paid = Math.max(g.paid, reached);
     g.marks.forEach(m => { if (!m.doneAt && m.at <= to) { m.doneAt = now; give(state, ev, '特别任务：' + g.name + ' · ' + m.name, m.min, m.tix); } });
     g.cur = to; (g.hist = g.hist || []).push({ t: now, to });
@@ -393,7 +395,7 @@
   function progFinish(state, g, ev, now) {
     if (!progDone(g) || g.doneAt) return;
     g.doneAt = now;
-    if (!g.bonusDone && (g.bonusMin || g.bonusTix)) { g.bonusDone = true; give(state, ev, '特别任务全部完成：' + g.name, g.bonusMin, g.bonusTix); }
+    if (!g.bonusDone && (g.bonusMin || g.bonusTix || g.bonusYen)) { g.bonusDone = true; give(state, ev, '特别任务全部完成：' + g.name, g.bonusMin, g.bonusTix, g.bonusYen); }
   }
   // 还剩几项（用来显示"还剩 N 项"）：进度任务没完成算 1 项
 
@@ -438,10 +440,10 @@
   function newSpecial(state, spec, now) {
     if (spec.kind === 'progress') return newProgress(state, spec, now);
     state.seq = (state.seq || 0) + 1;
-    const g = { id: 's' + state.seq, name: spec.name || '', date: spec.date || null, repeat: spec.repeat || null, bonusMin: spec.bonusMin || 0, bonusTix: spec.bonusTix || 0, bonusDone: false, bonusDay: null, created: dayKey(now), items: [] };
+    const g = { id: 's' + state.seq, name: spec.name || '', date: spec.date || null, repeat: spec.repeat || null, bonusMin: spec.bonusMin || 0, bonusTix: spec.bonusTix || 0, bonusYen: spec.bonusYen || 0, bonusDone: false, bonusDay: null, created: dayKey(now), items: [] };
     if (spec.dueTime && /^\d{2}:\d{2}$/.test(spec.dueTime) && !g.repeat) { g.dueTime = spec.dueTime; if (!g.date) g.date = dayKey(now); }
     if (g.repeat === 'gap') { g.gapDays = spec.gapDays || 3; g.gapMin = spec.gapMin || 0; g.gapTix = spec.gapTix || 0; g.lastDay = null; }
-    spec.items.forEach((it, i) => g.items.push(withSteps({ id: g.id + '-' + (i + 1), name: it.name, min: it.min || 0, tix: it.tix || 0, cond: it.cond || '', sec: it.sec || 0, done: false, doneAt: null }, it.steps, null)));
+    spec.items.forEach((it, i) => g.items.push(withSteps({ id: g.id + '-' + (i + 1), name: it.name, min: it.min || 0, tix: it.tix || 0, yen: it.yen || 0, cond: it.cond || '', sec: it.sec || 0, done: false, doneAt: null }, it.steps, null)));
     if (!Array.isArray(state.specials)) state.specials = [];
     state.specials.push(g); return g;
   }
@@ -483,9 +485,9 @@
   function specialReward(g, it, now) {
     if (g.repeat === 'gap') {
       const gap = specialGap(g, now);
-      if (gap === null || gap <= (g.gapDays || 0)) return { min: g.gapMin || 0, tix: g.gapTix || 0 };
+      if (gap === null || gap <= (g.gapDays || 0)) return { min: g.gapMin || 0, tix: g.gapTix || 0, yen: 0 };
     }
-    return { min: it.min || 0, tix: it.tix || 0 };
+    return { min: it.min || 0, tix: it.tix || 0, yen: it.yen || 0 };
   }
   // ---------- 限时任务：给当天的特别任务定一个截止时间，赶在这之前完成多拿 1 张抽奖券（过了时间照样能完成，只是没有这张，不扣任何东西）----------
   const ONTIME_TIX = 1;
@@ -503,12 +505,12 @@
     if (perDay(g)) it.doneDay = dayKey(now); else it.done = true;
     if (g.repeat === 'gap') g.lastDay = dayKey(now);
     it.doneAt = now;
-    give(state, ev, '特别任务：' + it.name, r.min, r.tix);
+    give(state, ev, '特别任务：' + it.name, r.min, r.tix, r.yen);
     if (isLimited(g) && now <= dueMs(g)) give(state, ev, '准时奖：' + it.name, 0, ONTIME_TIX);
     const bonusTaken = perDay(g) ? g.bonusDay === dayKey(now) : g.bonusDone;
-    if (g.items.length > 1 && !bonusTaken && g.items.every(x => specialDone(g, x, now)) && (g.bonusMin || g.bonusTix)) {
+    if (g.items.length > 1 && !bonusTaken && g.items.every(x => specialDone(g, x, now)) && (g.bonusMin || g.bonusTix || g.bonusYen)) {
       if (perDay(g)) g.bonusDay = dayKey(now); else g.bonusDone = true;
-      give(state, ev, '特别任务全部完成' + (g.name ? '：' + g.name : ''), g.bonusMin, g.bonusTix);
+      give(state, ev, '特别任务全部完成' + (g.name ? '：' + g.name : ''), g.bonusMin, g.bonusTix, g.bonusYen);
     }
     return ev;
   }
@@ -519,14 +521,14 @@
     if (isProgress(g)) return updateProgress(g, spec);
     const wasPer = perDay(g), today = dayKey(now), old = g.items;
     g.name = spec.name || ''; g.date = spec.date || null; g.repeat = spec.repeat || null;
-    g.bonusMin = spec.bonusMin || 0; g.bonusTix = spec.bonusTix || 0;
+    g.bonusMin = spec.bonusMin || 0; g.bonusTix = spec.bonusTix || 0; g.bonusYen = spec.bonusYen || 0;
     if (spec.dueTime && /^\d{2}:\d{2}$/.test(spec.dueTime) && !g.repeat) { g.dueTime = spec.dueTime; if (!g.date) g.date = dayKey(now); } else delete g.dueTime;
     if (g.repeat === 'gap') { g.gapDays = spec.gapDays || 3; g.gapMin = spec.gapMin || 0; g.gapTix = spec.gapTix || 0; if (!g.lastDay) g.lastDay = null; }
     let n = old.reduce((a, x) => Math.max(a, parseInt(String(x.id).split('-').pop(), 10) || 0), 0);
     g.items = spec.items.map(it => {
       const o = it.id && old.find(x => x.id === it.id);
-      if (o) { o.name = it.name; o.min = it.min || 0; o.tix = it.tix || 0; o.cond = it.cond || ''; return withSteps(o, it.steps, o.steps); }
-      n++; return withSteps({ id: g.id + '-' + n, name: it.name, min: it.min || 0, tix: it.tix || 0, cond: it.cond || '', sec: 0, done: false, doneAt: null }, it.steps, null);
+      if (o) { o.name = it.name; o.min = it.min || 0; o.tix = it.tix || 0; o.yen = it.yen || 0; o.cond = it.cond || ''; return withSteps(o, it.steps, o.steps); }
+      n++; return withSteps({ id: g.id + '-' + n, name: it.name, min: it.min || 0, tix: it.tix || 0, yen: it.yen || 0, cond: it.cond || '', sec: 0, done: false, doneAt: null }, it.steps, null);
     });
     const nowPer = perDay(g);
     g.items.forEach(o => {
@@ -555,6 +557,7 @@
   }
   function parseTaskImport(text, state, now) {
     const progs = [], items = [], specials = [], errors = [], skipped = [], used = {}, names = {}, spByKey = {}, today = (state.today && state.today.key) || '';
+    const moneyOn = !!(state.settings && state.settings.moneyOn);
     const plans = []; // 带时间的安排：只数一下，界面里提示「已忽略」
     // 今天的时间：「时间9:00-10:30」「时间9:00」（默认 1 小时）「时长90分钟」。返回 { at, dur } / { dur } / null
     function timeOpt(k) {
@@ -577,7 +580,7 @@
     // 特别任务：特别｜名称｜2券｜奖励30分钟｜日期2026-12-02｜每天｜条件……｜组名……｜全部完成奖2券
     // 没有「组名」的行各自成一组；组名相同的行放进同一组。没写奖励时按 1 张抽奖券。
     function parseSpecialLine(parts, name, n, bad, limited) {
-      const it = { name, min: 0, tix: 0, cond: '' }; let gname = '', date = null, start = null, repeat = null, bMin = 0, bTix = 0, m, dueTime = null, tm; const ignored = [], plan = {};
+      const it = { name, min: 0, tix: 0, cond: '' }; let gname = '', date = null, start = null, repeat = null, bMin = 0, bTix = 0, m, dueTime = null, tm; const ignored = [], plan = {}; let yenN = 0, bYen = 0;
       for (const o of parts.slice(2)) {
         const k = o.replace(/\s+/g, ''); if (!k) continue;
         if ((m = k.match(/^(\d+)(张)?(抽奖)?券$/))) { it.tix = +m[1]; if (it.tix < 1 || it.tix > 99) return bad('抽奖券要在 1 到 99 张之间'); }
@@ -585,6 +588,8 @@
         else if ((m = o.match(/^\s*条件\s*[:：]?\s*(.+)$/))) { it.cond = m[1].trim(); if (it.cond.length > 60) return bad('条件太长了（最多 60 个字）'); }
         else if ((m = o.match(/^\s*(组名|组)\s*[:：]?\s*(.+)$/))) gname = m[2].trim();
         else if ((m = k.match(/^全部完成再?奖(励)?(\d+)(张)?(抽奖)?(券|分钟|分)$/))) { if (/券$/.test(k)) bTix = +m[2]; else bMin = +m[2]; if (+m[2] < 1 || +m[2] > 999) return bad('全部完成的奖励要在 1 到 999 之间'); }
+        else if ((m = k.match(/^全部完成再?奖(励)?(\d+)(日元|円|元|yen)$/i))) { if (!moneyOn) return bad('要先在设置里打开零花钱，才能奖励日元'); bYen = +m[2]; if (bYen < 1 || bYen > 100000) return bad('全部完成的日元奖励要在 1 到 100000 之间'); }
+        else if ((m = k.match(/^(?:奖励)?(\d+)(日元|円|元|yen)$/i))) { if (!moneyOn) return bad('要先在设置里打开零花钱，才能奖励日元'); yenN = +m[1]; if (yenN < 1 || yenN > 100000) return bad('日元奖励要在 1 到 100000 之间'); }
         else if ((m = k.match(/^难度(小|中|大|BOSS)$/i))) it.tix = TIERS[m[1].toUpperCase() === 'BOSS' ? 'BOSS' : m[1]];
         else if ((m = o.match(/^\s*步骤\s*[:：]?\s*(.+)$/))) { it.steps = m[1].split(/[、;；\/]/).map(x => x.trim()).filter(Boolean); if (!it.steps.length) return bad('步骤后面要写内容，用「、」隔开'); if (it.steps.length > STEP_MAX) return bad('步骤最多 12 个'); }
         else if ((m = k.match(/^(?:(?:截止|限时|到)(\d{1,2})[:：](\d{2})|(\d{1,2})[:：](\d{2})前)$/))) { const hh = +(m[1] || m[3]), mm = +(m[2] || m[4]); if (hh > 23 || mm > 59) return bad('时间不对：', o); dueTime = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); }
@@ -600,7 +605,9 @@
       if (dueTime && repeat) return bad('限时任务不能和「每天」一起用');
       if (dueTime && !date) date = today;
       if (date && date < today) return bad('这个日期已经过去了，选今天或以后的日子');
-      const defaulted = !it.min && !it.tix; if (defaulted) it.tix = 1;
+      if (yenN) { if (it.min || it.tix) return bad('一个任务只写一种奖励：券、分钟或日元'); it.yen = yenN; }
+      if (bYen && (bMin || bTix)) return bad('全部完成的奖励只写一种：券、分钟或日元');
+      const defaulted = !it.min && !it.tix && !it.yen; if (defaulted) it.tix = 1;
       const key = gname || ('#' + n);
       let sp = spByKey[key];
       if (sp) {
@@ -608,8 +615,8 @@
         if (!!repeat !== !!sp.repeat && repeat) sp.repeat = 'daily';
         if (date && !sp.date) sp.date = date;
         if (dueTime && !sp.dueTime) sp.dueTime = dueTime;
-        if (bMin || bTix) { sp.bonusMin = bMin || sp.bonusMin; sp.bonusTix = bTix || sp.bonusTix; }
-      } else sp = spByKey[key] = { name: gname, date, repeat, bonusMin: bMin, bonusTix: bTix, dueTime, items: [], fresh: true };
+        if (bMin || bTix || bYen) { sp.bonusMin = bMin || sp.bonusMin; sp.bonusTix = bTix || sp.bonusTix; sp.bonusYen = bYen || sp.bonusYen || 0; }
+      } else sp = spByKey[key] = { name: gname, date, repeat, bonusMin: bMin, bonusTix: bTix, bonusYen: bYen, dueTime, items: [], fresh: true };
       const dupe = (state.specials || []).some(g => !g.repeat === !sp.repeat && (g.date || null) === (sp.date || null) && g.items.some(x => x.name === name)) || sp.items.some(x => x.name === name);
       if (dupe) { skipped.push({ n, name, why: '已经有同名任务' }); return; }
       it.defaulted = defaulted; it.ignored = ignored;
@@ -623,13 +630,16 @@
     // 长期（进度）任务：长期｜名称｜共300页｜每30页1券｜截止12-31｜开始12-01｜全部完成奖3券
     // 只有「共多少」是必须的；没写每几页一格就分成 10 格；没写奖励每格 1 张券。
     function parseLongLine(parts, name, n, bad) {
-      const sp = { kind: 'progress', mode: 'count', name, total: 0, step: 0, unit: '', stepMin: 0, stepTix: 0, bonusMin: 0, bonusTix: 0, date: null, due: null }; let m;
+      const sp = { kind: 'progress', mode: 'count', name, total: 0, step: 0, unit: '', stepMin: 0, stepTix: 0, stepYen: 0, bonusMin: 0, bonusTix: 0, bonusYen: 0, date: null, due: null }; let m;
       for (const o of parts.slice(2)) {
         const k = o.replace(/\s+/g, ''); if (!k) continue;
         if ((m = k.match(/^共(\d+)(\D*)$/))) { sp.total = +m[1]; if (m[2]) sp.unit = m[2]; if (sp.total < 1 || sp.total > 9999) return bad('总量要在 1 到 9999 之间'); }
         else if ((m = k.match(/^每(\d+)([^\d每格奖励]*?)(?:一格)?$/))) { sp.step = +m[1]; if (m[2]) sp.unit = sp.unit || m[2]; }
         else if ((m = k.match(/^每(\d+)([^\d每格奖励]*?)(\d+)(?:张)?(?:抽奖)?券$/))) { sp.step = +m[1]; if (m[2]) sp.unit = sp.unit || m[2]; sp.stepTix = +m[3]; }
         else if ((m = k.match(/^每(\d+)([^\d每格奖励]*?)奖励(\d+)(?:分钟|分)?$/))) { sp.step = +m[1]; if (m[2]) sp.unit = sp.unit || m[2]; sp.stepMin = +m[3]; }
+        else if ((m = k.match(/^每(\d+)([^\d每格奖励]*?)(?:奖励)?(\d+)(日元|円|元|yen)$/i))) { if (!moneyOn) return bad('要先在设置里打开零花钱，才能奖励日元'); sp.step = +m[1]; if (m[2]) sp.unit = sp.unit || m[2]; sp.stepYen = +m[3]; }
+        else if ((m = k.match(/^每格(?:各|得)?(?:奖励)?(\d+)(日元|円|元|yen)$/i))) { if (!moneyOn) return bad('要先在设置里打开零花钱，才能奖励日元'); sp.stepYen = +m[1]; }
+        else if ((m = k.match(/^全部完成再?奖(励)?(\d+)(日元|円|元|yen)$/i))) { if (!moneyOn) return bad('要先在设置里打开零花钱，才能奖励日元'); sp.bonusYen = +m[2]; }
         else if ((m = k.match(/^每格(?:各|得)?(\d+)(?:张)?(?:抽奖)?券$/))) sp.stepTix = +m[1];
         else if ((m = k.match(/^每格(?:各|得)?奖励(\d+)(?:分钟|分)?$/))) sp.stepMin = +m[1];
         else if ((m = k.match(/^全部完成再?奖(励)?(\d+)(张)?(抽奖)?(券|分钟|分)$/))) { if (/券$/.test(k)) sp.bonusTix = +m[2]; else sp.bonusMin = +m[2]; }
@@ -643,8 +653,9 @@
       if (!sp.step) sp.step = Math.max(1, Math.ceil(sp.total / 10));
       if (sp.step > sp.total) sp.step = sp.total;
       if (Math.ceil(sp.total / sp.step) > 60) return bad('格子太多了（最多 60 格），把「每几页一格」写大一点');
-      if (!sp.stepMin && !sp.stepTix) sp.stepTix = 1;
-      if (sp.stepTix > 99 || sp.stepMin > 999) return bad('每格的奖励太大了');
+      if (sp.stepYen && (sp.stepMin || sp.stepTix)) return bad('每格的奖励只写一种：券、分钟或日元');
+      if (!sp.stepMin && !sp.stepTix && !sp.stepYen) sp.stepTix = 1;
+      if (sp.stepTix > 99 || sp.stepMin > 999 || sp.stepYen > 100000) return bad('每格的奖励太大了');
       if (sp.due && sp.due < today) return bad('截止日期已经过去了，选今天或以后的日子');
       if (sp.date && sp.due && sp.due < sp.date) return bad('截止日期不能早于开始日期');
       const dupe = (state.specials || []).some(g => g.kind === 'progress' && g.name === name) || progs.some(x => x.name === name);

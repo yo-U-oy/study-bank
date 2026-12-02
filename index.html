@@ -8,7 +8,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>学习抽卡银行</title>
+<title>抽卡银行</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#e9eef4">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
@@ -409,7 +409,7 @@ details.fold>.foldbody{display:flex;flex-direction:column;gap:12px;margin-top:12
 .qrow{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px dashed rgba(67,113,177,.45)}
 .qrow:first-of-type{border-top:0}
 .qadd{margin:0 0 0 16px;padding:6px 0;border-left:2px dashed var(--line);padding-left:10px}
-/* 学习页两页切换：日常任务 / 特别任务 */
+/* 今天页两页切换：日常任务 / 特别任务 */
 .pagetabs{display:flex;width:100%;margin:2px 0 -2px}
 .pagetabs button{flex:1;position:relative}
 .pagetabs .badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--brass);color:#fafcff;font-size:11px;line-height:18px}
@@ -537,7 +537,7 @@ html[lang="en"] .prize .grade,html[lang="en"] .crit,html[lang="en"] .cheer .ctie
 <body>
 <div id="app">
   <aside id="side" hidden aria-label="今天的概况"></aside>
-  <main id="main"><div class="center"><h1>学习抽卡银行</h1><p class="muted" id="bootmsg">正在读取你的数据</p></div></main>
+  <main id="main"><div class="center"><h1>抽卡银行</h1><p class="muted" id="bootmsg">正在读取你的数据</p></div></main>
   <nav class="tabs" id="tabs" hidden>
     <button data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C6.5 4 9.5 4 12 5.8 14.5 4 17.5 4 20 5.5V19c-2.5-1.4-5.5-1.4-8 .5-2.5-1.9-5.5-1.9-8-.5z"/><path d="M12 5.8V19.5"/></svg>今天</button>
     <button data-tab="draw"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.5 4.9v9.2L12 21.5l-8.5-4.9V7.4z"/><path d="M12 7.2l4.3 7.4H7.7z"/><path d="M12 7.2V2.5M16.3 14.6l4.2 2M7.7 14.6l-4.2 2M12 21.5v-6.9"/></svg>游戏</button>

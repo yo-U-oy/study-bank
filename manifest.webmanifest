@@ -1,7 +1,7 @@
 {
-  "name": "学习抽卡银行",
+  "name": "抽卡银行",
   "short_name": "抽卡银行",
-  "description": "学习换游戏时间和抽奖券。只有奖励，没有惩罚。",
+  "description": "做事换游戏时间和抽奖券。只有奖励，没有惩罚。",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",

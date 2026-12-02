@@ -1,6 +1,6 @@
-/* 学习抽卡银行：页面与云端保存 */
+/* 抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta4', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta5', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -9,7 +9,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clone = o => JSON.parse(JSON.stringify(o));
   const pad = n => String(n).padStart(2, '0');
-  // 学习计时超过 5 小时先问一下（可能忘了停），之后每多 1 小时再问；撤回最多记 1 + HIST_MAX 步
+  // 专注计时超过 5 小时先问一下（可能忘了停），之后每多 1 小时再问；撤回最多记 1 + HIST_MAX 步
   const NOTE_MAX = 60; // 流水备注最多多少字（改这里时，手动扣除弹窗里的 maxlength 也要改）
   const LONG_SEC = 5 * 3600, LONG_STEP = 3600, HIST_MAX = 8;
   // 导出、同步时不带撤回用的快照（快照只在这台设备上有用，而且很占地方）
@@ -61,9 +61,9 @@
     return g + '</g>';
   })();
 
-  // 系统自带的名字（游戏时间、自由学习、默认任务）按界面语言显示；用户自己起的名字不翻译
+  // 系统自带的名字（游戏时间、自由计时、默认任务）按界面语言显示；用户自己起的名字不翻译
   const creditName = sc => ({ great: tt('优秀'), good: tt('良好'), watch: tt('注意'), paused: tt('暂停借款') })[L.creditTier(sc, L.creditCfg(S))];
-  const nm = n => (n === '游戏时间' || n === '自由学习') ? tt(n) : n;
+  const nm = n => (n === '游戏时间' || n === '自由计时' || n === '自由学习') ? tt(n === '自由学习' ? '自由计时' : n) : n;
   function localizeDefaults(st) { st.tasks.forEach(x => { x.name = tt(x.name); }); (st.specials || []).forEach(g => g.items.forEach(i => { i.name = tt(i.name); })); return st; }
   /* ---------- 格式 ---------- */
   function fmtClock(sec) {
@@ -345,8 +345,8 @@
     // 余额用完或欠着时也可以玩（借着玩），先确认一次；玩的时间全部记成欠账
     if (kind === 'play' && S.bank <= 0 && !borrowOk) {
       const cb = L.canBorrow(S);
-      if (!cb.ok) { modal = { type: 'info', title: tt('暂时不能借着玩'), html: (cb.why === 'off' ? tt('设置里关掉了「借着玩」，余额用完时不能开始游戏。') : cb.why === 'paused' ? tt('最近一段时间一直欠着，信用到了「暂停借款」。') : tt('信用在「注意」时，最多欠到 #，现在已经到了。').replace('#', fmtMin(L.creditCfg(S).watchLimit))) + '<br>' + (cb.why === 'off' ? tt('想借的话，可以在设置的「借着玩与信用」里打开。') : tt('学习、抽奖还一部分账就能再借。把欠账全部还清，信用会一下子回升很多。有余额的时候随时都能玩。')) }; renderLayer(); return; }
-      confirmBox(tt('借着玩？'), (S.bank < 0 ? tt('现在的余额：') + fmtMin(S.bank) + tt('。') : tt('现在没有游戏时间了。')) + tt('这次玩的时间会记成欠账，之后学习和抽奖得到的时间会先用来还账。每玩 # 提醒你一次。').replace('#', fmtMin(L.creditCfg(S).remindMin)), tt('借着玩'), () => startTimer(kind, task, true));
+      if (!cb.ok) { modal = { type: 'info', title: tt('暂时不能借着玩'), html: (cb.why === 'off' ? tt('设置里关掉了「借着玩」，余额用完时不能开始游戏。') : cb.why === 'paused' ? tt('最近一段时间一直欠着，信用到了「暂停借款」。') : tt('信用在「注意」时，最多欠到 #，现在已经到了。').replace('#', fmtMin(L.creditCfg(S).watchLimit))) + '<br>' + (cb.why === 'off' ? tt('想借的话，可以在设置的「借着玩与信用」里打开。') : tt('专注、抽奖还一部分账就能再借。把欠账全部还清，信用会一下子回升很多。有余额的时候随时都能玩。')) }; renderLayer(); return; }
+      confirmBox(tt('借着玩？'), (S.bank < 0 ? tt('现在的余额：') + fmtMin(S.bank) + tt('。') : tt('现在没有游戏时间了。')) + tt('这次玩的时间会记成欠账，之后专注和抽奖得到的时间会先用来还账。每玩 # 提醒你一次。').replace('#', fmtMin(L.creditCfg(S).remindMin)), tt('借着玩'), () => startTimer(kind, task, true));
       return;
     }
     const borrow = kind === 'play' && S.bank <= 0;
@@ -355,7 +355,7 @@
     const mode = task ? task.mode : 'up';
     S.timerBase = begin(tt('计时'));
     S.timer = {
-      kind, taskId: task ? task.id : null, name: kind === 'play' ? '游戏时间' : task ? task.name : '自由学习',
+      kind, taskId: task ? task.id : null, name: kind === 'play' ? '游戏时间' : task ? task.name : '自由计时',
       target: kind === 'study' && task ? (mode === 'down' ? task.downMin : mode === 'pomo' ? 25 : 0) : 0,
       began: now, startedAt: now, acc: 0, paused: false, committed: 0, device: DEVICE, borrow,
     };
@@ -495,7 +495,7 @@
   }
   function act(label, fn) { const u = begin(label); const r = fn(); S.undo = u; return r; }
 
-  // 学习途中达到奖励条件时，由开始计时的那台设备当场发奖
+  // 专注途中达到奖励条件时，由开始计时的那台设备当场发奖
   function tryCheckpoint(now) {
     const t = S.timer;
     if (!t || t.kind !== 'study' || t.paused || t.device !== DEVICE) return;
@@ -577,12 +577,12 @@
       if (t.target > 0) {
         const remain = t.target * 60 - el;
         text = remain > 0 ? fmtClock(remain) : '+' + fmtClock(-remain); frac = Math.min(1, el / (t.target * 60));
-        tip = remain > 0 ? tt('奖励按实际学习的时间计算') : tt('时间到了。可以休息一下，也可以继续。');
+        tip = remain > 0 ? tt('奖励按实际专注的时间计算') : tt('时间到了。可以休息一下，也可以继续。');
       } else {
         const s = S.settings, total = S.today.totalSec + Math.max(0, el - t.committed); frac = (total % (s.segMin * 60)) / (s.segMin * 60);
         if (!S.today.start) tip = tt('再学 ') + Math.max(1, Math.ceil((s.startMin * 60 - total) / 60)) + tt(' 分钟，拿到今天的启动奖');
         else if (!(s.segCap > 0) || S.today.segs < s.segCap) tip = tt('距离下一张抽奖券还差 ') + Math.max(1, Math.ceil(((S.today.segs + 1) * s.segMin * 60 - total) / 60)) + tt(' 分钟');
-        else tip = tt('今天的时长奖励已经领满，继续学习仍会记录');
+        else tip = tt('今天的时长奖励已经领满，继续专注仍会记录');
       }
     } else {
       const left = S.bank - Math.ceil(el / 60); frac = S.bank > 0 ? Math.min(1, el / 60 / S.bank) : 1;
@@ -621,7 +621,7 @@
       (list.length ? '<div>' + list.map(e => '<div class="entry"><span class="time">' + fmtTime(e.t) + '</span><span class="grow">' + esc(e.label) + '</span><span class="amt">' + amount(e) + '</span></div>').join('') + '</div>'
         : '<p class="muted small" style="margin:0">' + (ledgerKeys ? tt('今天还没有收入和支出。') : tt('正在读取')) + '</p>') + '</section>';
   }
-  // 今天的学习进度条（学习页和大屏的右侧面板都用它）
+  // 今天的专注进度条（今天页和大屏的右侧面板都用它）
   function daylineHtml(now) {
     const s = S.settings, d = S.today;
     const live = d.totalSec + liveExtra(now), segSec = s.segMin * 60;
@@ -646,7 +646,7 @@
     h += runningHtml();
     h += daylineHtml(now);
 
-    // 学习页分三页：日历、日常任务（每日、每周、非必要）、特别任务。点上方切换，或在任务区左右滑动
+    // 今天页分三页：日历、日常任务（每日、每周、非必要）、特别任务。点上方切换，或在任务区左右滑动
     const today0 = L.dayKey(now), spLeft = (S.specials || []).reduce((a, g) => a + (L.isProgress(g) ? (g.due === today0 && !L.progDone(g) ? 1 : 0) : (!g.repeat && !L.isLimited(g) && g.date === today0 ? g.items.filter(x => !x.done).length : 0)), 0); // 只数今天截止、还没做的
     h += '<div class="segctl pagetabs" role="tablist">' +
       '<button role="tab" data-act="tpage" data-p="cal" aria-pressed="' + (todayPage === 'cal') + '">' + tt('日历') + '</button>' +
@@ -672,7 +672,7 @@
       h += '</section>';
     }); }
     h += '</div>';
-    h += '<button class="btn" data-act="free"' + (t ? ' disabled' : '') + tt('>自由学习（不选任务，直接计时）</button>');
+    h += '<button class="btn" data-act="free"' + (t ? ' disabled' : '') + tt('>自由计时（不选任务）</button>');
     return h;
   }
   /* ---------- 生效时间：每次修改都问一下（默认立即），以后的日子先排队 ---------- */
@@ -844,7 +844,7 @@
     }
     toast(tt('这个任务要靠计时完成，点它再选「开始计时」。'));
   }
-  /* ---------- 今日限时任务：当天要赶在几点前做完的事，放在学习页最上面的专区 ---------- */
+  /* ---------- 今日限时任务：当天要赶在几点前做完的事，放在今天页最上面的专区 ---------- */
   const limText = (ms, now) => {
     const left = Math.ceil((ms - now) / 1000);
     if (left <= 0) return '';
@@ -1151,7 +1151,7 @@
     let b = '<h3>' + (m.editId ? tt('修改特别任务') : tt('新建特别任务')) + '</h3>' + kindSeg(m) + '<p class="small muted" style="margin:0">' + (m.editId ? tt('改完点"保存修改"。已经完成的状态和领到的奖励不会变。') : tt('自己定一件或几件想做的事，完成后直接拿奖励。奖励多少由你决定。')) + '</p>' +
       tt('<div class="grid2"><label class="field">组名（可不填）<input type="text" id="sp-name" maxlength="30" placeholder="比如：11/19 特别任务" value="') + esc(d.name) + '"></label>' +
       tt('<label class="field">日期（可不填）<input type="date" id="sp-date" value="') + esc(d.date) + '"></label></div>' +
-      tt('<label class="field">限时：几点前完成（可不填，要配合今天的日期）<input type="time" id="sp-due" value="') + esc(d.dueTime || '') + tt('"></label><p class="small muted" style="margin:-4px 0 0">填了会放进学习页最上面的「今日限时」，准时完成多拿 1 张券。不能和「每天重复」「按间隔天数」一起用。</p>') +
+      tt('<label class="field">限时：几点前完成（可不填，要配合今天的日期）<input type="time" id="sp-due" value="') + esc(d.dueTime || '') + tt('"></label><p class="small muted" style="margin:-4px 0 0">填了会放进今天页最上面的「今日限时」，准时完成多拿 1 张券。不能和「每天重复」「按间隔天数」一起用。</p>') +
       '<label class="check"><input type="checkbox" id="sp-rep"' + (d.repeat ? ' checked' : '') + tt('>每天重复（比如整理书桌，每天都能完成一次）</label>') +
       tt('<p class="small muted" style="margin:-4px 0 0">不重复时：填了日期，只在那一天显示，过了自动收起，不扣任何东西；不填就一直留到完成。<br>每天重复时：日期表示从哪天开始，不填就从今天开始。</p>') +
       '<label class="check"><input type="checkbox" id="sp-gap"' + (d.gap ? ' checked' : '') + tt('>按间隔天数给奖励（比如定期整理房间：越及时，奖励越多）</label>') +
@@ -1334,7 +1334,7 @@
   document.addEventListener('pointerdown', e => {
     const ring = e.target.closest && e.target.closest('#pullRing'); if (!ring || !S || phase !== 'ready') return;
     const r = lastDraw, locked = (r && r.rolling) || S.tickets <= 0 || L.bankRoom(S) <= 0;
-    if (locked) { toast(S.tickets <= 0 ? tt('没有券了，先去学习攒一张。') : L.bankRoom(S) <= 0 ? tt('余额已经存满，先去玩一会儿。') : tt('骰子还在转。')); return; }
+    if (locked) { toast(S.tickets <= 0 ? tt('没有券了，先去做点事攒一张。') : L.bankRoom(S) <= 0 ? tt('余额已经存满，先去玩一会儿。') : tt('骰子还在转。')); return; }
     e.preventDefault(); pullDrag = { y: e.clientY, p: 0, tick: 0 };
   });
   document.addEventListener('pointermove', e => {
@@ -1372,7 +1372,7 @@
       '<button class="btn" data-act="drawall"' + (S.tickets > 1 && !rolling && !full ? '' : ' disabled') + tt('>全部掷完（') + S.tickets + tt('）</button></div>') +
       tt('<p class="small muted" style="margin:0">持有 ') + S.tickets + tt(' 张券 · 距保底还剩 ') + Math.max(1, s.pityN - S.pity) + tt(' 抽</p>') +
       (full ? tt('<p class="small" style="margin:0;color:var(--brass-hi)">余额已经存满 ') + fmtMin(S.settings.bankCapMin) + tt('。先去玩一会儿再来抽，抽奖券会一直留着。</p>') : '') +
-      (S.tickets ? '' : tt('<p class="small" style="margin:0">没有券了。开始学习 ') + s.startMin + tt(' 分钟就能拿到今天的第一张。</p>')) + '</section>';
+      (S.tickets ? '' : tt('<p class="small" style="margin:0">没有券了。开始专注 ') + s.startMin + tt(' 分钟就能拿到今天的第一张。</p>')) + '</section>';
     h += recentHtml();
     h += tt('<details class="sec pooldet"><summary><h2 style="display:inline">奖池与概率</h2><span class="small muted">　点开查看</span></summary><div class="tablewrap"><table><thead><tr><th>稀有度</th><th class="n">概率</th><th class="n">游戏时间</th></tr></thead><tbody>') +
       s.pool.map(p => '<tr><td><b class="t' + p.k + '" style="font-family:var(--display)">' + rName(p.k) + '</b> <span class="muted small num">' + p.k + '</span></td><td class="n">' + p.p + '%</td><td class="n">' + p.m + tt(' 分钟</td></tr>')).join('') +
@@ -1422,11 +1422,11 @@
       const d = logCache[k]; if (!d || (!d.entries.length && !d.sessions.length)) return;
       any = true;
       const studied = Math.floor(d.sessions.reduce((a, b) => a + (b.sec || 0), 0) / 60);
-      h += '<section class="sec"><div class="row spread"><h2>' + (k === today ? tt('今天') : k) + tt('</h2><span class="small muted">学习 ') + fmtMin(studied) + '</span></div><div>' +
+      h += '<section class="sec"><div class="row spread"><h2>' + (k === today ? tt('今天') : k) + tt('</h2><span class="small muted">专注 ') + fmtMin(studied) + '</span></div><div>' +
         d.entries.map((e, i) => ({ e, i })).reverse().map(({ e, i }) => '<div class="entry' + (e.undone ? ' undone' : '') + '"><span class="time">' + fmtTime(e.t) + '</span><span class="grow">' + esc(e.label) + (e.note ? '<span class="enote">' + esc(e.note) + '</span>' : '') + '</span><span class="amt">' + amount(e) + '</span><button class="notebtn" data-act="note-edit" data-k="' + k + '" data-i="' + i + '" aria-label="' + (e.note ? tt('改备注') : tt('加备注')) + '">' + (e.note ? tt('改') : tt('备注')) + '</button></div>').join('') +
         '</div></section>';
     });
-    if (!any) h += tt('<p class="muted">还没有记录。完成第一次学习后，每一笔收入和支出都会出现在这里。</p>');
+    if (!any) h += tt('<p class="muted">还没有记录。完成第一次专注后，每一笔收入和支出都会出现在这里。</p>');
     return h + tt('<p class="small muted">这里显示最近 14 天。更早的记录仍然保存着，导出备份时会一起带上。</p>');
   }
   /* ---------- 页面：统计 ---------- */
@@ -1435,7 +1435,7 @@
   const kms = k => Date.parse(k + 'T00:00:00Z'), kadd = (k, n) => new Date(kms(k) + n * 86400000).toISOString().slice(0, 10);
   function allSessions() {
     const out = [];
-    (ledgerKeys || []).forEach(k => { const d = logCache[k]; if (d) d.sessions.forEach(x => out.push({ day: k, name: nm(x.name || '自由学习'), start: x.start || kms(k), sec: x.sec || 0 })); });
+    (ledgerKeys || []).forEach(k => { const d = logCache[k]; if (d) d.sessions.forEach(x => out.push({ day: k, name: nm(x.name || '自由计时'), start: x.start || kms(k), sec: x.sec || 0 })); });
     return out;
   }
   // 颜色跟着任务走：按第一次出现的先后固定分配，第 9 个起归入「其他」
@@ -1457,7 +1457,7 @@
     return { start: st, end: d.toISOString().slice(0, 10), label: st.slice(0, 7) };
   }
   /* ---------- 每天的变化：只画图，不分析、不提醒 ---------- */
-  // 某一天的数值：游戏分钟 / 学习分钟 / 完成的任务数（特别任务、临时任务，加上计时达标的每日任务）
+  // 某一天的数值：游戏分钟 / 专注分钟 / 完成的任务数（特别任务、临时任务，加上计时达标的每日任务）
   function dayMetric(k, metric) {
     const d = logCache[k]; if (!d) return 0;
     if (metric === 'play') return d.entries.reduce((a, e) => a + ((/^玩游戏 /.test(e.label) || e.label === '手动扣除游戏时间') && e.min < 0 ? -e.min : 0), 0);
@@ -1490,7 +1490,7 @@
     const avg = base.length ? '<line class="tavg" x1="0" x2="' + W + '" y1="' + y(mean).toFixed(1) + '" y2="' + y(mean).toFixed(1) + '"/>' : '';
     const his = days.filter(high);
     let h = '<section class="sec"><h2>' + tt('每天的变化') + '</h2>' +
-      '<div class="segctl trendm">' + [['play', '游戏时间'], ['study', '学习时间'], ['done', '完成的任务']].map(([k, l]) => '<button data-act="trend-m" data-m="' + k + '" aria-pressed="' + (metric === k) + '">' + tt(l) + '</button>').join('') + '</div>' +
+      '<div class="segctl trendm">' + [['play', '游戏时间'], ['study', '专注时间'], ['done', '完成的任务']].map(([k, l]) => '<button data-act="trend-m" data-m="' + k + '" aria-pressed="' + (metric === k) + '">' + tt(l) + '</button>').join('') + '</div>' +
       '<div class="segctl">' + [14, 30, 90].map(d => '<button data-act="trend-d" data-d="' + d + '" aria-pressed="' + (n === d) + '">' + tt('# 天').replace('#', d) + '</button>').join('') + '</div>' +
       '<div class="trend"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + tt('每天的变化') + '"><line class="tbase" x1="0" x2="' + W + '" y1="' + (bottom + 0.5) + '" y2="' + (bottom + 0.5) + '"/>' + bars + avg + lbl +
       '<text x="0" y="10" class="tmax">' + trendFmt(maxV, metric) + '</text></svg></div>' +
@@ -1503,11 +1503,11 @@
   }
   const tile = (label, value) => '<div><span>' + label + '</span><b class="num">' + value + '</b></div>';
   function viewStats() {
-    if (!ledgerKeys) return tt('<div class="center"><p class="muted">正在读取学习记录</p></div>');
+    if (!ledgerKeys) return tt('<div class="center"><p class="muted">正在读取计时记录</p></div>');
     const T = L.dayKey(Date.now()), all = allSessions(), cm = colorMap(all);
     const sum = list => list.reduce((a, b) => a + b.sec, 0), mins = sec => fmtMin(Math.floor(sec / 60));
     let h = '<button class="btn sm ghost" data-act="tab" data-tab="' + backTo + tt('" style="align-self:flex-start">&#8249; 返回</button>') + pageHead(tt('冒险记录'));
-    if (!all.length) return h + tt('<section class="sec"><p style="margin:0">还没有学习记录。完成第一次计时后，这里会显示你的累计时长、各任务的时间分布和每月的学习日历。</p></section>');
+    if (!all.length) return h + tt('<section class="sec"><p style="margin:0">还没有计时记录。完成第一次计时后，这里会显示你的累计时长、各任务的时间分布和每月的日历。</p></section>');
     const firstDay = all.reduce((a, b) => (b.day < a ? b.day : a), T), days = Math.max(1, Math.round((kms(T) - kms(firstDay)) / 86400000) + 1);
     const today = all.filter(x => x.day === T);
     h += tt('<section class="sec"><h2>累计专注</h2><div class="tiles">') + tile(tt('次数'), all.length) + tile(tt('时长'), mins(sum(all))) + tile(tt('日均时长'), mins(sum(all) / days)) + '</div></section>';
@@ -1521,7 +1521,7 @@
     const lastDay = r.end < T ? r.end : T, elapsed = Math.max(1, Math.round((kms(lastDay) - kms(r.start)) / 86400000) + 1);
     h += tt('<section class="sec"><div class="row spread"><h2>专注时长分布</h2><div class="row" style="gap:4px"><button class="icon" data-act="stat-nav" data-d="-1" aria-label="上一段">&#8249;</button><button class="icon" data-act="stat-nav" data-d="1" aria-label="下一段"') + (stat.off >= 0 ? ' disabled style="opacity:.3"' : '') + '>&#8250;</button></div></div>' +
       '<div class="row spread"><div class="segctl">' + [['day', tt('日')], ['week', tt('周')], ['month', tt('月')]].map(m => '<button data-act="stat-mode" data-m="' + m[0] + '" aria-pressed="' + (stat.mode === m[0]) + '">' + m[1] + '</button>').join('') + '</div><span class="small muted num">' + r.label + '</span></div>';
-    if (!tot) h += tt('<p class="muted" style="margin:0">这段时间没有学习记录。</p>');
+    if (!tot) h += tt('<p class="muted" style="margin:0">这段时间没有计时记录。</p>');
     else {
       h += tt('<div class="split" role="img" aria-label="各任务时长占比">') + rows.map(x => '<i style="width:' + (x.sec / tot * 100).toFixed(2) + '%;background:' + x.c + '" title="' + esc(x.n) + ' ' + mins(x.sec) + '"></i>').join('') + '</div>' +
         tt('<p class="small" style="margin:0">总计 <strong>') + mins(tot) + '</strong>' + (stat.mode === 'day' ? '' : tt('　日均 <strong>') + mins(tot / elapsed) + '</strong>') + '</p><div>' +
@@ -1542,7 +1542,7 @@
       const k = mr.start.slice(0, 8) + pad(i), sec = perDay[k] || 0, lv = sec ? Math.max(1, Math.ceil(sec / maxDay * 4)) : 0, tip = k + tt('：') + (sec ? mins(sec) : tt('没有记录'));
       cal += '<button class="h' + lv + '" data-act="stat-tip" data-tip="' + tip + '" title="' + tip + '"' + (lv ? ' style="background:' + HEAT[lv - 1] + '"' : '') + '>' + i + '</button>';
     }
-    h += '<section class="sec"><div class="row spread"><h2>' + mr.label + tt(' 学习日历</h2><div class="row" style="gap:4px"><button class="icon" data-act="stat-mnav" data-d="-1" aria-label="上个月">&#8249;</button><button class="icon" data-act="stat-mnav" data-d="1" aria-label="下个月"') + (stat.moff >= 0 ? ' disabled style="opacity:.3"' : '') + '>&#8250;</button></div></div>' +
+    h += '<section class="sec"><div class="row spread"><h2>' + mr.label + tt(' 日历</h2><div class="row" style="gap:4px"><button class="icon" data-act="stat-mnav" data-d="-1" aria-label="上个月">&#8249;</button><button class="icon" data-act="stat-mnav" data-d="1" aria-label="下个月"') + (stat.moff >= 0 ? ' disabled style="opacity:.3"' : '') + '>&#8250;</button></div></div>' +
       '<div class="cal">' + cal + '</div><div class="row spread small muted"><span id="stattip">' + (stat.tip || tt('点某一天可以看当天的时长')) + tt('</span><span class="row" style="gap:3px">少') + HEAT.map(c => '<i class="sw" style="background:' + c + '"></i>').join('') + tt('多</span></div>');
     const maxH = Math.max(...hrs);
     if (maxH > 0) {
@@ -1553,7 +1553,7 @@
         if (bh) bars += '<rect x="' + x.toFixed(1) + '" y="' + (90 - bh).toFixed(1) + '" width="' + bw + '" height="' + bh.toFixed(1) + '" rx="2" fill="' + SERIES[0] + '"><title>' + i + tt(' 点：') + mins(v) + '</title></rect>';
         if (i % 6 === 0 || i === 23) bars += '<text x="' + (x + bw / 2).toFixed(1) + '" y="106" text-anchor="middle">' + i + '</text>';
       });
-      h += tt('<h2 style="font-size:17px">这个月在哪些时段学习</h2><div class="hours"><svg viewBox="0 0 ') + W + ' ' + H + tt('" role="img" aria-label="按一天 24 小时统计的学习时长"><line x1="0" y1="90.5" x2="') + W + '" y2="90.5"/>' + bars + '</svg></div>' +
+      h += tt('<h2 style="font-size:17px">这个月在哪些时段专注</h2><div class="hours"><svg viewBox="0 0 ') + W + ' ' + H + tt('" role="img" aria-label="按一天 24 小时统计的专注时长"><line x1="0" y1="90.5" x2="') + W + '" y2="90.5"/>' + bars + '</svg></div>' +
         tt('<p class="small muted" style="margin:0">横轴是几点（东京时间）。学得最多的是 ') + peak + tt(' 点到 ') + (peak + 1) + tt(' 点，共 ') + mins(maxH) + tt('。</p>');
     }
     return h + '</section>';
@@ -1561,14 +1561,14 @@
 
   /* ---------- 页面：设置 ---------- */
   const FIELDS = [
-    ['segMin', tt('每段学习分钟数')], ['segReward', tt('每段直接奖励游戏分钟')], ['segTickets', tt('每段奖励券数')], ['segCap', tt('每天时长券上限（0 为不限）')], ['bankCapMin', tt('余额上限分钟（0 为不限）')],
+    ['segMin', tt('每段专注分钟数')], ['segReward', tt('每段直接奖励游戏分钟')], ['segTickets', tt('每段奖励券数')], ['segCap', tt('每天时长券上限（0 为不限）')], ['bankCapMin', tt('余额上限分钟（0 为不限）')],
     ['startMin', tt('启动奖所需分钟')], ['startTickets', tt('启动奖券数（0 为关闭）')], ['dailyTaskTickets', tt('每日任务每项券数')], ['dailyAllMin', tt('每日全清奖励分钟')], ['dailyAllTickets', tt('每日全清券数')],
     ['weeklyAllMin', tt('每周全清奖励分钟')], ['weeklyAllTickets', tt('每周全清券数')],
     ['pityN', tt('保底抽数')], ['critPct', tt('暴击概率 %')], ['roundTo', tt('游戏扣时取整分钟')],
   ];
   // 设置页按用途分组显示，每项一行：左边说明，右边输入框
   const FIELD_GROUPS = [
-    [tt('学习时长'), ['segMin', 'segReward', 'segTickets', 'segCap']],
+    [tt('专注时长'), ['segMin', 'segReward', 'segTickets', 'segCap']],
     [tt('启动奖'), ['startMin', 'startTickets']],
     [tt('任务完成'), ['dailyTaskTickets', 'dailyAllMin', 'dailyAllTickets', 'weeklyAllMin', 'weeklyAllTickets']],
     [tt('余额与抽奖'), ['bankCapMin', 'pityN', 'critPct', 'roundTo']],
@@ -1578,7 +1578,7 @@
   function viewSettings() {
     const cur = S.settings, nq = (S.scheduled || []).filter(q => q.type === 'settings').length;
     let h = pageHead(tt('设置')) +
-      // "上一步 / 撤销"放在设置页最上面（学习页不再显示）；做完操作时的提示气泡里也能撤销
+      // "上一步 / 撤销"放在设置页最上面（今天页不再显示）；做完操作时的提示气泡里也能撤销
       (S.undo ? '<section class="sec"><h2>' + tt('上一步') + '</h2><div class="row spread"><span class="grow">' + esc(S.undo.label) + '</span>' + (S.hist && S.hist.length ? '<button class="btn sm ghost" data-act="hist">' + tt('更早') + '</button>' : '') + '<button class="btn sm" data-act="undo">' + tt('撤销') + '</button></div></section>' : '') +
       tt('<section class="sec"><h2>记录</h2><div class="row"><button class="btn" data-act="tab" data-tab="stats" data-back="settings">冒险记录（统计）</button><button class="btn" data-act="tab" data-tab="ledger" data-back="settings">全部流水</button></div></section>');
     h += queueHtml();
@@ -1590,8 +1590,8 @@
     h += tt('<section class="sec"><h2>导入任务</h2><p class="small muted" style="margin:0">让 AI 写好一段文字，粘贴进来，任务就自动加好了。</p><div class="row"><button class="btn" data-act="imp-open">导入任务</button><button class="btn" data-act="imp-copy">复制给 AI 的说明</button></div></section>');
     h += tt('<section class="sec"><h2>备份</h2><p class="small muted" style="margin:0">') + tt('数据只保存在这台设备的这个浏览器里，换设备或清除 Safari 数据会丢失。') + tt('建议每周导出一次备份，存到“文件”App 或 iCloud，需要时再导入恢复。</p><div class="row">') +
       tt('<button class="btn" data-act="export">导出备份</button><label class="btn" for="importfile" tabindex="0">导入备份</label><input type="file" id="importfile" accept=".json,application/json" hidden></div></section>');
-    h += '<section class="sec"><h2>' + tt('学习页') + '</h2><label class="check"><input type="checkbox" data-act="cal-first"' + (calFirst ? ' checked' : '') +
-      tt('>打开学习页时先看日历</label><p class="small muted" style="margin:-4px 0 0">只影响这台设备。日历、日常任务、特别任务三页随时可以在学习页上方切换。</p></section>');
+    h += '<section class="sec"><h2>' + tt('今天页') + '</h2><label class="check"><input type="checkbox" data-act="cal-first"' + (calFirst ? ' checked' : '') +
+      tt('>打开今天页时先看日历</label><p class="small muted" style="margin:-4px 0 0">只影响这台设备。日历、日常任务、特别任务三页随时可以在今天页上方切换。</p></section>');
     h += langHtml();
     h += ghSettingsHtml();
     h += creditSectionHtml();
@@ -1739,7 +1739,7 @@
     }
     return '<div class="scrim" data-act="m-scrim"><div class="sheet" role="dialog" aria-modal="true">' + b + '</div></div>';
   }
-  const IMPORT_PROMPT = '以后我发任务给你，你就整理成「学习抽卡银行」能导入的格式。只输出整理好的几行，放在一个代码块里，不要加别的说明。\n' +
+  const IMPORT_PROMPT = '以后我发任务给你，你就整理成「抽卡银行」能导入的格式。只输出整理好的几行，放在一个代码块里，不要加别的说明。\n' +
     '每行一个任务：分组｜名称｜选项……，字段之间用「｜」隔开，选项可以没有。\n' +
     '分组只能写：每日、每周、非必要、特别。其中「特别」是一次性的事，做完拿奖励。\n' +
     '特别任务最常用的写法：特别｜名称｜券数｜日期\n' +
@@ -1757,7 +1757,7 @@
     const now = Date.now(), key = L.dayKey(now), items = L.calendarItems(S, now), n = new Date(now + 9 * 3600e3);
     const pad = x => String(x).padStart(2, '0'), line = e => '- ' + e.gname_ + e.name + (e.at ? '（' + e.at + '–' + L.minToHm(e.end) + (e.fixed ? '，课表' : '') + '）' : '（还没定时间）') + (e.dueTime ? '，要在 ' + e.dueTime + ' 前做完' : '') + (e.done ? '，已完成' : '');
     items.forEach(e => { e.gname_ = ({ daily: '每日', weekly: '每周', extra: '非必要', sp: '特别', prog: '特别' })[e.kind === 'task' ? e.group : e.kind] ? '[' + ({ daily: '每日', weekly: '每周', extra: '非必要', sp: '特别', prog: '特别' })[e.kind === 'task' ? e.group : e.kind] + '] ' : ''; });
-    return '【学习抽卡银行：今天的情况】\n日期：' + key + ' ' + WD_NAME[L.weekdayOf(key)] + '，现在 ' + pad(n.getUTCHours()) + ':' + pad(n.getUTCMinutes()) + '（东京时间；这个 App 的一天从凌晨 4:00 开始）\n' +
+    return '【抽卡银行：今天的情况】\n日期：' + key + ' ' + WD_NAME[L.weekdayOf(key)] + '，现在 ' + pad(n.getUTCHours()) + ':' + pad(n.getUTCMinutes()) + '（东京时间；这个 App 的一天从凌晨 4:00 开始）\n' +
       '今天日历上已有的事：\n' + (items.length ? items.map(line).join('\n') : '（还没有）') + '\n';
   }
   const PLAN_PROMPT = '请帮我安排今天。先看我的日历（今天已有的会议、课程、日程），找出空闲时间；再根据下面「今天的情况」和我接下来说的今天想做的事，把它们排进空闲时间。\n' +
@@ -1896,7 +1896,7 @@
   }
   function deleteTask() {
     const m = modal, x = S.tasks.find(q => q.id === m.id); if (!x) { closeModal(); return; }
-    confirmBox(tt('删除「') + esc(x.name) + tt('」？'), tt('已经记录的学习时间和奖励不受影响。') + whenHtml() + '<p class="small" id="merr" style="margin:0;color:var(--warn)"></p>', tt('删除'), w => {
+    confirmBox(tt('删除「') + esc(x.name) + tt('」？'), tt('已经记录的专注时间和奖励不受影响。') + whenHtml() + '<p class="small" id="merr" style="margin:0;color:var(--warn)"></p>', tt('删除'), w => {
       if (w && w.at) { act(tt('删除任务：') + x.name, () => L.schedule(S, w.at, 'task-del', { id: x.id }, Date.now())); save(); render(); toastUndo(queuedNote(w.at)); return; }
       const ev = act(tt('删除任务：') + x.name, () => {
         S.tasks = S.tasks.filter(q => q.id !== x.id);
@@ -1911,8 +1911,8 @@
   const langHtml = () => '<section class="sec"><h2>语言 / Language</h2><div class="row"><button class="btn' + (window.LANG !== 'en' ? ' primary' : '') + '" data-act="lang" data-l="zh">中文</button><button class="btn' + (window.LANG === 'en' ? ' primary' : '') + '" data-act="lang" data-l="en">English</button></div></section>';
   function viewOnboard() {
     const st = L.initialState(Date.now());
-    return tt('<div class="center" style="align-items:stretch;text-align:left;max-width:520px;margin:0 auto"><h1 style="font-size:30px;color:var(--brass-hi)">学习抽卡银行</h1>') +
-      tt('<p style="margin:0">学习换游戏时间和抽奖券。只有奖励，没有惩罚：已经拿到的时间不会过期，也不会被扣掉。</p>') +
+    return tt('<div class="center" style="align-items:stretch;text-align:left;max-width:520px;margin:0 auto"><h1 style="font-size:30px;color:var(--brass-hi)">抽卡银行</h1>') +
+      tt('<p style="margin:0">做事换游戏时间和抽奖券。只有奖励，没有惩罚：已经拿到的时间不会过期，也不会被扣掉。</p>') +
       tt('<div class="note">数据会保存在这台设备的浏览器里。已有备份的话，开始后到“设置”导入即可。</div>') +
       tt('<section class="sec"><h2>会先放进这些任务</h2>') + L.GROUPS.map(g => '<div class="small"><span class="muted">' + tt(g.name) + tt('：</span>') + st.tasks.filter(x => x.group === g.id).map(x => esc(tt(x.name))).join(tt('、')) + '</div>').join('') +
       tt('<p class="small muted" style="margin:0">任务之后都可以改。第一天的修改立刻生效。</p></section>') +
@@ -2114,7 +2114,7 @@
     'cal-plan': () => { const ids = L.calendarItems(S, Date.now()).filter(e => !e.done).slice(0, 30).map(e => e.key); modal = { type: 'calplan', ids }; renderLayer(); },
     'cal-plan-save': calPlanSave,
     'cal-goto': () => { closeModal(); setTodayPage('special'); },
-    'cal-first': () => { calFirst = !calFirst; try { localStorage.setItem('bank-cal-first', calFirst ? '1' : '0'); } catch (e) { } renderMain(); toast(calFirst ? tt('以后打开学习页先看日历。') : tt('以后打开学习页先看日常任务。')); },
+    'cal-first': () => { calFirst = !calFirst; try { localStorage.setItem('bank-cal-first', calFirst ? '1' : '0'); } catch (e) { } renderMain(); toast(calFirst ? tt('以后打开今天页先看日历。') : tt('以后打开今天页先看日常任务。')); },
     'lim-add': () => { const t = Date.now() + 3600e3; modal = { type: 'lim', draft: { name: '', time: hhmm(t - t % 300000 + 300000), tix: 1, steps: '' } }; renderLayer(); const n = $('#lim-n'); if (n) n.focus(); },
     'lim-chip': el => { limDraftRead(); const t = Date.now() + Number(el.dataset.m) * 60000; modal.draft.time = hhmm(t - t % 60000 + 60000); renderLayer(); },
     'lim-tier': el => { limDraftRead(); modal.draft.tix = L.TIERS[el.dataset.k]; renderLayer(); },

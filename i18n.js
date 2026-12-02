@@ -28,6 +28,8 @@
   const LABELS = [
     [/^学习满 (\d+) 分钟（今日第 (\d+) 张时长券）$/, 'Studied $1 min (time ticket #$2 today)'],
     [/^启动奖：今天开始学习了$/, 'Starter bonus: you started today'],
+    [/^专注满 (\d+) 分钟（今日第 (\d+) 张时长券）$/, 'Focused $1 min (time ticket #$2 today)'],
+    [/^启动奖：今天开始做事了$/, 'Starter bonus: you started today'],
     [/^每日任务完成：(.*)$/, 'Daily task done: $1'],
     [/^每日任务全部完成$/, 'All daily tasks done'],
     [/^每周任务全部完成$/, 'All weekly tasks done'],

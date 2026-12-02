@@ -1,4 +1,4 @@
-/* 学习抽卡银行：纯逻辑（不碰页面），页面和测试共用 */
+/* 抽卡银行：纯逻辑（不碰页面），页面和测试共用 */
 (function (root) {
   const DAY = 86400000;
   const GROUPS = [
@@ -205,8 +205,8 @@
   function settle(state) {
     const s = state.settings, d = state.today, w = state.week, ev = [];
     const raw = Math.floor(d.totalSec / (s.segMin * 60)), segs = s.segCap > 0 ? Math.min(s.segCap, raw) : raw;
-    while (d.segs < segs) { d.segs++; give(state, ev, '学习满 ' + s.segMin + ' 分钟（今日第 ' + d.segs + ' 张时长券）', s.segReward, s.segTickets); }
-    if (!d.start && d.totalSec >= s.startMin * 60) { d.start = true; give(state, ev, '启动奖：今天开始学习了', 0, s.startTickets); }
+    while (d.segs < segs) { d.segs++; give(state, ev, '专注满 ' + s.segMin + ' 分钟（今日第 ' + d.segs + ' 张时长券）', s.segReward, s.segTickets); }
+    if (!d.start && d.totalSec >= s.startMin * 60) { d.start = true; give(state, ev, '启动奖：今天开始做事了', 0, s.startTickets); }
 
     const daily = state.tasks.filter(t => t.group === 'daily' && isActive(state, t));
     daily.forEach(t => {

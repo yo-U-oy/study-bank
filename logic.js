@@ -595,7 +595,7 @@
   // ---------- 批量导入任务（AI 写好一段文字，粘贴进来）----------
   // 每行一个任务：分组｜名称｜选项｜选项……。分组：每日 / 每周 / 非必要。
   // 选项：正计时、倒计时25、番茄钟、手动、满10分钟、每天2次、每周3次、开始2026-12-10、结束2026-12-31
-  const IMPORT_GROUPS = { '每日': 'daily', '每天': 'daily', 'daily': 'daily', '每周': 'weekly', 'weekly': 'weekly', '非必要': 'extra', 'extra': 'extra', '特别': 'special', '特别任务': 'special', 'special': 'special', '限时': 'limited', '限时任务': 'limited' };
+  const IMPORT_GROUPS = { '每日': 'daily', '每天': 'daily', 'daily': 'daily', '每周': 'weekly', 'weekly': 'weekly', '非必要': 'extra', 'extra': 'extra', '特别': 'special', '特别任务': 'special', 'special': 'special', '限时': 'limited', '限时任务': 'limited', '安排': 'plan' };
   const GROUP_CAP = 6; // 每日、每周任务各最多 6 个（和手动添加时的限制一致）
   function validDate(s) { const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s; }
   // 日期可以写 2026-12-05、12-05、12月5日，或者 今天、明天、后天（按 App 里的"今天"算）
@@ -609,8 +609,21 @@
     if (!validDate(d)) return null; if (d < todayKey) { y++; d = y + '-' + pad(m[1]) + '-' + pad(m[2]); }
     return validDate(d) ? d : null;
   }
-  function parseTaskImport(text, state) {
+  function parseTaskImport(text, state, now) {
     const items = [], specials = [], errors = [], skipped = [], used = {}, names = {}, spByKey = {}, today = (state.today && state.today.key) || '';
+    const plans = [], calNames = new Set(calendarItems(state, now || Date.now()).map(e => e.name)), newNames = new Set();
+    // 今天的时间：「时间9:00-10:30」「时间9:00」（默认 1 小时）「时长90分钟」。返回 { at, dur } / { dur } / null
+    function timeOpt(k) {
+      let m;
+      if ((m = k.match(/^(?:时间)?(\d{1,2}[:：]\d{2})(?:[-~～－—至到](\d{1,2}[:：]\d{2}))?$/))) {
+        const at = hmNorm(m[1]), a0 = hmToMin(at); if (!at) return { bad: m[1] };
+        let dur = CAL_DEF_DUR;
+        if (m[2]) { const b0 = hmToMin(m[2]); if (b0 === null) return { bad: m[2] }; dur = b0 > a0 ? b0 - a0 : b0 + 1440 - a0; if (dur > CAL_MAX_DUR) return { bad: m[1] + '-' + m[2] }; }
+        return { at, dur, ranged: !!m[2] };
+      }
+      if ((m = k.match(/^(?:时长|用时)(\d+)(分钟|分|min)?$/))) return { dur: calDur(+m[1]) };
+      return null;
+    }
     GROUPS.forEach(g => {
       const cur = (state.tasks || []).filter(x => x.group === g.id && !isEnded(state, x));
       used[g.id] = cur.length + (state.scheduled || []).filter(q => q.type === 'task-add' && q.data.group === g.id).length;
@@ -620,7 +633,7 @@
     // 特别任务：特别｜名称｜2券｜奖励30分钟｜日期2026-12-02｜每天｜条件……｜组名……｜全部完成奖2券
     // 没有「组名」的行各自成一组；组名相同的行放进同一组。没写奖励时按 1 张抽奖券。
     function parseSpecialLine(parts, name, n, bad, limited) {
-      const it = { name, min: 0, tix: 0, cond: '' }; let gname = '', date = null, start = null, repeat = null, bMin = 0, bTix = 0, m, dueTime = null; const ignored = [];
+      const it = { name, min: 0, tix: 0, cond: '' }; let gname = '', date = null, start = null, repeat = null, bMin = 0, bTix = 0, m, dueTime = null, tm; const ignored = [], plan = {};
       for (const o of parts.slice(2)) {
         const k = o.replace(/\s+/g, ''); if (!k) continue;
         if ((m = k.match(/^(\d+)(张)?(抽奖)?券$/))) { it.tix = +m[1]; if (it.tix < 1 || it.tix > 99) return bad('抽奖券要在 1 到 99 张之间'); }
@@ -635,6 +648,7 @@
         else if ((m = k.match(/^(日期|到期|结束|到|截止)[:：]?(\d{4}-\d{2}-\d{2}|今天|明天|后天|\d{1,2}[-/月]\d{1,2}日?)$/))) { date = importDate(m[2], today); if (!date) return bad('日期不对：', m[2]); }
         else if ((m = k.match(/^(开始|从)[:：]?(\d{4}-\d{2}-\d{2}|今天|明天|后天|\d{1,2}[-/月]\d{1,2}日?)$/))) { start = importDate(m[2], today); if (!start) return bad('日期不对：', m[2]); }
         else if (/^(手动|手动勾选|manual|正计时|up|番茄钟?|pomo|倒计时(\d+)?(分钟|分|min)?|down|(满|累计|阈值)\d+(分钟|分)?|(每天|每周|目标)?\d+次)$/i.test(k)) continue; // 特别任务用不上，当作没写
+        else if ((tm = timeOpt(k))) { if (tm.bad) return bad('时间不对：', tm.bad); if (tm.at) { plan.at = tm.at; plan.dur = tm.dur; } else plan.dur = tm.dur; }
         else ignored.push(o);
       }
       if (!date) date = start;
@@ -654,7 +668,12 @@
       } else sp = spByKey[key] = { name: gname, date, repeat, bonusMin: bMin, bonusTix: bTix, dueTime, items: [], fresh: true };
       const dupe = (state.specials || []).some(g => !g.repeat === !sp.repeat && (g.date || null) === (sp.date || null) && g.items.some(x => x.name === name)) || sp.items.some(x => x.name === name);
       if (dupe) { skipped.push({ n, name, why: '已经有同名任务' }); return; }
-      it.defaulted = defaulted; it.ignored = ignored; sp.items.push(it);
+      it.defaulted = defaulted; it.ignored = ignored;
+      if (plan.at) {
+        if (sp.date && sp.date !== today) it.ignored.push('时间（只能安排今天）');
+        else { it.at = plan.at; it.dur = plan.dur || CAL_DEF_DUR; plans.push({ name, at: it.at, dur: it.dur, n }); newNames.add(name); }
+      }
+      sp.items.push(it); newNames.add(name);
       if (sp.fresh) { sp.fresh = false; specials.push(sp); }
     }
     String(text || '').split(/\r?\n/).forEach((raw, i) => {
@@ -668,11 +687,18 @@
       if (!group) return bad('分组要写「每日」「每周」「非必要」或「特别」');
       const name = parts[1];
       if (name.length > 40) return bad('名称太长了（最多 40 个字）');
+      if (group === 'plan') {
+        let tmv = null;
+        for (const o of parts.slice(2)) { const k = o.replace(/\s+/g, ''); if (!k) continue; const x = timeOpt(k); if (!x) return bad('看不懂这一项：', o); if (x.bad) return bad('时间不对：', x.bad); tmv = Object.assign(tmv || {}, x); }
+        if (!tmv || !tmv.at) return bad('要写时间，比如：安排｜背单词｜9:00-10:30');
+        plans.push({ name, at: tmv.at, dur: tmv.dur || CAL_DEF_DUR, n: i + 1, existing: true }); return;
+      }
       if (group === 'special' || group === 'limited') return parseSpecialLine(parts, name, i + 1, bad, group === 'limited');
       const t = { group, name, mode: 'up', downMin: 25, manual: false, threshold: 10, target: 1, startDate: null, endDate: null, slots: [] };
       for (const o of parts.slice(2)) {
         const k = o.replace(/\s+/g, ''); let m;
         if (!k) continue;
+        { const x = /^(课表|每|开始|结束|满|累计|倒计时|番茄|手动|正计时|目标|从|到|截止|阈值)/.test(k) ? null : timeOpt(k); if (x) { if (x.bad) return bad('时间不对：', x.bad); if (x.at) { t.planAt = x.at; t.planDur = x.dur; } continue; } }
         if (/^(正计时|up)$/i.test(k)) t.mode = 'up';
         else if (/^(番茄钟?|pomo)$/i.test(k)) t.mode = 'pomo';
         else if ((m = k.match(/^(倒计时|down)(\d+)?(分钟|分|min)?$/i))) { t.mode = 'down'; if (m[2]) t.downMin = +m[2]; if (t.downMin < 1 || t.downMin > 999) return bad('倒计时要在 1 到 999 分钟之间'); }
@@ -693,9 +719,15 @@
       if (t.startDate && t.endDate && t.endDate < t.startDate) return bad('结束日期不能早于开始日期');
       if (names[group].has(name)) { skipped.push({ n: i + 1, name, why: '已经有同名任务' }); return; }
       if ((group === 'daily' || group === 'weekly') && used[group] >= GROUP_CAP) return bad('这个分组已经放满了（每日、每周任务各最多 6 个）');
-      used[group]++; names[group].add(name); items.push(t);
+      used[group]++; names[group].add(name); items.push(t); newNames.add(name);
+      if (t.planAt) plans.push({ name, at: t.planAt, dur: t.planDur || CAL_DEF_DUR, n: i + 1 });
     });
-    return { items, specials: specials.filter(g => g.items.length).map(g => { delete g.fresh; return g; }), errors, skipped };
+    const okPlans = [];
+    plans.forEach(pl => {
+      if (pl.existing && !calNames.has(pl.name) && !newNames.has(pl.name)) { errors.push({ n: pl.n, text: pl.name + ' ' + pl.at, why: '今天的日历上没有这个名字的任务：', bit: pl.name }); return; }
+      okPlans.push(pl);
+    });
+    return { items, specials: specials.filter(g => g.items.length).map(g => { delete g.fresh; return g; }), plans: okPlans, errors, skipped };
   }
 
   const api = { hmNorm, hmToMin, minToHm, weekdayOf, nowMin, cleanSlots, slotsToday, planOf, setPlan, calendarItems, layoutCal, calRange, WDAY, isLimited, dueMs, ONTIME_TIX, TIERS, withSteps, stepDone, stepsLeft, toggleStep, parseTaskImport, migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, progCells, progReached, progDone, progressAdvance, progressTick, specialLeft };

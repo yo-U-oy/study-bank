@@ -396,4 +396,14 @@ window.I18N_EN = {
   '固定时间（课表，可不填）': 'Fixed weekly times (optional)', '删掉这个时间': 'Delete this time', '+ 再加一个时间': '+ Add another time',
   '填了就会每周自动出现在日历上，比如上课。只影响日历的摆放，不影响奖励。': 'Filled in, it appears on the calendar every week, like a class. It only affects where things sit on the calendar, not the rewards.',
   '一段时间最长 10 小时': 'One block can be 10 hours at most',
+  // 问 AI 排今天
+  '问 AI 排今天': 'Ask AI to plan today', '手动排': 'Plan', '复制给 AI 的内容': 'Copy for the AI',
+  '已复制。粘贴给 AI，再接着写你今天想做的事。': 'Copied. Paste it to the AI, then add what you want to do today.',
+  '给今天已有的任务排时间：': 'Set times for tasks already on today:',
+  '上面带时间的 ': 'Of the ones above, ', ' 个会同时排进今天的日历：': ' will also be put on today\'s calendar: ',
+  '排好了 ': 'Scheduled ', ' 个时间。': ' times.',
+  '今天的日历上没有这个名字的任务：': 'No task with this name on today\'s calendar: ',
+  '要写时间，比如：安排｜背单词｜9:00-10:30': 'Add a time, for example: 安排｜背单词｜9:00-10:30',
+  '时间（只能安排今天）': 'time (today only)',
+  '没能自动复制。请长按下面的文字，全选并复制，然后粘贴给 AI。': 'Could not copy automatically. Long-press the text below, select all, copy it, and paste it to the AI.',
 };

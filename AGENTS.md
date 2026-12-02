@@ -73,6 +73,11 @@
 - 界面在 app.js：`calHtml` / `calGridHtml`（绝对定位，百分比高度；时间块放在 `.calcols` 里，否则会盖住左边的小时刻度）、`calItemHtml`（点一下的窗口）、`calPlanHtml`（安排今天）、`slotsHtml` + `taskDraftRead`（课表编辑，注意加行前要先把输入框读回草稿）
 - 日历页显示时每分钟整体重画一次（红线要走），见 setInterval 里的条件
 
+## 3.4.5 问 AI 排今天（1.25.0 起）
+- AI 读不到 App，所以 `todayContext()` 把今天的日期、现在几点、日历上已有的事打包成文字，和 `PLAN_PROMPT` 一起复制给 AI（`copyToday`）。AI 自己去读用户的日历，排完输出导入格式
+- 导入格式的时间部分：`安排｜任务名｜9:00-10:30`（只给已有任务排时间，按名字匹配今天日历上没完成的条目，找不到报错）；其他分组的行里写 `时间9:00-10:30` / `时间9:00` / `时长90分钟`。解析在 `parseTaskImport` 的 `timeOpt` 和 `plans`；应用在 `importApply`，最后调用 `L.setPlan`。时间只管今天（`state.today.plan`）
+- 改格式时同步：解析、`PLAN_PROMPT`、`IMPORT_PROMPT`、CHANGELOG
+
 ## 3.5 界面文字与翻译（1.9.0 起）
 
 - 新加的界面文字一律写成 `tt('中文')`，并在 `i18n-en.js` 里补上英文。检查漏翻：在页面里设 `window.I18N_MISSING = new Set()`，切到英文点一遍，看里面收集到的片段。

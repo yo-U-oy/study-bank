@@ -243,7 +243,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .entry .notebtn{min-width:2.6em;text-align:right;background:none;border:0;color:var(--muted);font-size:12px;padding:2px 4px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;align-self:center;flex:none}
 .sec{padding:16px;display:flex;flex-direction:column;gap:12px}
 .sec h2{font-size:19px;color:var(--brass-hi)}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px}
 .inline{display:grid;grid-template-columns:4.5em 1fr 1fr;gap:8px;align-items:center}
 .inline.y{grid-template-columns:4em .8fr 1.3fr 5.5em}
 .inline select{background:#fafcff;border:1px solid var(--line);border-radius:4px;padding:10px 6px;color:var(--text);min-height:44px;width:100%}
@@ -497,6 +497,20 @@ html[lang="en"] .prize .grade,html[lang="en"] .crit,html[lang="en"] .cheer .ctie
 .dragging{position:relative;z-index:40;box-shadow:0 10px 26px rgba(30,70,140,.3);opacity:.96;transition:none!important}
 .sortline{position:fixed;height:3px;border-radius:2px;background:var(--brass);z-index:60;pointer-events:none}
 body.sorting{touch-action:none}
+
+/* 手机上输入框字号小于 16px 时，iPhone 一点输入框就会把整个页面放大、还能左右拖，看起来像"滑来滑去"；
+   所以触屏设备上输入框一律 16px。弹窗里的内容也不允许比窗口宽（日期、时间框在 iPhone 上自带很宽的最小宽度） */
+@media (pointer:coarse){
+  input,select,textarea,.field input,.field select,.field textarea,details textarea,.inline input,.inline select,.setrow input,.whenopts input[type=date]{font-size:16px}
+}
+.sheet{overflow-x:hidden}
+.sheet>*{min-width:0;max-width:100%}
+.sheet .field,.sheet .grid2>*,.sheet .inline2>*,.sheet .inline>*{min-width:0}
+.sheet input,.sheet select,.sheet textarea{min-width:0;max-width:100%;box-sizing:border-box}
+.sheet input[type=date],.sheet input[type=time]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;text-align:left}
+.sheet .segctl{display:flex;width:100%}
+.sheet .segctl button{flex:1 1 0;min-width:0;white-space:normal;padding-left:8px;padding-right:8px}
+.whenopts input[type=date]{min-width:0;max-width:100%}
 </style>
 </head>
 <body>

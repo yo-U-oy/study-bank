@@ -478,8 +478,50 @@ html[lang="en"] .prize .grade,html[lang="en"] .crit,html[lang="en"] .cheer .ctie
   #side .recent .entry .notebtn{display:none}
 }
 
+/* 日历模式：今天一天的时间轴。时间只是安排，不影响奖励规则 */
+.group[data-g="cal"]{--g:var(--brass-hi)}
+.calfree{margin:0 0 10px}
+.calchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.calchip{display:inline-flex;align-items:center;border:1px solid var(--line);border-left:3px solid var(--g,var(--brass));border-radius:4px;background:var(--panel);max-width:100%}
+.calchip.done{opacity:.55} .calchip.done .callab{text-decoration:line-through}
+.callab{background:none;border:0;color:inherit;font:inherit;font-size:14px;padding:8px 12px 8px 8px;min-height:40px;text-align:left;cursor:pointer;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.calck{width:28px;height:28px;margin:6px 0 6px 7px;flex:none;border:1px solid var(--line-hi);border-radius:4px;background:none;color:var(--brass-hi);font-size:16px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
+.calck.on{background:var(--brass);border-color:var(--brass-hi);color:#1a1208}
+.calck:disabled{opacity:.4;cursor:default}
+.calgrid{position:relative;height:calc(var(--rows) * var(--hh));--hh:56px;margin:4px 0 8px}
+.calcols{position:absolute;left:32px;right:0;top:0;bottom:0}
+.calh{position:absolute;left:0;right:0;border-top:1px dashed rgba(122,95,54,.35);pointer-events:none}
+.calh span{position:absolute;left:0;top:-8px;width:28px;text-align:right;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.calnow{position:absolute;left:30px;right:0;border-top:2px solid var(--crimson);pointer-events:none;z-index:3}
+.calnow::before{content:"";position:absolute;left:-4px;top:-5px;width:8px;height:8px;border-radius:50%;background:var(--crimson)}
+.calb{position:absolute;display:flex;overflow:hidden;min-height:38px;border:1px solid var(--line);border-left:3px solid var(--g,var(--brass));border-radius:4px;background:linear-gradient(180deg,var(--panel-2),var(--panel));box-sizing:border-box}
+.calb.done{opacity:.5} .calb.done .calbody b{text-decoration:line-through}
+.calb .calck{width:24px;height:24px;margin:5px 0 0 5px}
+.calbody{flex:1;min-width:0;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:5px 6px 5px 6px;cursor:pointer;display:flex;flex-direction:column;gap:1px;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.calbody b{font-family:var(--display);font-size:14px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.calbody .small{font-size:11px;white-space:nowrap}
+.caldl{position:absolute;left:30px;right:0;border-top:1px dashed var(--crimson);z-index:2}
+.caldl.done{opacity:.5}
+.caldl button{background:var(--ink);border:0;color:#d4917e;font:inherit;font-size:11px;padding:0 6px 0 4px;margin-top:-8px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.calb.k-daily,.calchip.k-daily{--g:var(--brass)} .calb.k-weekly,.calchip.k-weekly{--g:var(--r-rare)}
+.calb.k-extra,.calchip.k-extra{--g:#7d7466} .calb.k-temp,.calchip.k-temp{--g:var(--crimson)}
+.calb.k-sp,.calchip.k-sp,.calb.k-prog,.calchip.k-prog{--g:#d8b25a}
+.planrows{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto}
+.planrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px}
+.planrow .grow{flex:1 1 8em;min-width:0}
+.planrow input[type=time],.planrow select,.slotline input[type=time],.slotline select{background:#0f0c0a;border:1px solid var(--line);border-radius:4px;padding:8px 10px;color:var(--text);min-height:44px}
+.slotrow{margin-bottom:10px}
+.slotline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wdays{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.wdays label{cursor:pointer}
+.wdays input{position:absolute;opacity:0;width:0;height:0}
+.wdays span{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px;border:1px solid var(--line);border-radius:4px;font-size:14px;color:var(--muted)}
+.wdays input:checked+span{background:var(--brass);border-color:var(--brass-hi);color:#1a1208}
+.wdays input:focus-visible+span{outline:2px solid var(--brass-hi)}
+
 /* 计时的全屏界面：大屏上放大，放在桌上也看得清。圆环、时间、任务名都按圆环的大小来缩放 */
 @media (min-width:700px) and (min-height:600px){
+  .calgrid{--hh:66px} .calbody b{font-size:15px} .calbody .small{font-size:12px}
   .overlay{--cs:min(60vh,60vw,620px);gap:28px}
   .overlay .task{font-size:clamp(28px,4.2vmin,46px);max-width:24em}
   .circle{width:var(--cs)}

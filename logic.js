@@ -34,13 +34,13 @@
 
   function newTask(id, name, group, extra) {
     return Object.assign({
-      id, name, group, mode: 'up', downMin: 25, target: 1, threshold: 10,
+      id, name, group, mode: 'up', downMin: 25, target: 1, threshold: 10, slots: [],
       manual: false, startDate: null, endDate: null, totalSec: 0,
     }, extra || {});
   }
 
   function freshDay(key) {
-    return { key, totalSec: 0, segs: 0, start: false, taskSec: {}, manual: {}, rewarded: {}, allBonus: false, tempReward: false };
+    return { key, totalSec: 0, segs: 0, start: false, taskSec: {}, manual: {}, rewarded: {}, allBonus: false, tempReward: false, plan: {} };
   }
   function freshWeek(key) { return { key, taskSec: {}, manual: {}, bonus: false }; }
 
@@ -154,7 +154,7 @@
   // ---------- 准备生效的修改（排队）----------
   // 每一条：{ id, at: 'YYYY-MM-DD'（那天 4:00 生效）, type, data, made }
   // type：settings / task-add / task-edit / task-del / sp-add / sp-edit / sp-del。可以排好几条，按日期先后执行
-  const TASK_FIELDS = ['name', 'mode', 'downMin', 'manual', 'threshold', 'target', 'startDate', 'endDate'];
+  const TASK_FIELDS = ['name', 'mode', 'downMin', 'manual', 'threshold', 'target', 'startDate', 'endDate', 'slots'];
   function schedule(state, at, type, data, now) {
     if (!Array.isArray(state.scheduled)) state.scheduled = [];
     state.seq = (state.seq || 0) + 1;
@@ -394,6 +394,113 @@
     if (stepDone(g, st, now)) { st.done = false; st.doneDay = null; } else if (perDay(g)) st.doneDay = dayKey(now); else st.done = true;
     return true;
   }
+  /* ---------- 日历模式（1.24.0）----------
+     一天从 4:00 开始，所以这里的"分钟数"都是从当天 4:00 算起的 0..1439；
+     0:00 到 3:59 属于当天的深夜，排在最后。 */
+  const DAY0 = 4 * 60, WDAY = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '日': 7, '天': 7 };
+  const CAL_DEF_DUR = 60, CAL_MIN_DUR = 5, CAL_MAX_DUR = 600;
+  function hmToMin(x) {
+    const m = /^(\d{1,2})[:：](\d{2})$/.exec(String(x == null ? '' : x).trim());
+    if (!m || +m[1] > 23 || +m[2] > 59) return null;
+    return (+m[1] * 60 + +m[2] - DAY0 + 1440) % 1440;
+  }
+  function minToHm(v) {
+    const t = (((Math.round(v) % 1440) + 1440) % 1440 + DAY0) % 1440;
+    return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+  }
+  const hmNorm = x => { const v = hmToMin(x); return v === null ? '' : minToHm(v); };
+  const calDur = v => Math.max(CAL_MIN_DUR, Math.min(CAL_MAX_DUR, Math.round(+v || CAL_DEF_DUR)));
+  function weekdayOf(key) { return new Date(key + 'T00:00:00Z').getUTCDay() || 7; } // 1=周一 … 7=周日
+  function nowMin(now) { const d = new Date(now + 9 * 3600e3); return (d.getUTCHours() * 60 + d.getUTCMinutes() - DAY0 + 1440) % 1440; }
+
+  // 固定时间（课表）：任务上的 slots = [{ d: 1..7, at: 'HH:MM', dur: 分钟 }]
+  function cleanSlots(list) {
+    const out = [];
+    (list || []).forEach(x => {
+      const d = Math.round(+x.d), at = hmNorm(x.at);
+      if (!(d >= 1 && d <= 7) || !at) return;
+      if (out.some(q => q.d === d && q.at === at)) return;
+      out.push({ d, at, dur: calDur(x.dur) });
+    });
+    return out.sort((a, b) => a.d - b.d || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).slice(0, 21);
+  }
+  function slotsToday(task, key) { const wd = weekdayOf(key); return (task.slots || []).filter(s => s.d === wd && hmToMin(s.at) !== null); }
+
+  // 今天的临时安排：state.today.plan[id] = { at, dur } 或 { off: 1 }（今天先不排时间）。跨天自动清空
+  function planOf(state, id) { return ((state.today && state.today.plan) || {})[id] || null; }
+  function setPlan(state, id, at, dur) {
+    if (!state.today.plan) state.today.plan = {};
+    if (at === null) { state.today.plan[id] = { off: 1 }; return true; }
+    if (!at) { delete state.today.plan[id]; return true; }
+    if (hmToMin(at) === null) return false;
+    state.today.plan[id] = { at: hmNorm(at), dur: calDur(dur) };
+    return true;
+  }
+
+  // 今天日历上的所有条目。有时间的带 min / dur / end，没时间的只有名字（界面里放在"随时做"）
+  function calendarItems(state, now) {
+    const key = dayKey(now), out = [];
+    const put = (e, at, dur) => {
+      const p = planOf(state, e.id);
+      if (p && p.off) { out.push(e); return e; }
+      const a = p && hmToMin(p.at) !== null ? p.at : at;
+      if (hmToMin(a) === null) { out.push(e); return e; }
+      e.at = hmNorm(a); e.min = hmToMin(e.at);
+      e.dur = calDur(p && p.at ? p.dur : dur); e.end = e.min + e.dur;
+      e.fromPlan = !!(p && p.at);
+      out.push(e); return e;
+    };
+    (state.tasks || []).forEach(t => {
+      if (isEnded(state, t) || !isActive(state, t)) return;
+      const g = groupOf(t), base = { id: t.id, kind: 'task', group: t.group, gname: g.name, name: t.name, manual: !!t.manual && g.period !== 'once', done: taskDone(state, t) };
+      const sl = planOf(state, t.id) ? [] : slotsToday(t, key);
+      if (sl.length) sl.forEach((s, i) => put(Object.assign({ key: t.id + '#' + i, fixed: true }, base), s.at, s.dur));
+      else put(Object.assign({ key: t.id }, base), null, CAL_DEF_DUR);
+    });
+    (state.specials || []).forEach(g => {
+      if (!specialVisible(g, now)) return;
+      if (isProgress(g)) {
+        if (g.due && g.due !== key) return;
+        put({ key: g.id, id: g.id, kind: 'prog', name: g.name || '', gname: '', done: progDone(g) }, null, CAL_DEF_DUR);
+        return;
+      }
+      if (g.date && g.date !== key) return;
+      g.items.forEach(it => {
+        const e = { key: it.id, id: it.id, gid: g.id, kind: 'sp', name: it.name, gname: g.name || '', done: specialDone(g, it, now), steps: (it.steps || []).length, left: stepsLeft(g, it, now) };
+        if (isLimited(g)) { e.dueTime = g.dueTime; e.dueMin = hmToMin(g.dueTime); }
+        put(e, null, CAL_DEF_DUR);
+      });
+    });
+    return out;
+  }
+
+  // 时间重叠的条目并排放：给每个条目算出 lane（第几列）和 lanes（这一簇一共几列）
+  function layoutCal(list) {
+    const items = (list || []).filter(e => e.min != null).slice().sort((a, b) => a.min - b.min || a.end - b.end || (a.key < b.key ? -1 : 1));
+    let cluster = [], cEnd = -1;
+    const flush = () => {
+      if (!cluster.length) return;
+      const ends = [];
+      cluster.forEach(e => { let i = 0; while (ends[i] != null && ends[i] > e.min) i++; ends[i] = e.end; e.lane = i; });
+      cluster.forEach(e => { e.lanes = ends.length; });
+      cluster = [];
+    };
+    items.forEach(e => { if (cluster.length && e.min >= cEnd) { flush(); cEnd = -1; } cluster.push(e); cEnd = Math.max(cEnd, e.end); });
+    flush();
+    return items;
+  }
+  // 时间轴要画的范围（整点）：默认 8:00 到 22:00，有更早或更晚的条目就跟着放宽
+  function calRange(list, now) {
+    let lo = 240, hi = 1080;
+    const n = nowMin(now);
+    lo = Math.min(lo, n); hi = Math.max(hi, n + 30);
+    (list || []).forEach(e => {
+      if (e.min != null) { lo = Math.min(lo, e.min); hi = Math.max(hi, e.end); }
+      if (e.dueMin != null) { lo = Math.min(lo, e.dueMin); hi = Math.max(hi, e.dueMin + 20); }
+    });
+    return { lo: Math.max(0, Math.floor(lo / 60) * 60), hi: Math.min(1440, Math.ceil(hi / 60) * 60) };
+  }
+
   function newSpecial(state, spec, now) {
     if (spec.kind === 'progress') return newProgress(state, spec, now);
     state.seq = (state.seq || 0) + 1;
@@ -562,7 +669,7 @@
       const name = parts[1];
       if (name.length > 40) return bad('名称太长了（最多 40 个字）');
       if (group === 'special' || group === 'limited') return parseSpecialLine(parts, name, i + 1, bad, group === 'limited');
-      const t = { group, name, mode: 'up', downMin: 25, manual: false, threshold: 10, target: 1, startDate: null, endDate: null };
+      const t = { group, name, mode: 'up', downMin: 25, manual: false, threshold: 10, target: 1, startDate: null, endDate: null, slots: [] };
       for (const o of parts.slice(2)) {
         const k = o.replace(/\s+/g, ''); let m;
         if (!k) continue;
@@ -572,10 +679,17 @@
         else if (/^(手动|手动勾选|manual)$/i.test(k)) t.manual = true;
         else if ((m = k.match(/^(满|累计|阈值)(\d+)(分钟|分)?$/))) { t.threshold = +m[2]; if (t.threshold < 1 || t.threshold > 999) return bad('「满多少分钟」要在 1 到 999 之间'); }
         else if ((m = k.match(/^(每天|每周|目标)?(\d+)次$/))) { t.target = +m[2]; if (t.target < 1 || t.target > 99) return bad('目标次数要在 1 到 99 之间'); }
+        else if ((m = k.match(/^课表周?([一二三四五六日天]+)(\d{1,2}[:：]\d{2})(?:[-~～－—至到](\d{1,2}[:：]\d{2}))?$/))) {
+          const at = hmNorm(m[2]), a0 = hmToMin(at); if (!at) return bad('时间不对：', m[2]);
+          let dur = CAL_DEF_DUR;
+          if (m[3]) { const b0 = hmToMin(m[3]); if (b0 === null) return bad('时间不对：', m[3]); dur = b0 > a0 ? b0 - a0 : b0 + 1440 - a0; if (dur > CAL_MAX_DUR) return bad('一段时间最长 10 小时'); }
+          m[1].split('').forEach(c => { if (WDAY[c]) t.slots.push({ d: WDAY[c], at, dur }); });
+        }
         else if ((m = k.match(/^(开始|从)[:：]?(\d{4}-\d{2}-\d{2}|今天|明天|后天|\d{1,2}[-/月]\d{1,2}日?)$/))) { t.startDate = importDate(m[2], today); if (!t.startDate) return bad('开始日期不对：', m[2]); }
         else if ((m = k.match(/^(结束|到|截止)[:：]?(\d{4}-\d{2}-\d{2}|今天|明天|后天|\d{1,2}[-/月]\d{1,2}日?)$/))) { t.endDate = importDate(m[2], today); if (!t.endDate) return bad('结束日期不对：', m[2]); }
         else return bad('看不懂这一项：', o);
       }
+      t.slots = cleanSlots(t.slots);
       if (t.startDate && t.endDate && t.endDate < t.startDate) return bad('结束日期不能早于开始日期');
       if (names[group].has(name)) { skipped.push({ n: i + 1, name, why: '已经有同名任务' }); return; }
       if ((group === 'daily' || group === 'weekly') && used[group] >= GROUP_CAP) return bad('这个分组已经放满了（每日、每周任务各最多 6 个）');
@@ -584,6 +698,6 @@
     return { items, specials: specials.filter(g => g.items.length).map(g => { delete g.fresh; return g; }), errors, skipped };
   }
 
-  const api = { isLimited, dueMs, ONTIME_TIX, TIERS, withSteps, stepDone, stepsLeft, toggleStep, parseTaskImport, migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, progCells, progReached, progDone, progressAdvance, progressTick, specialLeft };
+  const api = { hmNorm, hmToMin, minToHm, weekdayOf, nowMin, cleanSlots, slotsToday, planOf, setPlan, calendarItems, layoutCal, calRange, WDAY, isLimited, dueMs, ONTIME_TIX, TIERS, withSteps, stepDone, stepsLeft, toggleStep, parseTaskImport, migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, progCells, progReached, progDone, progressAdvance, progressTick, specialLeft };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

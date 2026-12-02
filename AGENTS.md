@@ -66,6 +66,13 @@
 - 界面：`limitedHtml`（学习页日常任务页最上面的专区，今天的限时任务只在这里显示，特别任务页和徽标数字都排除它）、`limFormHtml`（快速添加）、`updateLimited`（每秒更新倒计时，刚过时就重画一次）。卡片复用 `spCard`
 - 导入：分组「限时」（必须有截止时间）；特别任务行里写「16:00前」「截止16:00」也算
 
+## 3.4.4 日历模式（1.24.0 起）
+- 学习页 `todayPage` 现在有三页：`PAGES = ['cal','routine','special']`，左右滑动按这个顺序走。默认哪一页看 localStorage 的 `bank-cal-first`（只存本机，不同步）
+- 日历不是新的一类任务，只是一个视图。时间有两个来源：任务上的 `slots`（固定课表，`[{d:1..7, at:'HH:MM', dur}]`，`d` 1=周一）和 `state.today.plan[id]`（今天的临时安排 `{at,dur}` 或 `{off:1}`，跨天自动清空，因为 `freshDay` 重建）。两者都有时 plan 优先
+- 纯逻辑都在 logic.js：`calendarItems`（今天所有条目）、`layoutCal`（重叠的并排，算 lane/lanes）、`calRange`（时间轴画到几点）、`hmToMin`/`minToHm`（以 4:00 为 0 的分钟数，0:00–3:59 算当天深夜）、`nowMin`、`cleanSlots`、`setPlan`
+- 界面在 app.js：`calHtml` / `calGridHtml`（绝对定位，百分比高度；时间块放在 `.calcols` 里，否则会盖住左边的小时刻度）、`calItemHtml`（点一下的窗口）、`calPlanHtml`（安排今天）、`slotsHtml` + `taskDraftRead`（课表编辑，注意加行前要先把输入框读回草稿）
+- 日历页显示时每分钟整体重画一次（红线要走），见 setInterval 里的条件
+
 ## 3.5 界面文字与翻译（1.9.0 起）
 
 - 新加的界面文字一律写成 `tt('中文')`，并在 `i18n-en.js` 里补上英文。检查漏翻：在页面里设 `window.I18N_MISSING = new Set()`，切到英文点一遍，看里面收集到的片段。

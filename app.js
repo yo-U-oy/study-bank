@@ -1,6 +1,6 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.23.0', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '1.24.0', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -21,12 +21,15 @@
   const logView = () => view === 'ledger' || view === 'stats' || (view === 'draw' && !(lastDraw && lastDraw.rolling));
   let stat = { mode: 'week', off: 0, moff: 0, tip: '', tm: 'play', td: 30, ttip: '' };
   let remind = { a: false, b: false, over: 0 }, AC = null;
-  let todayPage = 'routine', pageAnim = '', spFilter = 'all', spOpen = new Set();
+  let todayPage = 'routine', pageAnim = '', spFilter = 'all', spOpen = new Set(), calFirst = false;
+  const PAGES = ['cal', 'routine', 'special'];
   try { spFilter = localStorage.getItem('bank-sp-filter') || 'all'; spOpen = new Set(JSON.parse(localStorage.getItem('bank-sp-open') || '[]')); } catch (e) { }
-  try { if (localStorage.getItem('bank-today-page') === 'special') todayPage = 'special'; } catch (e) { }
+  try { calFirst = localStorage.getItem('bank-cal-first') === '1'; } catch (e) { }
+  if (calFirst) todayPage = 'cal';
+  try { const p0 = localStorage.getItem('bank-today-page'); if (PAGES.indexOf(p0) >= 0) todayPage = p0; } catch (e) { }
   function setTodayPage(p) {
     if (p === todayPage) return;
-    pageAnim = p === 'special' ? 'from-right' : 'from-left'; todayPage = p;
+    pageAnim = PAGES.indexOf(p) > PAGES.indexOf(todayPage) ? 'from-right' : 'from-left'; todayPage = p;
     try { localStorage.setItem('bank-today-page', p); } catch (e) { }
     renderMain();
   }
@@ -36,7 +39,7 @@
   document.addEventListener('touchend', e => {
     if (!swipe0 || view !== 'today') return; const t0 = swipe0; swipe0 = null;
     const c = e.changedTouches[0], dx = c.clientX - t0.x, dy = c.clientY - t0.y;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) setTodayPage(dx < 0 ? 'special' : 'routine');
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) setTodayPage(PAGES[Math.max(0, Math.min(2, PAGES.indexOf(todayPage) + (dx < 0 ? 1 : -1)))]);
   }, { passive: true });
   let collapsed = {}, lastDraw = null, ledgerKeys = null, lastCheckMin = -1, lastMin = -1;
   const logCache = {}; let logChain = Promise.resolve();
@@ -691,14 +694,16 @@
     h += buddyHtml(); // 学习页不放标题，让任务往上靠
     h += daylineHtml(now);
 
-    // 学习页分两页：日常任务（每日、每周、非必要）和特别任务。点上方切换，或在任务区左右滑动
+    // 学习页分三页：日历、日常任务（每日、每周、非必要）、特别任务。点上方切换，或在任务区左右滑动
     const today0 = L.dayKey(now), spLeft = (S.specials || []).reduce((a, g) => a + (L.isProgress(g) ? (g.due === today0 && !L.progDone(g) ? 1 : 0) : (!g.repeat && !L.isLimited(g) && g.date === today0 ? g.items.filter(x => !x.done).length : 0)), 0); // 只数今天截止、还没做的
     h += '<div class="segctl pagetabs" role="tablist">' +
-      '<button role="tab" data-act="tpage" data-p="routine" aria-pressed="' + (todayPage !== 'special') + '">' + tt('日常任务') + '</button>' +
+      '<button role="tab" data-act="tpage" data-p="cal" aria-pressed="' + (todayPage === 'cal') + '">' + tt('日历') + '</button>' +
+      '<button role="tab" data-act="tpage" data-p="routine" aria-pressed="' + (todayPage === 'routine') + '">' + tt('日常任务') + '</button>' +
       '<button role="tab" data-act="tpage" data-p="special" aria-pressed="' + (todayPage === 'special') + '">' + tt('特别任务') + (spLeft ? ' <span class="badge num">' + spLeft + '</span>' : '') + '</button></div>';
     h += '<div class="pager' + (pageAnim ? ' ' + pageAnim : '') + '" id="pager">';
     pageAnim = '';
-    if (todayPage === 'special') h += specialsHtml(now);
+    if (todayPage === 'cal') h += calHtml(now);
+    else if (todayPage === 'special') h += specialsHtml(now);
     else { h += limitedHtml(now); L.GROUPS.forEach(g => {
       const list = S.tasks.filter(x => x.group === g.id && !L.isEnded(S, x)), open = !collapsed[g.id];
       const adds = (S.scheduled || []).filter(q => q.type === 'task-add' && q.data.group === g.id);
@@ -764,6 +769,127 @@
 
   /* ---------- 特别任务 ---------- */
   const rewardText = (min, tix) => [min ? '+' + min + tt(' 分钟') : '', tix ? '+' + tix + tt(' 张券') : ''].filter(Boolean).join(' ');
+  /* ---------- 日历模式：把今天该做的事按时间摆出来 ----------
+     有固定时间（课表）或今天临时安排了时间的，放进时间轴；其余的放在上面的「随时做」。
+     时间只是安排，不影响奖励规则：到点没做不扣任何东西。 */
+  const WD_NAME = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  const CAL_DURS = [15, 30, 45, 60, 90, 120, 180, 240];
+  const durLabel = x => x < 60 ? x + tt(' 分钟') : (x % 60 ? (x / 60).toFixed(1) : String(x / 60)) + tt(' 小时');
+  function durSel(id, v) {
+    const list = CAL_DURS.indexOf(v) >= 0 ? CAL_DURS : CAL_DURS.concat([v]).sort((a, b) => a - b);
+    return '<select id="' + id + '">' + list.map(x => '<option value="' + x + '"' + (x === v ? ' selected' : '') + '>' + durLabel(x) + '</option>').join('') + '</select>';
+  }
+  const calKind = e => e.kind === 'task' ? e.group : e.kind;
+  const calFind = (k, now) => L.calendarItems(S, now).find(x => x.key === k) || null;
+  function calCk(e) {
+    const can = !e.done && (e.kind === 'sp' ? !e.left : e.manual);
+    return '<button class="calck' + (e.done ? ' on' : '') + '" data-act="cal-check" data-k="' + e.key + '"' + (can ? '' : ' disabled') +
+      ' aria-label="' + (e.done ? tt('已完成') : tt('完成')) + '">' + (e.done ? '&#10003;' : '') + '</button>';
+  }
+  function calHtml(now) {
+    const items = L.calendarItems(S, now), key = L.dayKey(now);
+    const timed = L.layoutCal(items);
+    const marks = items.filter(e => e.min == null && e.dueMin != null);
+    const free = items.filter(e => e.min == null && e.dueMin == null);
+    const done = items.filter(e => e.done).length;
+    let h = '<section class="group" data-g="cal"><div class="ghead"><h2>' + Number(key.slice(5, 7)) + '/' + Number(key.slice(8, 10)) + ' ' + tt(WD_NAME[L.weekdayOf(key)]) + '</h2>' +
+      '<span class="meta">' + (items.length ? tt('完成 ') + done + '/' + items.length : '') + '</span>' +
+      tt('<button class="btn sm ghost" data-act="cal-plan">安排今天</button>') +
+      '<button class="icon" data-act="lim-add" aria-label="' + tt('添加限时任务') + '">+</button></div>';
+    if (!items.length) return h + tt('<p class="muted small" style="margin:0 0 0 16px">今天还没有任务。到「日常任务」或「特别任务」里加几个，它们会自动出现在这里。</p></section>');
+    if (free.length) h += '<div class="calfree"><div class="small muted">' + tt('随时做') + '</div><div class="calchips">' +
+      free.map(e => '<span class="calchip' + (e.done ? ' done' : '') + ' k-' + calKind(e) + '">' + calCk(e) +
+        '<button class="callab" data-act="cal-open" data-k="' + e.key + '">' + esc(e.name) + '</button></span>').join('') + '</div></div>';
+    h += calGridHtml(items, timed, marks, now);
+    return h + '</section>';
+  }
+  function calGridHtml(items, timed, marks, now) {
+    const r = L.calRange(items, now), span = Math.max(60, r.hi - r.lo), pct = v => ((v - r.lo) / span * 100).toFixed(3) + '%';
+    let h = '<div class="calgrid" style="--rows:' + (span / 60) + '">';
+    for (let t = r.lo; t <= r.hi; t += 60) h += '<div class="calh" style="top:' + pct(t) + '"><span>' + L.minToHm(t).slice(0, 2).replace(/^0/, '') + '</span></div>';
+    const n = L.nowMin(now);
+    if (n > r.lo && n < r.hi) h += '<div class="calnow" style="top:' + pct(n) + '"></div>';
+    h += '<div class="calcols">' + timed.map(e => {
+      const w = 100 / (e.lanes || 1);
+      return '<article class="calb' + (e.done ? ' done' : '') + ' k-' + calKind(e) + '" style="top:' + pct(e.min) + ';height:' + (e.dur / span * 100).toFixed(3) + '%;left:' + (e.lane * w).toFixed(3) + '%;width:' + w.toFixed(3) + '%">' +
+        calCk(e) + '<button class="calbody" data-act="cal-open" data-k="' + e.key + '"><b>' + esc(e.name) + '</b>' +
+        '<span class="small muted">' + e.at + '–' + L.minToHm(e.end) + (e.fixed ? tt('　课表') : '') + (e.left ? tt('　还剩 ') + e.left + tt(' 步') : '') + '</span></button></article>';
+    }).join('') + '</div>';
+    h += marks.map(e => '<div class="caldl' + (e.done ? ' done' : '') + '" style="top:' + pct(e.dueMin) + '"><button data-act="cal-open" data-k="' + e.key + '">' +
+      e.dueTime + tt(' 前　') + esc(e.name) + '</button></div>').join('');
+    return h + '</div>';
+  }
+  // 点一个条目：完成、开始计时、改时间都在这个窗口里
+  function calItemHtml(m) {
+    const now = Date.now(), e = calFind(m.k, now);
+    if (!e) return tt('<h3>这一项已经不在今天的日历上了</h3><div class="row"><button class="btn ghost" data-act="m-close">关上</button></div>');
+    const g = e.gid ? (S.specials || []).find(x => x.id === e.gid) : null;
+    let h = '<h3>' + esc(e.name) + '</h3>' + (e.gname ? '<p class="muted small" style="margin:0">' + esc(e.gname) + '</p>' : '');
+    if (e.kind === 'sp' && g) {
+      const it = g.items.find(x => x.id === e.id);
+      if (it && it.steps && it.steps.length) h += '<div class="spsteps">' + it.steps.map((st, si) => {
+        const sd = L.stepDone(g, st, now);
+        return '<button class="spstep' + (sd ? ' on' : '') + '" data-act="sp-step" data-g="' + g.id + '" data-i="' + it.id + '" data-s="' + si + '"' + (e.done ? ' disabled' : '') +
+          ' aria-pressed="' + sd + '"><span class="box">' + (sd ? '&#10003;' : '') + '</span>' + esc(st.name) + '</button>';
+      }).join('') + '</div>';
+      if (it && it.cond) h += tt('<p class="small muted" style="margin:0">条件：') + esc(it.cond) + '</p>';
+    }
+    let row = '';
+    if (e.done) row += tt('<span class="tag ok">已完成</span>');
+    else if (e.kind === 'prog') row += tt('<button class="btn" data-act="cal-goto">去特别任务页</button>');
+    else {
+      if (e.kind === 'sp' || e.manual) row += '<button class="btn primary" data-act="cal-check" data-k="' + e.key + '"' + (e.left ? ' disabled' : '') + '>' + tt('完成') + '</button>';
+      if (e.kind !== 'prog' && !e.manual) row += '<button class="btn" data-act="cal-start" data-k="' + e.key + '"' + (S.timer ? ' disabled' : '') + '>' + tt('开始计时') + '</button>';
+    }
+    if (e.left) h += tt('<p class="small muted" style="margin:0">还有步骤没勾完，勾完才能点完成。</p>');
+    h += '<div class="row">' + row + '</div>';
+    h += tt('<div class="inline2"><label class="field">几点开始<input type="time" id="cal-at" value="') + (e.at || '') + tt('"></label><label class="field">多长时间') + durSel('cal-dur', e.dur || 60) + '</label></div>';
+    h += '<p class="small muted" style="margin:-4px 0 0">' + (e.fixed ? tt('这是课表上的时间。在这里改只改今天；要改每周的课表，到「日常任务」里修改这个任务。') : tt('只管今天，明天自动清空。时间只是安排，到点没做不扣任何东西。')) + '</p>';
+    h += '<p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row">' +
+      tt('<button class="btn primary" data-act="cal-time">保存时间</button>') +
+      (e.min != null ? tt('<button class="btn ghost" data-act="cal-off" data-k="') + e.key + tt('">移出时间轴</button>') : '') +
+      tt('<span class="grow"></span><button class="btn ghost" data-act="m-close">关上</button></div>');
+    return h;
+  }
+  function calPlanHtml(m) {
+    const now = Date.now(), all = L.calendarItems(S, now);
+    const rows = m.ids.map(k => all.find(e => e.key === k)).filter(Boolean);
+    let h = tt('<h3>安排今天</h3><p class="muted small" style="margin:0">给今天想做的事定个时间，不填就放在「随时做」里。时间只是安排，到点没做不扣任何东西。</p>');
+    if (!rows.length) return h + tt('<p style="margin:0">今天没有要安排的事。</p><div class="row"><button class="btn ghost" data-act="m-close">关上</button></div>');
+    h += '<div class="planrows">' + rows.map((e, i) => '<div class="planrow"><div class="grow"><b>' + esc(e.name) + '</b>' +
+      (e.fixed ? tt(' <span class="tag">课表</span>') : '') + (e.dueTime ? ' <span class="tag">' + e.dueTime + tt(' 前</span>') : '') +
+      '</div><input type="time" id="pl-a' + i + '" value="' + (e.at || '') + '">' + durSel('pl-d' + i, e.dur || 60) + '</div>').join('') + '</div>';
+    return h + tt('<p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="cal-plan-save">保存</button><button class="btn ghost" data-act="m-close">取消</button></div>');
+  }
+  function calPlanSave() {
+    const now = Date.now(), all = L.calendarItems(S, now);
+    const rows = modal.ids.map(k => all.find(e => e.key === k));
+    const u = begin(tt('安排今天'));
+    rows.forEach((e, i) => {
+      if (!e) return;
+      const at = ($('#pl-a' + i) || {}).value || '', dur = Number(($('#pl-d' + i) || {}).value) || 60;
+      if (at) L.setPlan(S, e.id, at, dur);
+      else L.setPlan(S, e.id, e.fixed ? null : '');
+    });
+    S.undo = u; save(); closeModal(); toastUndo(tt('今天的安排存好了。'));
+  }
+  function calTimeSave() {
+    const e = calFind(modal.k, Date.now()), err = $('#merr'); if (!e) { closeModal(); return; }
+    const at = ($('#cal-at') || {}).value || '', dur = Number(($('#cal-dur') || {}).value) || 60;
+    if (!at) { err.textContent = tt('请选几点开始，或者点「移出时间轴」。'); return; }
+    act(tt('安排时间：') + e.name, () => L.setPlan(S, e.id, at, dur));
+    save(); closeModal(); toastUndo(tt('安排好了：') + at);
+  }
+  function calCheck(k) {
+    const now = Date.now(), e = calFind(k, now); if (!e || e.done) return;
+    if (e.kind === 'sp') { modal = { type: 'sp-confirm', step: 'ask', gid: e.gid, iid: e.id, n: 1 + Math.floor(Math.random() * SPRITES) }; renderLayer(); return; }
+    if (e.kind === 'task' && e.manual) {
+      const x = S.tasks.find(q => q.id === e.id); if (!x) return;
+      const ev = act(tt('勾选：') + x.name, () => { const r = L.manualCheck(S, x.id); logAppend(r); return r; });
+      save(); render(); celebrate(ev); return;
+    }
+    toast(tt('这个任务要靠计时完成，点它再选「开始计时」。'));
+  }
   /* ---------- 今日限时任务：当天要赶在几点前做完的事，放在学习页最上面的专区 ---------- */
   const limText = (ms, now) => {
     const left = Math.ceil((ms - now) / 1000);
@@ -1511,6 +1637,8 @@
     h += tt('<section class="sec"><h2>导入任务</h2><p class="small muted" style="margin:0">让 AI 写好一段文字，粘贴进来，任务就自动加好了。</p><div class="row"><button class="btn" data-act="imp-open">导入任务</button><button class="btn" data-act="imp-copy">复制给 AI 的说明</button></div></section>');
     h += tt('<section class="sec"><h2>备份</h2><p class="small muted" style="margin:0">') + tt('数据只保存在这台设备的这个浏览器里，换设备或清除 Safari 数据会丢失。') + tt('建议每周导出一次备份，存到“文件”App 或 iCloud，需要时再导入恢复。</p><div class="row">') +
       tt('<button class="btn" data-act="export">导出备份</button><label class="btn" for="importfile" tabindex="0">导入备份</label><input type="file" id="importfile" accept=".json,application/json" hidden></div></section>');
+    h += '<section class="sec"><h2>' + tt('学习页') + '</h2><label class="check"><input type="checkbox" data-act="cal-first"' + (calFirst ? ' checked' : '') +
+      tt('>打开学习页时先看日历</label><p class="small muted" style="margin:-4px 0 0">只影响这台设备。日历、日常任务、特别任务三页随时可以在学习页上方切换。</p></section>');
     h += langHtml();
     h += ghSettingsHtml();
     h += creditSectionHtml();
@@ -1639,6 +1767,8 @@
     else if (m.type === 'copy') b = tt('<h3>复制备份内容</h3><p class="muted small" style="margin:0">这里没法直接下载文件。请复制下面的内容，粘贴到一个文本文件里保存，文件名以 .json 结尾。</p><textarea id="copyta" readonly style="width:100%;height:160px;background:var(--ink);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px"></textarea><div class="row"><button class="btn primary" data-act="m-copy">复制</button><button class="btn ghost" data-act="m-close">关闭</button></div>');
     else if (m.type === 'import') b = importHtml();
     else if (m.type === 'lim') b = limFormHtml(m);
+    else if (m.type === 'calitem') b = calItemHtml(m);
+    else if (m.type === 'calplan') b = calPlanHtml(m);
     else if (m.type === 'task') {
       const x = m.task, isNew = !m.id, g = L.GROUPS.find(q => q.id === x.group), per = g.period;
       const note = '';
@@ -1646,7 +1776,7 @@
         tt('<label class="field">名称<input type="text" id="t-name" maxlength="40" value="') + esc(x.name) + '"></label>' +
         tt('<label class="field">计时方式<select id="t-mode"><option value="up"') + (x.mode === 'up' ? ' selected' : '') + tt('>正计时</option><option value="down"') + (x.mode === 'down' ? ' selected' : '') + tt('>倒计时</option><option value="pomo"') + (x.mode === 'pomo' ? ' selected' : '') + tt('>番茄钟（25 分钟）</option></select></label>') +
         '<div id="t-down-wrap"' + (x.mode === 'down' ? '' : ' style="display:none"') + tt('><label class="field">倒计时分钟数<input type="number" inputmode="numeric" min="1" id="t-down" value="') + x.downMin + '"></label></div>';
-      if (per !== 'once') b += '<label class="check"><input type="checkbox" id="t-manual"' + (x.manual ? ' checked' : '') + tt('>手动勾选（用于上课这类没法计时的任务）</label>') +
+      if (per !== 'once') b += slotsHtml(x) + '<label class="check"><input type="checkbox" id="t-manual"' + (x.manual ? ' checked' : '') + tt('>手动勾选（用于上课这类没法计时的任务）</label>') +
         tt('<div class="grid2"><label class="field">累计多少分钟算完成一次<input type="number" inputmode="numeric" min="1" id="t-th" value="') + x.threshold + '"></label>' +
         '<label class="field">' + (per === 'day' ? tt('每天') : tt('每周')) + tt('目标次数<input type="number" inputmode="numeric" min="1" id="t-tg" value="') + x.target + '"></label></div>' +
         '<div class="grid2"><label class="field">' + tt('开始日期（可不填）') + '<input type="date" id="t-start" value="' + esc(x.startDate || '') + '"></label>' +
@@ -1664,6 +1794,7 @@
     '特别任务最常用的写法：特别｜名称｜券数｜日期\n' +
     '券数你按事情大小估：5 到 15 分钟的小事 1 张，30 到 60 分钟 2 张，1 到 2 小时 3 张，更大的 4 到 6 张。写成「2券」。\n' +
     '日期写成「日期今天」「日期明天」「日期后天」，或者「日期12-05」。没有日期就不写。\n' +
+    '每日、每周、非必要任务，固定上课时间写成「课表周三9:00-10:30」，同一个任务可以写好几个（课表周一三五13:00）。\n' +
     '每日、每周、非必要任务，需要时才加选项：倒计时25、番茄钟、手动、每周3次、满10分钟。每日、每周各最多 6 个。\n' +
     '特别任务也可以不写券数，改写难度：难度小（1券）、难度中（2券）、难度大（3券）、难度BOSS（5券）。一件事可以拆成几步，写成「步骤查资料、写初稿、改稿」（用「、」隔开，全部勾完才算完成）。\n' +
     '【限时】是当天要赶在几点前做完的事，会放进「今日限时」：限时｜名称｜截止16:00｜难度中。必须写截止时间；日期不写就是今天。\n' +
@@ -1733,6 +1864,33 @@
     act(tt('新建限时任务：') + name, () => L.newSpecial(S, { name: '', date: L.dayKey(now), dueTime: d.time, items: [{ name, min: 0, tix: d.tix, cond: '', steps }] }, now));
     collapsed.limited = false; todayPage = 'routine'; save(); closeModal(); toastUndo(tt('已添加限时任务。'));
   }
+  // 课表编辑：数据里一条 slot 只管一个星期几，编辑时把时间相同的折成一行（周一三五 9:00）
+  const slotRows = list => { const m = {}, out = []; (list || []).forEach(s => { const k = s.at + '/' + s.dur; if (!m[k]) { m[k] = { at: s.at, dur: s.dur, d: [] }; out.push(m[k]); } m[k].d.push(s.d); }); return out; };
+  const rowsToSlots = rows => L.cleanSlots([].concat.apply([], (rows || []).map(r => (r.d || []).map(d => ({ d, at: r.at, dur: r.dur })))));
+  function slotsHtml(t) {
+    if (!t.rows || !t.rows.length) t.rows = [{ at: '', dur: 60, d: [] }];
+    const rows = t.rows;
+    return tt('<fieldset class="when"><legend>固定时间（课表，可不填）</legend>') +
+      rows.map((r, i) => '<div class="slotrow"><div class="wdays">' + [1, 2, 3, 4, 5, 6, 7].map(w =>
+        '<label><input type="checkbox" id="sl-' + i + '-' + w + '"' + ((r.d || []).indexOf(w) >= 0 ? ' checked' : '') + '><span>' + tt(WD_NAME[w]) + '</span></label>').join('') + '</div>' +
+        '<div class="slotline"><input type="time" id="sl-a' + i + '" value="' + esc(r.at || '') + '">' + durSel('sl-u' + i, r.dur || 60) +
+        (rows.length > 1 ? '<button class="icon sm" data-act="t-slot-rm" data-i="' + i + '" aria-label="' + tt('删掉这个时间') + '">&times;</button>' : '') + '</div></div>').join('') +
+      tt('<button class="btn ghost sm" data-act="t-slot-add">+ 再加一个时间</button>') +
+      tt('<p class="small muted" style="margin:4px 0 0">填了就会每周自动出现在日历上，比如上课。只影响日历的摆放，不影响奖励。</p></fieldset>');
+  }
+  function taskDraftRead() {
+    const m = modal; if (!m || m.type !== 'task') return;
+    const t = m.task, v = id => { const el = $('#' + id); return el ? el.value : null; };
+    if (v('t-name') !== null) t.name = v('t-name');
+    if (v('t-mode') !== null) t.mode = v('t-mode');
+    if (v('t-down') !== null) t.downMin = Number(v('t-down')) || t.downMin;
+    if ($('#t-manual')) t.manual = $('#t-manual').checked;
+    if (v('t-th') !== null) t.threshold = Number(v('t-th')) || t.threshold;
+    if (v('t-tg') !== null) t.target = Number(v('t-tg')) || t.target;
+    if (v('t-start') !== null) t.startDate = v('t-start') || null;
+    if (v('t-end') !== null) t.endDate = v('t-end') || null;
+    t.rows = (t.rows || []).map((r, i) => ({ at: v('sl-a' + i) || '', dur: Number(v('sl-u' + i)) || 60, d: [1, 2, 3, 4, 5, 6, 7].filter(w => { const c = $('#sl-' + i + '-' + w); return c && c.checked; }) }));
+  }
   function saveTask() {
     const m = modal, name = $('#t-name').value.trim(), err = $('#merr');
     if (!name) { err.textContent = tt('请给任务起个名字。'); return; }
@@ -1740,7 +1898,9 @@
     const g = L.GROUPS.find(q => q.id === m.task.group), now = Date.now();
     const startDate = ($('#t-start') || {}).value || null, endDate = ($('#t-end') || {}).value || null;
     if (startDate && endDate && endDate < startDate) { err.textContent = tt('结束日期不能早于开始日期。'); return; }
-    const fields = { name, mode, downMin, manual: $('#t-manual').checked, threshold: Math.max(1, Math.round(Number($('#t-th').value) || 10)), target: Math.max(1, Math.round(Number($('#t-tg').value) || 1)), startDate, endDate };
+    taskDraftRead();
+    const slots = rowsToSlots(m.task.rows);
+    const fields = { slots, name, mode, downMin, manual: $('#t-manual').checked, threshold: Math.max(1, Math.round(Number($('#t-th').value) || 10)), target: Math.max(1, Math.round(Number($('#t-tg').value) || 1)), startDate, endDate };
     const w = readWhen(err); if (!w) return;
     if (!m.id && (g.id === 'daily' || g.id === 'weekly') && S.tasks.filter(x => x.group === g.id && !L.isEnded(S, x)).length + (S.scheduled || []).filter(q => q.type === 'task-add' && q.data.group === g.id).length >= 6) { err.textContent = tt('「') + tt(g.name) + tt('」最多放 6 个任务。任务少一点，更容易全部完成。'); return; }
     const u = begin((m.id ? tt('修改任务：') : tt('添加任务：')) + name);
@@ -1835,8 +1995,8 @@
       confirmBox(tt('完成「') + esc(x.name) + tt('」？'), msg + tt('<br><span class="small muted">完成后它会从列表里移走。</span>'), tt('完成'), () => { const ev = act(tt('完成临时任务：') + x.name, () => { const e = L.completeTemp(S, x.id); logAppend(e); return e; }); save(); render(); celebrate(ev); });
     },
     collapse: el => { collapsed[el.dataset.g] = !collapsed[el.dataset.g]; renderMain(); },
-    add: el => { modal = { type: 'task', id: null, task: L.newTask('', '', el.dataset.g) }; renderLayer(); const n = $('#t-name'); if (n) n.focus(); },
-    edit: el => { const x = S.tasks.find(q => q.id === el.dataset.id); if (!x) return; const view = Object.assign({}, x); modal = { type: 'task', id: x.id, task: view }; renderLayer(); },
+    add: el => { modal = { type: 'task', id: null, task: Object.assign(L.newTask('', '', el.dataset.g), { rows: [] }) }; renderLayer(); const n = $('#t-name'); if (n) n.focus(); },
+    edit: el => { const x = S.tasks.find(q => q.id === el.dataset.id); if (!x) return; const view = Object.assign({}, x, { rows: slotRows(x.slots) }); modal = { type: 'task', id: x.id, task: view }; renderLayer(); },
     deduct: () => { modal = { type: 'deduct' }; renderLayer(); const n = $('#ded'); if (n) n.focus(); },
     'ov-open': () => { overlayOpen = true; renderLayer(); },
     'ov-close': () => { overlayOpen = false; renderLayer(); },
@@ -1867,7 +2027,7 @@
     'pg-tick': el => { modal = { type: 'sp-confirm', step: 'ask', gid: el.dataset.id, prog: { gid: el.dataset.id, iid: el.dataset.i }, n: 1 + Math.floor(Math.random() * SPRITES) }; renderLayer(); },
     'sp-add': () => { modal = { type: 'sp-new', draft: { kind: 'normal', p: newProgDraft(), name: '', date: '', gap: false, gapDays: '3', gapAmt: '', gapType: 'min', bonus: '', bonusType: 'min', items: [{ name: '', amt: '', type: 'min', cond: '', steps: '', showCond: false }] } }; renderLayer(); },
     'sp-tier': el => { spDraftRead(); const it = modal.draft.items[Number(el.dataset.i)]; if (!it) return; it.amt = String(L.TIERS[el.dataset.k]); it.type = 'tix'; renderLayer(); },
-    'sp-step': el => { const x = L.findSpecialItem(S, el.dataset.i); if (!x) return; act(tt('勾选步骤：') + x.name, () => L.toggleStep(S, el.dataset.g, el.dataset.i, Number(el.dataset.s), Date.now())); save(); render(); },
+    'sp-step': el => { const x = L.findSpecialItem(S, el.dataset.i); if (!x) return; act(tt('勾选步骤：') + x.name, () => L.toggleStep(S, el.dataset.g, el.dataset.i, Number(el.dataset.s), Date.now())); save(); render(); if (modal) renderLayer(); },
     'sp-more': () => { spDraftRead(); modal.draft.items.push({ name: '', amt: '', type: 'min', cond: '', steps: '', showCond: false }); renderLayer(); const n = modal.draft.items.length - 1, el = $('#sp-n' + n); if (el) el.focus(); },
     'sp-rm': el => { spDraftRead(); modal.draft.items.splice(Number(el.dataset.i), 1); renderLayer(); },
     'sp-cond': el => { spDraftRead(); modal.draft.items[Number(el.dataset.i)].showCond = true; renderLayer(); const c = $('#sp-c' + el.dataset.i); if (c) c.focus(); },
@@ -1966,6 +2126,17 @@
     },
     'm-copy': async () => { try { await navigator.clipboard.writeText(modal.data); toast(tt('已复制。')); } catch (e) { const ta = $('#copyta'); ta.focus(); ta.select(); toast(tt('请手动全选并复制。')); } },
     'm-task-save': saveTask, 'm-task-del': deleteTask,
+    't-slot-add': () => { taskDraftRead(); modal.task.rows = (modal.task.rows || []).concat([{ at: '', dur: 60, d: [] }]).slice(0, 7); renderLayer(); },
+    't-slot-rm': el => { taskDraftRead(); modal.task.rows.splice(Number(el.dataset.i), 1); renderLayer(); },
+    'cal-open': el => { modal = { type: 'calitem', k: el.dataset.k }; renderLayer(); },
+    'cal-check': el => calCheck(el.dataset.k),
+    'cal-start': el => { const e = calFind(el.dataset.k, Date.now()); if (!e) return; const x = e.kind === 'sp' ? L.findSpecialItem(S, e.id) : S.tasks.find(q => q.id === e.id); if (!x) return; closeModal(); startTimer('study', e.kind === 'sp' ? { id: x.id, name: x.name, mode: 'up', downMin: 25 } : x); },
+    'cal-time': calTimeSave,
+    'cal-off': el => { const e = calFind(el.dataset.k, Date.now()); if (!e) return; act(tt('移出时间轴：') + e.name, () => L.setPlan(S, e.id, e.fixed ? null : '')); save(); closeModal(); toastUndo(tt('已移到「随时做」。')); },
+    'cal-plan': () => { const ids = L.calendarItems(S, Date.now()).filter(e => !e.done).slice(0, 30).map(e => e.key); modal = { type: 'calplan', ids }; renderLayer(); },
+    'cal-plan-save': calPlanSave,
+    'cal-goto': () => { closeModal(); setTodayPage('special'); },
+    'cal-first': () => { calFirst = !calFirst; try { localStorage.setItem('bank-cal-first', calFirst ? '1' : '0'); } catch (e) { } renderMain(); toast(calFirst ? tt('以后打开学习页先看日历。') : tt('以后打开学习页先看日常任务。')); },
     'lim-add': () => { const t = Date.now() + 3600e3; modal = { type: 'lim', draft: { name: '', time: hhmm(t - t % 300000 + 300000), tix: 1, steps: '' } }; renderLayer(); const n = $('#lim-n'); if (n) n.focus(); },
     'lim-chip': el => { limDraftRead(); const t = Date.now() + Number(el.dataset.m) * 60000; modal.draft.time = hhmm(t - t % 60000 + 60000); renderLayer(); },
     'lim-tier': el => { limDraftRead(); modal.draft.tix = L.TIERS[el.dataset.k]; renderLayer(); },
@@ -1996,10 +2167,11 @@
     const now = Date.now();
     if (checkRollover(now)) render();
     updateLimited(now);
-    if (S.timer) {
-      updateClock(now); checkLong(now); tryCheckpoint(now); checkRemind(now);
-      const m = Math.floor(now / 60000);
-      if (m !== lastMin) { lastMin = m; if (!modal) { if (view === 'today') renderMain(); else renderSide(); } }
+    if (S.timer) { updateClock(now); checkLong(now); tryCheckpoint(now); checkRemind(now); }
+    const m = Math.floor(now / 60000);
+    if (m !== lastMin) {
+      lastMin = m;
+      if (!modal && (S.timer || (view === 'today' && todayPage === 'cal'))) { if (view === 'today') renderMain(); else renderSide(); }
     }
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S && phase === 'ready') { checkRollover(Date.now()); render(); checkRemind(Date.now()); checkLong(Date.now()); } });

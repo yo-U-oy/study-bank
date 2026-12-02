@@ -438,12 +438,19 @@
   }
 
   // 今天日历上的所有条目。有时间的带 min / dur / end，没时间的只有名字（界面里放在"随时做"）
+  const NAME_TIME = /(\d{1,2})[:：](\d{2})\s*[-~～－—至到]\s*(\d{1,2})[:：](\d{2})/;
   function calendarItems(state, now) {
     const key = dayKey(now), out = [];
     const put = (e, at, dur) => {
       const p = planOf(state, e.id);
       if (p && p.off) { out.push(e); return e; }
-      const a = p && hmToMin(p.at) !== null ? p.at : at;
+      let a = p && hmToMin(p.at) !== null ? p.at : at;
+      // 名字里写了时间范围（AI 常把时间写在名字里：统计学上课（9:00-10:30））：没有别的时间安排时，就按名字里的时间排，并把名字里那段去掉用来显示
+      const nm = !p && hmToMin(a) === null ? NAME_TIME.exec(e.name || '') : null;
+      if (nm) {
+        const a0 = hmNorm(nm[1] + ':' + nm[2]), b0 = hmNorm(nm[3] + ':' + nm[4]);
+        if (a0 && b0) { a = a0; dur = (hmToMin(b0) > hmToMin(a0) ? hmToMin(b0) - hmToMin(a0) : hmToMin(b0) + 1440 - hmToMin(a0)); e.title = e.name.replace(NAME_TIME, '').replace(/[（(]\s*[）)]/g, '').replace(/\s{2,}/g, ' ').trim() || e.name; }
+      }
       if (hmToMin(a) === null) { out.push(e); return e; }
       e.at = hmNorm(a); e.min = hmToMin(e.at);
       e.dur = calDur(p && p.at ? p.dur : dur); e.end = e.min + e.dur;

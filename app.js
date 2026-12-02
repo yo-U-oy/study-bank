@@ -1,6 +1,6 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.25.1', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '1.25.2', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -801,7 +801,7 @@
     if (hasTime) h += calGridHtml(items, timed, marks, now);
     if (free.length) h += '<div class="calfree"><div class="small muted">' + tt('随时做') + ' · ' + free.filter(e => !e.done).length + '/' + free.length + '</div><div class="calchips">' +
       free.slice().sort((x, y) => (x.done ? 1 : 0) - (y.done ? 1 : 0)).map(e => '<span class="calchip' + (e.done ? ' done' : '') + ' k-' + calKind(e) + '">' + calCk(e) +
-        '<button class="callab" data-act="cal-open" data-k="' + e.key + '">' + esc(e.name) + '</button></span>').join('') + '</div></div>';
+        '<button class="callab" data-act="cal-open" data-k="' + e.key + '">' + esc(e.title || e.name) + '</button></span>').join('') + '</div></div>';
     if (!hasTime) h += tt('<p class="small muted" style="margin:8px 0 0">今天还没有排时间。点上面的「问 AI 排今天」，或者「手动排」。</p>');
     return h + '</section>';
   }
@@ -814,11 +814,11 @@
     h += '<div class="calcols">' + timed.map(e => {
       const w = 100 / (e.lanes || 1);
       return '<article class="calb' + (e.done ? ' done' : '') + ' k-' + calKind(e) + '" style="top:' + pct(e.min) + ';height:' + (e.dur / span * 100).toFixed(3) + '%;left:' + (e.lane * w).toFixed(3) + '%;width:' + w.toFixed(3) + '%">' +
-        calCk(e) + '<button class="calbody" data-act="cal-open" data-k="' + e.key + '"><b>' + esc(e.name) + '</b>' +
+        calCk(e) + '<button class="calbody" data-act="cal-open" data-k="' + e.key + '"><b>' + esc(e.title || e.name) + '</b>' +
         '<span class="small muted">' + e.at + '–' + L.minToHm(e.end) + (e.fixed ? tt('　课表') : '') + (e.left ? tt('　还剩 ') + e.left + tt(' 步') : '') + '</span></button></article>';
     }).join('') + '</div>';
     h += marks.map(e => '<div class="caldl' + (e.done ? ' done' : '') + '" style="top:' + pct(e.dueMin) + '"><button data-act="cal-open" data-k="' + e.key + '">' +
-      e.dueTime + tt(' 前　') + esc(e.name) + '</button></div>').join('');
+      e.dueTime + tt(' 前　') + esc(e.title || e.name) + '</button></div>').join('');
     return h + '</div>';
   }
   // 点一个条目：完成、开始计时、改时间都在这个窗口里
@@ -826,7 +826,7 @@
     const now = Date.now(), e = calFind(m.k, now);
     if (!e) return tt('<h3>这一项已经不在今天的日历上了</h3><div class="row"><button class="btn ghost" data-act="m-close">关上</button></div>');
     const g = e.gid ? (S.specials || []).find(x => x.id === e.gid) : null;
-    let h = '<h3>' + esc(e.name) + '</h3>' + (e.gname ? '<p class="muted small" style="margin:0">' + esc(e.gname) + '</p>' : '');
+    let h = '<h3>' + esc(e.title || e.name) + '</h3>' + (e.gname ? '<p class="muted small" style="margin:0">' + esc(e.gname) + '</p>' : '');
     if (e.kind === 'sp' && g) {
       const it = g.items.find(x => x.id === e.id);
       if (it && it.steps && it.steps.length) h += '<div class="spsteps">' + it.steps.map((st, si) => {

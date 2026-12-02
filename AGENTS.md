@@ -59,6 +59,8 @@
 - 1.21.0 起分组「特别」也能导入（`parseSpecialLine`，一行一件事，「组名」相同的行合成一组；没写奖励默认 1 券；日期过去的拒绝；同日同名跳过）。进度条类特别任务、临时任务不在内。其余分组：每日、每周各最多 6 个（GROUP_CAP）；同名跳过；看不懂的行不加，并说明原因
 - 给 AI 的说明文字是 `IMPORT_PROMPT`（数据，不经过 tt）。改格式时三处要同步：解析、IMPORT_PROMPT、CHANGELOG
 
+- 2.0.0-beta11 起分组「长期」导入进度型（count 模式）特别任务：`parseLongLine`，结果多一个 `progs` 数组，应用时用 `L.newSpecial(S, spec)`（spec.kind === 'progress'）。格式：长期｜名称｜共N单位｜每M单位K券（或每格K券、每格奖励X分钟）｜截止｜开始｜全部完成奖。默认分 10 格、每格 1 券，最多 60 格。按条目的进度任务还不能导入
+
 ## 3.4.2 特别任务的难度档位和步骤（1.22.0 起）
 - 档位只是新建、修改窗口里的快捷按钮（`L.TIERS`：小 1、中 2、大 3、BOSS 5 张券），不存进数据，存的还是 min / tix
 - 步骤存在任务项上：`item.steps = [{ name, done, doneDay }]`，没有步骤就没有这个字段。重复类（perDay）的步骤按 doneDay 记，所以每天自动重置。`L.toggleStep`、`L.stepsLeft`、`L.withSteps`；`completeSpecial` 在步骤没勾完时直接不发奖

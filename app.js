@@ -1,6 +1,6 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.25.4', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta1', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -1352,21 +1352,21 @@
   /* ---------- 页面：抽奖 ---------- */
   function dieSvg(n, rolling) {
     return '<svg class="die' + (rolling ? ' roll' : '') + tt('" viewBox="0 0 100 100" role="img" aria-label="二十面骰，点数 ') + n + '">' +
-      '<defs><linearGradient id="dieGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6b4a1f"/><stop offset=".55" stop-color="#3a2810"/><stop offset="1" stop-color="#1f150a"/></linearGradient></defs>' +
+      '<defs><linearGradient id="dieGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f3f6b"/><stop offset=".55" stop-color="#10213a"/><stop offset="1" stop-color="#0a131f"/></linearGradient></defs>' +
       '<polygon class="body" points="50,3 91,26.5 91,73.5 50,97 9,73.5 9,26.5"/>' +
       '<path class="edge" d="M50 3L50 25M50 25L91 26.5M50 25L9 26.5M77 70L91 26.5M77 70L91 73.5M77 70L50 97M23 70L9 26.5M23 70L9 73.5M23 70L50 97"/>' +
       '<polygon class="face" points="50,25 77,70 23,70"/><text id="dieNum" x="50" y="60">' + n + '</text></svg>';
   }
   function pouchSvg(open, dim) {
     return '<svg class="pouch' + (open ? ' open' : '') + (dim ? ' dim' : '') + '" viewBox="0 0 120 134" aria-hidden="true">' +
-      '<defs><linearGradient id="bagG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a5a2e"/><stop offset=".6" stop-color="#4a3318"/><stop offset="1" stop-color="#2a1d0e"/></linearGradient>' +
-      '<radialGradient id="bagGlow"><stop offset="0" stop-color="#fff0c0" stop-opacity=".95"/><stop offset="1" stop-color="#f0b84a" stop-opacity="0"/></radialGradient></defs>' +
+      '<defs><linearGradient id="bagG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2e4e7a"/><stop offset=".6" stop-color="#182d4a"/><stop offset="1" stop-color="#0e1a2a"/></linearGradient>' +
+      '<radialGradient id="bagGlow"><stop offset="0" stop-color="#c9dcf6" stop-opacity=".95"/><stop offset="1" stop-color="#5892e2" stop-opacity="0"/></radialGradient></defs>' +
       '<ellipse class="glow" cx="60" cy="50" rx="46" ry="30" fill="url(#bagGlow)"/>' +
-      '<path class="bag" d="M30 52 C6 78 12 124 60 126 C108 124 114 78 90 52 Z" fill="url(#bagG)" stroke="#c9a05a" stroke-width="1.6" stroke-linejoin="round"/>' +
-      '<path class="mouth" d="M28 52 Q44 40 60 47 Q76 40 92 52 Q76 62 60 56 Q44 62 28 52 Z" fill="#241809" stroke="#c9a05a" stroke-width="1.6" stroke-linejoin="round"/>' +
-      '<path d="M44 92 L52 80 L60 92 L68 80 L76 92" fill="none" stroke="#c9a05a" stroke-width="1.2" opacity=".55" stroke-linejoin="round"/>' +
-      '<line id="pullRope" x1="60" y1="56" x2="60" y2="96" stroke="#e0c27a" stroke-width="2.4" stroke-linecap="round"/>' +
-      '<g id="pullRing" class="pull"><circle cx="60" cy="104" r="26" fill="transparent"/><circle cx="60" cy="102" r="7" fill="none" stroke="#f0d38e" stroke-width="3"/><path d="M52 112 L60 118 L68 112" fill="none" stroke="#f0d38e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/></g></svg>';
+      '<path class="bag" d="M30 52 C6 78 12 124 60 126 C108 124 114 78 90 52 Z" fill="url(#bagG)" stroke="#5a88c9" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<path class="mouth" d="M28 52 Q44 40 60 47 Q76 40 92 52 Q76 62 60 56 Q44 62 28 52 Z" fill="#091424" stroke="#5a88c9" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<path d="M44 92 L52 80 L60 92 L68 80 L76 92" fill="none" stroke="#5a88c9" stroke-width="1.2" opacity=".55" stroke-linejoin="round"/>' +
+      '<line id="pullRope" x1="60" y1="56" x2="60" y2="96" stroke="#7aa4e0" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<g id="pullRing" class="pull"><circle cx="60" cy="104" r="26" fill="transparent"/><circle cx="60" cy="102" r="7" fill="none" stroke="#92b8ec" stroke-width="3"/><path d="M52 112 L60 118 L68 112" fill="none" stroke="#92b8ec" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/></g></svg>';
   }
   const PULL_MAX = 34, PULL_GO = 22;
   let pullDrag = null;

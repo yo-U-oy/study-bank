@@ -151,7 +151,7 @@ window.I18N_EN = {
   '完成「': 'Finish "', '完成后它会从列表里移走。': 'It will be removed from the list once done.', '完成临时任务：': 'Quick task done: ',
 
   // 流水、统计
-  '正在读取流水': 'Loading log', '&#8249; 返回': '&#8249; Back', '流水': 'Log', '撤销上一步': 'Undo last action',
+  '正在读取流水': 'Loading log', '&#8249; 返回': '&#8249; Back', '时间安排不在这个 App 里做（请放在你的日历里），带时间的安排已忽略。': 'Scheduling is not done in this app (keep it in your calendar). Times were ignored.', '流水': 'Log', '撤销上一步': 'Undo last action',
   '还没有记录。完成第一次专注后，每一笔收入和支出都会出现在这里。': 'No records yet. After your first timer, every income and spending will show up here.',
   '这里显示最近 14 天。更早的记录仍然保存着，导出备份时会一起带上。': 'Showing the last 14 days. Older records are kept and included when you export a backup.',
   '正在读取计时记录': 'Loading timer records', '冒险记录': 'Adventure Log',

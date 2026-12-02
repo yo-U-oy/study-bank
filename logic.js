@@ -438,7 +438,20 @@
   }
 
   // 今天日历上的所有条目。有时间的带 min / dur / end，没时间的只有名字（界面里放在"随时做"）
-  const NAME_TIME = /(\d{1,2})[:：](\d{2})\s*[-~～－—至到]\s*(\d{1,2})[:：](\d{2})/;
+  // 时间范围里的「到」：各种横线（- – — ― ‐ − － ー）、波浪线、至、到；全角数字和冒号先用 NFKC 变成半角
+  const DASH = '[-~\\u2010-\\u2015\\u2212\\u301C\\uFF0D\\uFF5E\\u30FC\\uFF70至到]';
+  const NAME_TIME = new RegExp('(\\d{1,2})[:：](\\d{2})\\s*' + DASH + '\\s*(\\d{1,2})[:：](\\d{2})');
+  const NAME_DIAN = new RegExp('(\\d{1,2})点(半|\\d{1,2}分?)?\\s*' + DASH + '\\s*(\\d{1,2})点(半|\\d{1,2}分?)?');
+  const dianMin = m => m === '半' ? '30' : m ? String(parseInt(m, 10)).padStart(2, '0') : '00';
+  // 从名字里找时间范围：返回 { a: 'HH:MM', b: 'HH:MM', re } 或 null
+  function nameRange(nmName) {
+    let m = NAME_TIME.exec(nmName);
+    if (m) return { a: hmNorm(m[1] + ':' + m[2]), b: hmNorm(m[3] + ':' + m[4]), re: NAME_TIME };
+    m = NAME_DIAN.exec(nmName);
+    if (m) return { a: hmNorm(m[1] + ':' + dianMin(m[2])), b: hmNorm(m[3] + ':' + dianMin(m[4])), re: NAME_DIAN };
+    return null;
+  }
+  const normName = x => { try { return String(x == null ? '' : x).normalize('NFKC'); } catch (e) { return String(x == null ? '' : x); } };
   function calendarItems(state, now) {
     const key = dayKey(now), out = [];
     const put = (e, at, dur) => {
@@ -446,10 +459,10 @@
       if (p && p.off) { out.push(e); return e; }
       let a = p && hmToMin(p.at) !== null ? p.at : at;
       // 名字里写了时间范围（AI 常把时间写在名字里：统计学上课（9:00-10:30））：没有别的时间安排时，就按名字里的时间排，并把名字里那段去掉用来显示
-      const nm = !p && hmToMin(a) === null ? NAME_TIME.exec(e.name || '') : null;
+      const nmName = normName(e.name), nm = !p && hmToMin(a) === null ? nameRange(nmName) : null;
       if (nm) {
-        const a0 = hmNorm(nm[1] + ':' + nm[2]), b0 = hmNorm(nm[3] + ':' + nm[4]);
-        if (a0 && b0) { a = a0; dur = (hmToMin(b0) > hmToMin(a0) ? hmToMin(b0) - hmToMin(a0) : hmToMin(b0) + 1440 - hmToMin(a0)); e.title = e.name.replace(NAME_TIME, '').replace(/[（(]\s*[）)]/g, '').replace(/\s{2,}/g, ' ').trim() || e.name; }
+        const a0 = nm.a, b0 = nm.b;
+        if (a0 && b0) { a = a0; dur = (hmToMin(b0) > hmToMin(a0) ? hmToMin(b0) - hmToMin(a0) : hmToMin(b0) + 1440 - hmToMin(a0)); e.title = nmName.replace(nm.re, '').replace(/[（(]\s*[）)]/g, '').replace(/\s{2,}/g, ' ').trim() || e.name; }
       }
       if (hmToMin(a) === null) { out.push(e); return e; }
       e.at = hmNorm(a); e.min = hmToMin(e.at);
@@ -622,7 +635,7 @@
     // 今天的时间：「时间9:00-10:30」「时间9:00」（默认 1 小时）「时长90分钟」。返回 { at, dur } / { dur } / null
     function timeOpt(k) {
       let m;
-      if ((m = k.match(/^(?:时间)?(\d{1,2}[:：]\d{2})(?:[-~～－—至到](\d{1,2}[:：]\d{2}))?$/))) {
+      if ((m = k.match(/^(?:时间)?(\d{1,2}[:：]\d{2})(?:[-~～－—–至到](\d{1,2}[:：]\d{2}))?$/))) {
         const at = hmNorm(m[1]), a0 = hmToMin(at); if (!at) return { bad: m[1] };
         let dur = CAL_DEF_DUR;
         if (m[2]) { const b0 = hmToMin(m[2]); if (b0 === null) return { bad: m[2] }; dur = b0 > a0 ? b0 - a0 : b0 + 1440 - a0; if (dur > CAL_MAX_DUR) return { bad: m[1] + '-' + m[2] }; }

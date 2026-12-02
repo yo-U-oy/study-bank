@@ -1,6 +1,6 @@
 /* 抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta9', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta10', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -21,9 +21,9 @@
   const logView = () => view === 'ledger' || view === 'stats' || (view === 'draw' && !(lastDraw && lastDraw.rolling));
   let stat = { mode: 'week', off: 0, moff: 0, tip: '', tm: 'play', td: 30, ttip: '' };
   let remind = { a: false, b: false, over: 0 }, AC = null;
-  let todayPage = 'routine', pageAnim = '', spFilter = 'daily', spOpen = new Set();
+  let todayPage = 'routine', pageAnim = '', spFilter = 'long', spOpen = new Set();
   const PAGES = ['routine', 'special'];
-  try { spFilter = localStorage.getItem('bank-sp-filter') || 'daily'; if (spFilter === 'all') spFilter = 'daily'; spOpen = new Set(JSON.parse(localStorage.getItem('bank-sp-open') || '[]')); } catch (e) { }
+  try { spFilter = localStorage.getItem('bank-sp-filter') || 'long'; if (spFilter === 'all') spFilter = 'long'; spOpen = new Set(JSON.parse(localStorage.getItem('bank-sp-open') || '[]')); } catch (e) { }
   try { const p0 = localStorage.getItem('bank-today-page'); if (PAGES.indexOf(p0) >= 0) todayPage = p0; } catch (e) { }
   function setTodayPage(p) {
     if (p === todayPage) return;
@@ -852,13 +852,13 @@
     if (done) tags += tt(' <span class="tag ok">已完成</span>');
     queued('sp-edit', 'gid', g.id).forEach(q => { tags += ' <span class="tag">' + tt('# 修改').replace('#', mdLabel(q.at)) + '</span>'; });
     queued('sp-del', 'gid', g.id).forEach(q => { tags += ' <span class="tag">' + tt('# 删除').replace('#', mdLabel(q.at)) + '</span>'; });
-    const due = dueLine(g, now), nx = progNext(g);
+    const due = dueLine(g, now), canGo = started && !done;
     return '<article class="spcard prog' + (done ? ' done' : '') + '"><div class="sphead"><b>' + esc(g.name) + '</b>' + tags + '<span class="grow"></span>' +
-      '<button class="btn sm ghost" data-act="sp-edit" data-id="' + g.id + '" aria-label="' + tt('修改这个特别任务') + '">' + tt('修改') + '</button><button class="icon sm" data-act="sp-del" data-id="' + g.id + '" aria-label="' + tt('删除这个特别任务') + '">&times;</button></div>' +
-      '<button class="progopen" data-act="pg-open" data-id="' + g.id + '"><div class="progbar"><span style="width:' + progPct(g) + '%"></span></div>' +
-      '<div class="row spread small"><span class="num">' + progSummary(g) + '</span><span class="muted">' + tt('打开') + ' &#8250;</span></div>' +
-      (nx ? '<div class="small muted">' + nx + '</div>' : '') + (due ? '<div class="small muted">' + due + '</div>' : '') +
-      (done && g.doneAt ? '<div class="small" style="color:var(--ok)">' + tt('# 全部完成').replace('#', mdLabel(L.dayKey(g.doneAt))) + '</div>' : '') + '</button></article>';
+      '<button class="icon sm" data-act="pg-open" data-id="' + g.id + '" aria-label="' + tt('更多') + '">&#8943;</button></div>' +
+      '<div class="progbar"><span style="width:' + progPct(g) + '%"></span></div>' +
+      '<div class="row spread"><span class="num small">' + progSummary(g) + (due ? ' <span class="muted">· ' + due + '</span>' : '') + '</span>' +
+      (canGo ? '<button class="btn primary sm" data-act="pg-next" data-id="' + g.id + '"' + (S.timer ? '' : '') + '>' + tt('推进一格') + '</button>' : '') + '</div>' +
+      (done && g.doneAt ? '<div class="small" style="color:var(--ok)">' + tt('# 全部完成').replace('#', mdLabel(L.dayKey(g.doneAt))) + '</div>' : '') + '</article>';
   }
   function progDetailHtml(m) {
     const g = (S.specials || []).find(x => x.id === m.gid); if (!g) return '';
@@ -888,7 +888,7 @@
         (x.done ? '<span class="small num">' + mdLabel(L.dayKey(x.doneAt)) + tt(' 完成') + '</span>' : '<span class="small num spreward">' + rewardText(x.min, x.tix) + '</span><button class="btn sm" data-act="pg-tick" data-id="' + g.id + '" data-i="' + x.id + '"' + (off ? ' disabled' : '') + '>' + tt('完成') + '</button>') + '</div>').join('');
     }
     if (g.bonusMin || g.bonusTix) b += '<div class="spbonus small' + (g.bonusDone ? ' got' : '') + '">' + tt('全部完成再 <b class="num">') + rewardText(g.bonusMin, g.bonusTix) + '</b>' + (g.bonusDone ? tt('　已领取') : '') + '</div>';
-    return b + '<div class="row"><button class="btn ghost" data-act="m-close">' + tt('关闭') + '</button></div>';
+    return b + '<div class="row"><button class="btn ghost" data-act="m-close">' + tt('关闭') + '</button><span class="grow"></span><button class="btn ghost sm" data-act="sp-edit" data-id="' + g.id + '">' + tt('修改') + '</button><button class="btn ghost sm" data-act="sp-del" data-id="' + g.id + '">' + tt('删除') + '</button></div>';
   }
   // 进度更新前的预览：在一份拷贝上算一遍，看会拿到多少
   function progPreview(prog) {
@@ -1829,6 +1829,12 @@
       const g = S.specials.find(x => x.id === el.dataset.id), v = Math.round(Number($('#pg-to').value)); if (!g) return;
       if (!(v > g.cur)) { $('#merr').textContent = tt('要填比现在的进度（#）大的数字。').replace('#', g.cur); return; }
       modal = { type: 'sp-confirm', step: 'ask', gid: g.id, prog: { gid: g.id, to: Math.min(v, g.total) } }; renderLayer();
+    },
+    'pg-next': el => {
+      const g = (S.specials || []).find(x => x.id === el.dataset.id); if (!g || L.progDone(g)) return;
+      if (g.mode === 'count') { const to = Math.min((g.paid + 1) * g.step, g.total); modal = { type: 'sp-confirm', step: 'ask', gid: g.id, prog: { gid: g.id, to } }; }
+      else { const it = g.items.find(x => !x.done); if (!it) return; modal = { type: 'sp-confirm', step: 'ask', gid: g.id, prog: { gid: g.id, iid: it.id } }; }
+      renderLayer();
     },
     'pg-tick': el => { modal = { type: 'sp-confirm', step: 'ask', gid: el.dataset.id, prog: { gid: el.dataset.id, iid: el.dataset.i } }; renderLayer(); },
     'sp-add': () => { modal = { type: 'sp-new', draft: { kind: 'normal', p: newProgDraft(), name: '', date: '', gap: false, gapDays: '3', gapAmt: '', gapType: 'min', bonus: '', bonusType: 'min', items: [{ name: '', amt: '', type: 'min', cond: '', steps: '', showCond: false }] } }; renderLayer(); },

@@ -542,7 +542,7 @@
   function specialDone(g, it, now) { return perDay(g) ? it.doneDay === dayKey(now) : !!it.done; }
   function specialStarted(g, now) { return (!perDay(g) && !isProgress(g)) || !g.date || g.date <= dayKey(now); }
   function specialVisible(g, now) {
-    if (isProgress(g)) return !g.doneAt || dayKey(g.doneAt) >= dayKey(now);
+    if (isProgress(g)) return true; // 长期任务做完后继续显示，直到自己删除
     const today = dayKey(now);
     if (perDay(g)) return true;
     if (g.date) return g.date >= today;
@@ -550,6 +550,16 @@
     const last = Math.max(...g.items.map(x => x.doneAt || 0));
     return dayKey(last) >= today;
   }
+  // 只记录时间（不发奖、不算进今天的专注时间）：按条目的进度任务记在条目上，按数量的记在任务上
+  function recordSec(state, id, sec) {
+    if (!(sec > 0)) return;
+    const it = findSpecialItem(state, id);
+    if (it) { it.sec = (it.sec || 0) + sec; return; }
+    const g = (state.specials || []).find(x => x.id === id && isProgress(x));
+    if (g) g.sec = (g.sec || 0) + sec;
+  }
+  // 一个进度任务一共记了多少秒
+  function progSec(g) { return (g.sec || 0) + (g.items || []).reduce((a, x) => a + (x.sec || 0), 0); }
   // 距上次完成过了几天；还没完成过返回 null
   function specialGap(g, now) {
     if (!g.lastDay) return null;
@@ -782,6 +792,6 @@
     return { items, progs, specials: specials.filter(g => g.items.length).map(g => { delete g.fresh; return g; }), plans: okPlans, errors, skipped };
   }
 
-  const api = { hmNorm, hmToMin, minToHm, weekdayOf, nowMin, cleanSlots, slotsToday, planOf, setPlan, calendarItems, layoutCal, calRange, WDAY, isLimited, dueMs, ONTIME_TIX, TIERS, withSteps, stepDone, stepsLeft, toggleStep, parseTaskImport, migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, progCells, progReached, progDone, progressAdvance, progressTick, specialLeft };
+  const api = { hmNorm, hmToMin, minToHm, weekdayOf, nowMin, cleanSlots, slotsToday, planOf, setPlan, calendarItems, layoutCal, calRange, WDAY, isLimited, dueMs, ONTIME_TIX, TIERS, withSteps, stepDone, stepsLeft, toggleStep, parseTaskImport, migrate, bankRoom, GROUPS, dayKey, weekKey, nextDayKey, nextWeekKey, defaultSettings, newTask, initialState, groupOf, periodOf, isActive, taskSec, taskCount, taskDone, rollover, addStudy, settle, manualCheck, completeTemp, draw, playCost, spend, elapsedSec, settingsError, newSpecial, specialVisible, completeSpecial, findSpecialItem, specialDone, specialStarted, specialGap, specialReward, updateSpecial, isEnded, schedule, cancelScheduled, applyScheduled, ensureCredit, creditTier, updateCredit, canBorrow, creditCfg, creditError, CREDIT_PRESETS, isProgress, recordSec, progSec, progCells, progReached, progDone, progressAdvance, progressTick, specialLeft };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

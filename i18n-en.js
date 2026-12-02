@@ -407,4 +407,5 @@ window.I18N_EN = {
   '时间（只能安排今天）': 'time (today only)',
   '没能自动复制。请长按下面的文字，全选并复制，然后粘贴给 AI。': 'Could not copy automatically. Long-press the text below, select all, copy it, and paste it to the AI.',
   '今天还没有排时间。点上面的「问 AI 排今天」，或者「手动排」。': 'Nothing is scheduled yet. Tap "Ask AI to plan today" above, or "Plan".',
+  '已用 ': 'Time spent: ', '一共用了 ': 'Total time: ', '记下了 ': 'Logged ', '想记下用了多久，可以点计时。': 'Tap Timer if you want to log how long you spend.',
 };

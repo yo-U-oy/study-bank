@@ -63,6 +63,8 @@
 
 - 2.0.0-beta12：长按拖动排序在 app.js 的 `initSort()`（卡片带 `data-sort data-id data-sg`，`sg` 是排序范围：`t-<分组>` 或 `sp-long`）。顺序就是 `S.tasks` / `S.specials` 数组的顺序，`applySort` 只重排这一组可见项占用的位置；长期任务页按数组顺序显示（其它类别仍按日期）。拖动期间不要重画页面（每分钟刷新已避开）。测试：test_sort.py（鼠标）、test_sort_touch.py（CDP 模拟手指）
 
+- 2.0.0-beta13：长期任务计时只记录。点「计时」用的是普通学习计时（`startTimer('study', {rec:true, pg})`），`S.timer.rec` 为真时：`tryCheckpoint` 不发奖，`finishTimer` 走 `L.recordSec`（时间记在条目 `sec` 或按数量任务的 `g.sec`），不调用 `addStudy` / `settle`，所以不进今天的专注时间、不发专注券；结束后回到任务详情。`L.progSec(g)` 是一个任务总用时。`specialVisible` 对进度任务恒为真（做完也继续显示，只能自己删除）
+
 ## 3.4.2 特别任务的难度档位和步骤（1.22.0 起）
 - 档位只是新建、修改窗口里的快捷按钮（`L.TIERS`：小 1、中 2、大 3、BOSS 5 张券），不存进数据，存的还是 min / tix
 - 步骤存在任务项上：`item.steps = [{ name, done, doneDay }]`，没有步骤就没有这个字段。重复类（perDay）的步骤按 doneDay 记，所以每天自动重置。`L.toggleStep`、`L.stepsLeft`、`L.withSteps`；`completeSpecial` 在步骤没勾完时直接不发奖

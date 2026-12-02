@@ -1,6 +1,6 @@
 /* 抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta12', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta13', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -357,6 +357,7 @@
       target: kind === 'study' && task ? (mode === 'down' ? task.downMin : mode === 'pomo' ? 25 : 0) : 0,
       began: now, startedAt: now, acc: 0, paused: false, committed: 0, device: DEVICE, borrow,
     };
+    if (task && task.rec) { S.timer.rec = true; S.timer.pg = task.pg; } // 只记录时间的计时（长期任务）
     lastCheckMin = -1; overlayOpen = true; save(); render();
   }
   function pauseTimer() {
@@ -384,6 +385,16 @@
     if (t.kind === 'study') {
       sec = Math.max(sec, t.committed);
       if (sec < 60) { S.timer = null; setStack(undoList().filter(u => !u.prev.timer)); overlayOpen = false; save(); render(); toast(tt('不到 1 分钟，这次没有记录。下次再来。')); return; }
+      if (t.rec) { // 只记录时间：不发奖，也不算进今天的专注时间
+        L.recordSec(S, t.taskId, sec);
+        S.timer = null; overlayOpen = false;
+        logAppend([], { name: t.name, taskId: t.taskId, start: t.began, sec });
+        mkUndo(tt('结束计时：') + t.name + ' ' + Math.floor(sec / 60) + tt(' 分钟'));
+        save(); render();
+        (base ? toastUndo : toast)(tt('记下了 ') + fmtMin(Math.floor(sec / 60)) + tt('。'));
+        if (t.pg) { modal = { type: 'prog', gid: t.pg }; renderLayer(); }
+        return;
+      }
       L.addStudy(S, t.taskId, sec - t.committed);
       const ev = L.settle(S);
       S.timer = null; overlayOpen = false;
@@ -496,7 +507,7 @@
   // 专注途中达到奖励条件时，由开始计时的那台设备当场发奖
   function tryCheckpoint(now) {
     const t = S.timer;
-    if (!t || t.kind !== 'study' || t.paused || t.device !== DEVICE) return;
+    if (!t || t.kind !== 'study' || t.rec || t.paused || t.device !== DEVICE) return;
     const el = L.elapsedSec(t, now), m = Math.floor(el / 60);
     // 超过门槛（默认 5 小时）就先不发奖，等确认是不是忘了停；否则手机睡一夜再打开会一下子发十几张券
     if (el >= longGate(t)) return;
@@ -812,8 +823,9 @@
       const fin = shown.filter(o => doneNow(o.g));
       if (list.length) h += '<div class="segctl spfilter" role="tablist">' + [['daily', '每天'], ['todo', '待办'], ['long', '长期']].map(([k, l]) => '<button role="tab" data-act="sp-filter" data-f="' + k + '" aria-pressed="' + (spFilter === k) + '">' + tt(l).trim() + '</button>').join('') + '</div>';
       todo.forEach(o => { h += cardFor(o.g); });
-      if (list.length && !todo.length) h += '<p class="muted small" style="margin:0 0 0 16px">' + tt('这一类现在没有要做的。') + '</p>';
-      if (fin.length) h += '<details class="spfin" data-fold="spfin"' + (foldOpen.spfin ? ' open' : '') + '><summary class="small muted">' + tt('今天完成了 # 项').replace('#', fin.length) + '</summary>' + fin.map(o => cardFor(o.g)).join('') + '</details>';
+      if (list.length && !todo.length && !(spFilter === 'long' && fin.length)) h += '<p class="muted small" style="margin:0 0 0 16px">' + tt('这一类现在没有要做的。') + '</p>';
+      if (fin.length && spFilter === 'long') h += fin.map(o => cardFor(o.g)).join(''); // 做完的长期任务继续留在列表里
+      else if (fin.length) h += '<details class="spfin" data-fold="spfin"' + (foldOpen.spfin ? ' open' : '') + '><summary class="small muted">' + tt('今天完成了 # 项').replace('#', fin.length) + '</summary>' + fin.map(o => cardFor(o.g)).join('') + '</details>';
     }
     return h + '</section>';
   }
@@ -860,16 +872,19 @@
       (canGo ? '<button class="btn primary sm" data-act="pg-next" data-id="' + g.id + '"' + (S.timer ? '' : '') + '>' + tt('推进一格') + '</button>' : '') + '</div>' +
       (done && g.doneAt ? '<div class="small" style="color:var(--ok)">' + tt('# 全部完成').replace('#', mdLabel(L.dayKey(g.doneAt))) + '</div>' : '') + '</article>';
   }
+  const timeNote = sec => sec >= 60 ? tt('已用 ') + fmtMin(Math.floor(sec / 60)) : '';
   function progDetailHtml(m) {
     const g = (S.specials || []).find(x => x.id === m.gid); if (!g) return '';
     const now = Date.now(), started = L.specialStarted(g, now), done = L.progDone(g), due = dueLine(g, now), off = !started || done;
     let b = '<h3>' + esc(g.name) + '</h3><div class="progbar"><span style="width:' + progPct(g) + '%"></span></div>' +
       '<div class="row spread small"><span class="num">' + progSummary(g) + '</span><span class="num muted">' + progPct(g) + '%</span></div>' +
       (due ? '<p class="small muted" style="margin:0">' + due + '</p>' : '') +
+      (L.progSec(g) >= 60 ? '<p class="small muted" style="margin:0">' + tt('一共用了 ') + fmtMin(Math.floor(L.progSec(g) / 60)) + '</p>' : '') +
       (!started ? '<p class="small" style="margin:0;color:var(--brass-hi)">' + tt('从 # 开始，到时候才能记进度。').replace('#', mdLabel(g.date)) + '</p>' : '') +
       (done && g.doneAt ? '<p class="small" style="margin:0;color:var(--ok)">' + tt('# 全部完成').replace('#', mdLabel(L.dayKey(g.doneAt))) + '</p>' : '');
     if (g.mode === 'count') {
-      const cells = L.progCells(g);
+      const cells = L.progCells(g), run = S.timer && S.timer.taskId === g.id;
+      if (!done) b += '<div class="row"><span class="grow small muted">' + tt('想记下用了多久，可以点计时。') + '</span>' + (run ? '<button class="btn sm" data-act="ov-open">' + tt('计时中') + '</button>' : '<button class="btn ghost sm" data-act="pg-time" data-id="' + g.id + '"' + (off || S.timer ? ' disabled' : '') + '>' + tt('计时') + '</button>') + '</div>';
       b += '<p class="small muted" style="margin:0">' + (g.stepMin || g.stepTix ? tt('每 # 一格，每格 ').replace('#', g.step + ' ' + esc(g.unit)) + rewardText(g.stepMin, g.stepTix) + tt('。') : '') + tt('点一格表示读到这里，前面的格子会一起算。') + '</p><div class="cells">';
       for (let k = 1; k <= cells; k++) {
         const end = Math.min(k * g.step, g.total), ok = end <= g.cur, nextCell = !ok && k === g.paid + 1;
@@ -883,9 +898,14 @@
           '<span class="small num">' + (x.doneAt ? mdLabel(L.dayKey(x.doneAt)) + tt(' 完成') : x === cur && g.cur > 0 ? tt('正在读') : rewardText(x.min, x.tix)) + '</span></div>').join('');
       }
     } else {
-      const nx = g.items.find(x => !x.done);
-      b += g.items.map(x => '<div class="progrow' + (x.done ? ' done' : '') + (x === nx ? ' now' : '') + '"><span class="pmark">' + (x.done ? '&#10003;' : x === nx ? '&#9656;' : '') + '</span><span class="grow">' + esc(x.name) + '</span>' +
-        (x.done ? '<span class="small num">' + mdLabel(L.dayKey(x.doneAt)) + tt(' 完成') + '</span>' : '<span class="small num spreward">' + rewardText(x.min, x.tix) + '</span><button class="btn sm" data-act="pg-tick" data-id="' + g.id + '" data-i="' + x.id + '"' + (off ? ' disabled' : '') + '>' + tt('完成') + '</button>') + '</div>').join('');
+      const nx = g.items.find(x => !x.done), tmr = S.timer;
+      b += g.items.map(x => {
+        const run = tmr && tmr.taskId === x.id, tm = timeNote(x.sec || 0);
+        return '<div class="progrow' + (x.done ? ' done' : '') + (x === nx ? ' now' : '') + '"><span class="pmark">' + (x.done ? '&#10003;' : x === nx ? '&#9656;' : '') + '</span><span class="grow">' + esc(x.name) + (tm ? '<div class="small muted">' + tm + '</div>' : '') + '</span>' +
+          (x.done ? '<span class="small num">' + mdLabel(L.dayKey(x.doneAt)) + tt(' 完成') + '</span>' : '<span class="small num spreward">' + rewardText(x.min, x.tix) + '</span>' +
+            (run ? '<button class="btn sm" data-act="ov-open">' + tt('计时中') + '</button>' : '<button class="btn ghost sm" data-act="pg-time" data-id="' + g.id + '" data-i="' + x.id + '"' + (off || tmr ? ' disabled' : '') + '>' + tt('计时') + '</button>') +
+            '<button class="btn sm" data-act="pg-tick" data-id="' + g.id + '" data-i="' + x.id + '"' + (off ? ' disabled' : '') + '>' + tt('完成') + '</button>') + '</div>';
+      }).join('');
     }
     if (g.bonusMin || g.bonusTix) b += '<div class="spbonus small' + (g.bonusDone ? ' got' : '') + '">' + tt('全部完成再 <b class="num">') + rewardText(g.bonusMin, g.bonusTix) + '</b>' + (g.bonusDone ? tt('　已领取') : '') + '</div>';
     return b + '<div class="row"><button class="btn ghost" data-act="m-close">' + tt('关闭') + '</button><span class="grow"></span><button class="btn ghost sm" data-act="sp-edit" data-id="' + g.id + '">' + tt('修改') + '</button><button class="btn ghost sm" data-act="sp-del" data-id="' + g.id + '">' + tt('删除') + '</button></div>';
@@ -1825,6 +1845,11 @@
       const keep = p.items.filter(x => x.done || (x.name || '').trim()), start = keep.length;
       for (let i = 1; i <= n; i++) keep.push({ name: tt(p.gf).replace('#', start + i), amt: a > 0 ? String(a) : '', type: p.gt });
       p.items = keep; renderLayer();
+    },
+    'pg-time': el => {
+      const g = (S.specials || []).find(x => x.id === el.dataset.id); if (!g) return;
+      const it = el.dataset.i ? g.items.find(x => x.id === el.dataset.i) : null; if (el.dataset.i && !it) return;
+      closeModal(); startTimer('study', { id: it ? it.id : g.id, name: g.name + (it ? ' · ' + it.name : ''), mode: 'up', downMin: 25, rec: true, pg: g.id });
     },
     'pg-open': el => { modal = { type: 'prog', gid: el.dataset.id }; renderLayer(); },
     'pg-cell': el => { modal = { type: 'sp-confirm', step: 'ask', gid: el.dataset.id, prog: { gid: el.dataset.id, to: +el.dataset.to } }; renderLayer(); },

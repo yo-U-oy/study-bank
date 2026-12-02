@@ -1,6 +1,6 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.25.0', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '1.25.1', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -797,10 +797,12 @@
       '<button class="icon" data-act="lim-add" aria-label="' + tt('添加限时任务') + '">+</button></div>' +
       tt('<div class="calbar"><button class="btn sm primary" data-act="copy-today">问 AI 排今天</button><button class="btn sm ghost" data-act="cal-plan">手动排</button></div>');
     if (!items.length) return h + tt('<p class="muted small" style="margin:0 0 0 16px">今天还没有任务。到「日常任务」或「特别任务」里加几个，它们会自动出现在这里。</p></section>');
-    if (free.length) h += '<div class="calfree"><div class="small muted">' + tt('随时做') + '</div><div class="calchips">' +
-      free.map(e => '<span class="calchip' + (e.done ? ' done' : '') + ' k-' + calKind(e) + '">' + calCk(e) +
+    const hasTime = timed.length || marks.length;
+    if (hasTime) h += calGridHtml(items, timed, marks, now);
+    if (free.length) h += '<div class="calfree"><div class="small muted">' + tt('随时做') + ' · ' + free.filter(e => !e.done).length + '/' + free.length + '</div><div class="calchips">' +
+      free.slice().sort((x, y) => (x.done ? 1 : 0) - (y.done ? 1 : 0)).map(e => '<span class="calchip' + (e.done ? ' done' : '') + ' k-' + calKind(e) + '">' + calCk(e) +
         '<button class="callab" data-act="cal-open" data-k="' + e.key + '">' + esc(e.name) + '</button></span>').join('') + '</div></div>';
-    h += calGridHtml(items, timed, marks, now);
+    if (!hasTime) h += tt('<p class="small muted" style="margin:8px 0 0">今天还没有排时间。点上面的「问 AI 排今天」，或者「手动排」。</p>');
     return h + '</section>';
   }
   function calGridHtml(items, timed, marks, now) {

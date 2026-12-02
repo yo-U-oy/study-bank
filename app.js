@@ -1,6 +1,6 @@
 /* 抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta15', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta16', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -1532,6 +1532,10 @@
     FIELDS.forEach(f => { s[f[0]] = Number($('#set-' + f[0]).value); if ($('#set-' + f[0]).value === '') s[f[0]] = NaN; });
     s.pool = s.pool.map((p, i) => { const o = { k: p.k, p: Number($('#pool-p-' + i).value), m: Number($('#pool-m-' + i).value) }, u = $('#pool-u-' + i); if (u ? u.value === 'y' : p.u === 'y') o.u = 'y'; return o; });
     const cur = S.settings, on = $('#set-moneyOn') ? $('#set-moneyOn').checked : !!cur.moneyOn;
+    if (!on) { // 零花钱关着时奖池里不该留日元档：没改过数量的换回默认的分钟数，改过的就当成分钟
+      const dp = L.defaultSettings().pool;
+      s.pool.forEach((x, i) => { if (cur.pool[i] && cur.pool[i].u === 'y') { delete x.u; if (x.m === cur.pool[i].m) x.m = dp[i] ? dp[i].m : x.m; } });
+    }
     if (on || cur.moneyOn !== undefined) s.moneyOn = on;
     if ($('#set-moneyCap')) s.moneyCapMonth = $('#set-moneyCap').value === '' ? NaN : Math.round(Number($('#set-moneyCap').value));
     else if (on && s.moneyCapMonth == null) s.moneyCapMonth = 3000;

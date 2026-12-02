@@ -61,6 +61,8 @@
 
 - 2.0.0-beta11 起分组「长期」导入进度型（count 模式）特别任务：`parseLongLine`，结果多一个 `progs` 数组，应用时用 `L.newSpecial(S, spec)`（spec.kind === 'progress'）。格式：长期｜名称｜共N单位｜每M单位K券（或每格K券、每格奖励X分钟）｜截止｜开始｜全部完成奖。默认分 10 格、每格 1 券，最多 60 格。按条目的进度任务还不能导入
 
+- 2.0.0-beta12：长按拖动排序在 app.js 的 `initSort()`（卡片带 `data-sort data-id data-sg`，`sg` 是排序范围：`t-<分组>` 或 `sp-long`）。顺序就是 `S.tasks` / `S.specials` 数组的顺序，`applySort` 只重排这一组可见项占用的位置；长期任务页按数组顺序显示（其它类别仍按日期）。拖动期间不要重画页面（每分钟刷新已避开）。测试：test_sort.py（鼠标）、test_sort_touch.py（CDP 模拟手指）
+
 ## 3.4.2 特别任务的难度档位和步骤（1.22.0 起）
 - 档位只是新建、修改窗口里的快捷按钮（`L.TIERS`：小 1、中 2、大 3、BOSS 5 张券），不存进数据，存的还是 min / tix
 - 步骤存在任务项上：`item.steps = [{ name, done, doneDay }]`，没有步骤就没有这个字段。重复类（perDay）的步骤按 doneDay 记，所以每天自动重置。`L.toggleStep`、`L.stepsLeft`、`L.withSteps`；`completeSpecial` 在步骤没勾完时直接不发奖

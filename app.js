@@ -1,6 +1,6 @@
 /* 抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta11', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta12', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -808,7 +808,7 @@
       const doneNow = g => L.isProgress(g) ? L.progDone(g) : (L.specialStarted(g, now) && g.items.every(x => L.specialDone(g, x, now)));
       const dkey = g => (L.isProgress(g) ? g.due : (!g.repeat && g.date)) || '9999-99-99';
       const shown = list.map((g, i) => ({ g, i })).filter(o => cat(o.g) === spFilter);
-      const todo = shown.filter(o => !doneNow(o.g)).sort((a, b) => dkey(a.g) < dkey(b.g) ? -1 : dkey(a.g) > dkey(b.g) ? 1 : a.i - b.i);
+      const todo = shown.filter(o => !doneNow(o.g)).sort((a, b) => spFilter === 'long' ? a.i - b.i : dkey(a.g) < dkey(b.g) ? -1 : dkey(a.g) > dkey(b.g) ? 1 : a.i - b.i);
       const fin = shown.filter(o => doneNow(o.g));
       if (list.length) h += '<div class="segctl spfilter" role="tablist">' + [['daily', '每天'], ['todo', '待办'], ['long', '长期']].map(([k, l]) => '<button role="tab" data-act="sp-filter" data-f="' + k + '" aria-pressed="' + (spFilter === k) + '">' + tt(l).trim() + '</button>').join('') + '</div>';
       todo.forEach(o => { h += cardFor(o.g); });
@@ -853,7 +853,7 @@
     queued('sp-edit', 'gid', g.id).forEach(q => { tags += ' <span class="tag">' + tt('# 修改').replace('#', mdLabel(q.at)) + '</span>'; });
     queued('sp-del', 'gid', g.id).forEach(q => { tags += ' <span class="tag">' + tt('# 删除').replace('#', mdLabel(q.at)) + '</span>'; });
     const due = dueLine(g, now), canGo = started && !done;
-    return '<article class="spcard prog' + (done ? ' done' : '') + '"><div class="sphead"><b>' + esc(g.name) + '</b>' + tags + '<span class="grow"></span>' +
+    return '<article class="spcard prog' + (done ? ' done' : '') + '"' + (!done && spFilter === 'long' ? ' data-sort="sp" data-id="' + g.id + '" data-sg="sp-long"' : '') + '><div class="sphead"><b>' + esc(g.name) + '</b>' + tags + '<span class="grow"></span>' +
       '<button class="icon sm" data-act="pg-open" data-id="' + g.id + '" aria-label="' + tt('更多') + '">&#8943;</button></div>' +
       '<div class="progbar"><span style="width:' + progPct(g) + '%"></span></div>' +
       '<div class="row spread"><span class="num small">' + progSummary(g) + (due ? ' <span class="muted">· ' + due + '</span>' : '') + '</span>' +
@@ -1168,7 +1168,7 @@
     if (x.manual && g.period !== 'once') acts = '<button class="btn" data-act="check" data-id="' + x.id + '"' + (done ? ' disabled' : '') + '>' + (done ? tt('已勾选') : tt('勾选')) + '</button>';
     else acts = '<button class="btn" data-act="start" data-id="' + x.id + '"' + (S.timer ? ' disabled' : '') + '>' + (running ? tt('计时中') : tt('开始')) + '</button>';
     if (g.period === 'once') acts += '<button class="btn sm ghost" data-act="temp-done" data-id="' + x.id + tt('">完成</button>');
-    return '<article class="card' + (active ? '' : ' inactive') + (done ? ' done' : '') + '"><div class="grow">' +
+    return '<article class="card' + (active ? '' : ' inactive') + (done ? ' done' : '') + '" data-sort="task" data-id="' + x.id + '" data-sg="t-' + g.id + '"><div class="grow">' +
       '<button class="name" data-act="edit" data-id="' + x.id + '">' + esc(x.name) + '</button>' + tags + bar +
       '<div class="sub"><span>' + modeLabel + '</span><span>' + right + '</span></div></div><div class="acts">' + acts + '</div></article>';
   }
@@ -1952,7 +1952,70 @@
   window.APP_VERSION = APP_VERSION;
   window.appToast = (h, ms) => toast(h, ms, true);
   document.addEventListener('pointerdown', () => { try { if (S && S.timer && S.timer.kind === 'play') { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } } catch (e) {} }, true);
+  /* ---------- 长按卡片，上下拖动调整顺序 ---------- */
+  let noClickUntil = 0;
+  (function initSort() {
+    let st = null; const HOLD = 420;
+    const scroller = () => document.querySelector('main') || document.scrollingElement;
+    const cancel = () => { if (st && st.timer) clearTimeout(st.timer); st = null; };
+    function down(el, x, y) { cancel(); st = { el, sg: el.dataset.sg, x0: x, y0: y, y, active: false }; st.timer = setTimeout(activate, HOLD); }
+    function activate() {
+      if (!st) return; const sc = scroller();
+      st.active = true; st.scroll0 = sc.scrollTop; st.rect0 = st.el.getBoundingClientRect();
+      st.el.classList.add('dragging'); document.body.classList.add('sorting');
+      st.line = document.createElement('div'); st.line.className = 'sortline'; document.body.appendChild(st.line);
+      try { navigator.vibrate && navigator.vibrate(15); } catch (e) { }
+      update(); st.tick = setInterval(autoScroll, 30);
+    }
+    function update() {
+      const sc = scroller(); st.el.style.transform = 'translateY(' + (st.y - st.y0 + sc.scrollTop - st.scroll0) + 'px)';
+      const list = [].slice.call(document.querySelectorAll('[data-sort][data-sg="' + st.sg + '"]')).filter(x => x !== st.el); let idx = 0;
+      list.forEach((s, i) => { const r = s.getBoundingClientRect(); if (st.y > r.top + r.height / 2) idx = i + 1; });
+      st.idx = idx; st.list = list;
+      const r = list[idx] ? list[idx].getBoundingClientRect() : list.length ? list[list.length - 1].getBoundingClientRect() : st.rect0;
+      Object.assign(st.line.style, { top: (list[idx] || !list.length ? r.top - 7 : r.bottom + 5) + 'px', left: r.left + 'px', width: r.width + 'px' });
+    }
+    function autoScroll() {
+      if (!st || !st.active) return; const sc = scroller(), r = sc.getBoundingClientRect();
+      if (st.y < r.top + 70) sc.scrollTop -= 12; else if (st.y > r.bottom - 70) sc.scrollTop += 12; else return;
+      update();
+    }
+    function finish(drop) {
+      if (!st) return; clearTimeout(st.timer);
+      if (st.active) {
+        clearInterval(st.tick); st.line.remove(); st.el.classList.remove('dragging'); st.el.style.transform = ''; document.body.classList.remove('sorting');
+        noClickUntil = Date.now() + 400;
+        if (drop) {
+          const ids = st.list.map(x => x.dataset.id); ids.splice(st.idx, 0, st.el.dataset.id);
+          applySort(st.sg, ids, st.el.dataset.id);
+        }
+      }
+      st = null;
+    }
+    function applySort(sg, ids, movedId) {
+      const arr = sg === 'sp-long' ? S.specials : S.tasks, byId = {}; arr.forEach(x => { byId[x.id] = x; });
+      const pos = []; arr.forEach((x, i) => { if (ids.indexOf(x.id) >= 0) pos.push(i); });
+      if (pos.length !== ids.length || pos.every((p, k) => arr[p].id === ids[k])) { renderMain(); return; } // 没挪动就什么都不做
+      const moved = byId[movedId];
+      act(tt('调整顺序：') + (moved ? moved.name : ''), () => { const picked = ids.map(id => byId[id]); pos.forEach((p, k) => { arr[p] = picked[k]; }); });
+      save(); renderMain(); toastUndo(tt('顺序已调整。'));
+    }
+    const ok = t => t && t.closest && !t.closest('input,textarea,select') ? t.closest('[data-sort]') : null;
+    document.addEventListener('touchstart', e => { const el = ok(e.target); if (el && e.touches.length === 1) down(el, e.touches[0].clientX, e.touches[0].clientY); else cancel(); }, { passive: true });
+    document.addEventListener('touchmove', e => {
+      if (!st) return; const t = e.touches[0]; st.y = t.clientY;
+      if (!st.active) { if (Math.hypot(t.clientX - st.x0, t.clientY - st.y0) > 10) cancel(); return; }
+      if (e.cancelable) e.preventDefault(); update();
+    }, { passive: false });
+    document.addEventListener('touchend', () => finish(true));
+    document.addEventListener('touchcancel', () => finish(false));
+    document.addEventListener('mousedown', e => { if (e.button !== 0) return; const el = ok(e.target); if (el) down(el, e.clientX, e.clientY); });
+    document.addEventListener('mousemove', e => { if (!st) return; st.y = e.clientY; if (!st.active) { if (Math.hypot(e.clientX - st.x0, e.clientY - st.y0) > 10) cancel(); return; } update(); });
+    document.addEventListener('mouseup', () => finish(true));
+    document.addEventListener('contextmenu', e => { if (st && st.active) e.preventDefault(); });
+  })();
   document.addEventListener('click', e => {
+    if (Date.now() < noClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
     const tab = e.target.closest('#tabs button'); if (tab) { setView(tab.dataset.tab); return; }
     const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
     const fn = ACT[el.dataset.act]; if (fn && (S || el.dataset.act === 'create')) fn(el, e);
@@ -1973,7 +2036,7 @@
     const m = Math.floor(now / 60000);
     if (m !== lastMin) {
       lastMin = m;
-      if (!modal && S.timer) { if (view === 'today') renderMain(); else renderSide(); }
+      if (!modal && S.timer && !document.body.classList.contains('sorting')) { if (view === 'today') renderMain(); else renderSide(); }
     }
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S && phase === 'ready') { checkRollover(Date.now()); render(); checkRemind(Date.now()); checkLong(Date.now()); } });

@@ -134,7 +134,7 @@ nav.tabs button[aria-current="page"] svg{filter:drop-shadow(0 0 6px rgba(16,56,1
 .ghead .meta{font-size:13px;color:var(--muted);font-family:var(--num)}
 .icon{width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;color:var(--muted);font-size:22px;line-height:1}
 .icon:hover{background:var(--panel-2);color:var(--brass-hi)}
-.card{position:relative;background:linear-gradient(180deg,#fafcff,#fafcff);border:1px solid var(--line);border-left:3px solid var(--g,#c1cfe1);border-radius:4px;padding:14px 14px 14px 16px;display:flex;align-items:center;gap:12px}
+.card{-webkit-touch-callout:none;position:relative;background:linear-gradient(180deg,#fafcff,#fafcff);border:1px solid var(--line);border-left:3px solid var(--g,#c1cfe1);border-radius:4px;padding:14px 14px 14px 16px;display:flex;align-items:center;gap:12px}
 .card.inactive{opacity:.55}
 .card.done{border-color:rgba(79,130,70,.45);border-left-color:var(--ok)}
 .card .name{font-family:var(--display);font-size:18px;font-weight:700;text-align:left;overflow-wrap:anywhere;letter-spacing:.04em}
@@ -532,6 +532,10 @@ html[lang="en"] .prize .grade,html[lang="en"] .crit,html[lang="en"] .cheer .ctie
   .overlay .btn{min-height:64px;min-width:150px;font-size:20px;padding:0 30px}
   .overlay .btn.sm{min-height:48px;min-width:0;font-size:16px;padding:0 20px}
 }
+[data-sort]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.dragging{position:relative;z-index:40;box-shadow:0 10px 26px rgba(30,70,140,.3);opacity:.96;transition:none!important}
+.sortline{position:fixed;height:3px;border-radius:2px;background:var(--brass);z-index:60;pointer-events:none}
+body.sorting{touch-action:none}
 </style>
 </head>
 <body>

@@ -1,6 +1,6 @@
 /* 抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta7', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta8', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -21,9 +21,9 @@
   const logView = () => view === 'ledger' || view === 'stats' || (view === 'draw' && !(lastDraw && lastDraw.rolling));
   let stat = { mode: 'week', off: 0, moff: 0, tip: '', tm: 'play', td: 30, ttip: '' };
   let remind = { a: false, b: false, over: 0 }, AC = null;
-  let todayPage = 'routine', pageAnim = '', spFilter = 'all', spOpen = new Set(), calFirst = false;
+  let todayPage = 'routine', pageAnim = '', spFilter = 'daily', spOpen = new Set(), calFirst = false;
   const PAGES = ['cal', 'routine', 'special'];
-  try { spFilter = localStorage.getItem('bank-sp-filter') || 'all'; spOpen = new Set(JSON.parse(localStorage.getItem('bank-sp-open') || '[]')); } catch (e) { }
+  try { spFilter = localStorage.getItem('bank-sp-filter') || 'daily'; if (spFilter === 'all') spFilter = 'daily'; spOpen = new Set(JSON.parse(localStorage.getItem('bank-sp-open') || '[]')); } catch (e) { }
   try { calFirst = localStorage.getItem('bank-cal-first') === '1'; } catch (e) { }
   if (calFirst) todayPage = 'cal';
   try { const p0 = localStorage.getItem('bank-today-page'); if (PAGES.indexOf(p0) >= 0) todayPage = p0; } catch (e) { }
@@ -656,7 +656,7 @@
     pageAnim = '';
     if (todayPage === 'cal') h += calHtml(now);
     else if (todayPage === 'special') h += specialsHtml(now);
-    else { h += limitedHtml(now); L.GROUPS.forEach(g => {
+    else { L.GROUPS.forEach(g => {
       const list = S.tasks.filter(x => x.group === g.id && !L.isEnded(S, x)), open = !collapsed[g.id];
       const adds = (S.scheduled || []).filter(q => q.type === 'task-add' && q.data.group === g.id);
       let meta = '';
@@ -934,10 +934,10 @@
       const cat = g => L.isProgress(g) ? 'long' : g.repeat ? 'daily' : 'todo';
       const doneNow = g => L.isProgress(g) ? L.progDone(g) : (L.specialStarted(g, now) && g.items.every(x => L.specialDone(g, x, now)));
       const dkey = g => (L.isProgress(g) ? g.due : (!g.repeat && g.date)) || '9999-99-99';
-      const shown = list.map((g, i) => ({ g, i })).filter(o => spFilter === 'all' || cat(o.g) === spFilter);
+      const shown = list.map((g, i) => ({ g, i })).filter(o => cat(o.g) === spFilter);
       const todo = shown.filter(o => !doneNow(o.g)).sort((a, b) => dkey(a.g) < dkey(b.g) ? -1 : dkey(a.g) > dkey(b.g) ? 1 : a.i - b.i);
       const fin = shown.filter(o => doneNow(o.g));
-      if (list.length) h += '<div class="segctl spfilter" role="tablist">' + [['all', '全部'], ['daily', '每天'], ['todo', '待办'], ['long', '长期']].map(([k, l]) => '<button role="tab" data-act="sp-filter" data-f="' + k + '" aria-pressed="' + (spFilter === k) + '">' + tt(l).trim() + '</button>').join('') + '</div>';
+      if (list.length) h += '<div class="segctl spfilter" role="tablist">' + [['daily', '每天'], ['todo', '待办'], ['long', '长期']].map(([k, l]) => '<button role="tab" data-act="sp-filter" data-f="' + k + '" aria-pressed="' + (spFilter === k) + '">' + tt(l).trim() + '</button>').join('') + '</div>';
       todo.forEach(o => { h += cardFor(o.g); });
       if (list.length && !todo.length) h += '<p class="muted small" style="margin:0 0 0 16px">' + tt('这一类现在没有要做的。') + '</p>';
       if (fin.length) h += '<details class="spfin" data-fold="spfin"' + (foldOpen.spfin ? ' open' : '') + '><summary class="small muted">' + tt('今天完成了 # 项').replace('#', fin.length) + '</summary>' + fin.map(o => cardFor(o.g)).join('') + '</details>';

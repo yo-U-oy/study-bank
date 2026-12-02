@@ -63,6 +63,7 @@
 
 - 2.0.0-beta12：长按拖动排序在 app.js 的 `initSort()`（卡片带 `data-sort data-id data-sg`，`sg` 是排序范围：`t-<分组>` 或 `sp-long`）。顺序就是 `S.tasks` / `S.specials` 数组的顺序，`applySort` 只重排这一组可见项占用的位置；长期任务页按数组顺序显示（其它类别仍按日期）。拖动期间不要重画页面（每分钟刷新已避开）。测试：test_sort.py（鼠标）、test_sort_touch.py（CDP 模拟手指）
 
+- 2.0.0-beta14：删掉了 logic.js 里的 `calendarItems / layoutCal / calRange / setPlan / planOf / slotsToday / cleanSlots / nameRange / specialLeft` 等日历函数，以及 app.js 里的 `limitedHtml / limFormHtml / limSave / progNext / progAskText`、index.html 里的日历 CSS；3.4.4、3.4.5 两节描述的代码已不存在。数据里的 `slots` 字段和 `today.plan` 还保留（不动用户数据），只是没有代码读它们；导入时带时间的行只被数一下、提示「已忽略」。更新机制：index.html 末尾的脚本在新版 sw 接管后，`window.appBusy()`（app.js 提供：计时中、有窗口、正在输入）为假时自动 `location.reload()`，否则显示按钮并每 15 秒再试；回到前台时调用 `reg.update()`。测试：work/test_update.py
 - 2.0.0-beta13：长期任务计时只记录。点「计时」用的是普通学习计时（`startTimer('study', {rec:true, pg})`），`S.timer.rec` 为真时：`tryCheckpoint` 不发奖，`finishTimer` 走 `L.recordSec`（时间记在条目 `sec` 或按数量任务的 `g.sec`），不调用 `addStudy` / `settle`，所以不进今天的专注时间、不发专注券；结束后回到任务详情。`L.progSec(g)` 是一个任务总用时。`specialVisible` 对进度任务恒为真（做完也继续显示，只能自己删除）
 
 ## 3.4.2 特别任务的难度档位和步骤（1.22.0 起）

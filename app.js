@@ -1,6 +1,6 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '1.25.3', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '1.25.4', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -813,7 +813,7 @@
     if (n > r.lo && n < r.hi) h += '<div class="calnow" style="top:' + pct(n) + '"></div>';
     h += '<div class="calcols">' + timed.map(e => {
       const w = 100 / (e.lanes || 1);
-      return '<article class="calb' + (e.done ? ' done' : '') + ' k-' + calKind(e) + '" style="top:' + pct(e.min) + ';height:' + (e.dur / span * 100).toFixed(3) + '%;left:' + (e.lane * w).toFixed(3) + '%;width:' + w.toFixed(3) + '%">' +
+      return '<article class="calb' + (e.dur <= 45 ? ' short' : '') + (e.done ? ' done' : '') + ' k-' + calKind(e) + '" style="top:' + pct(e.min) + ';height:' + (e.dur / span * 100).toFixed(3) + '%;left:' + (e.lane * w).toFixed(3) + '%;width:' + w.toFixed(3) + '%">' +
         calCk(e) + '<button class="calbody" data-act="cal-open" data-k="' + e.key + '"><b>' + esc(e.title || e.name) + '</b>' +
         '<span class="small muted">' + e.at + '–' + L.minToHm(e.end) + (e.fixed ? tt('　课表') : '') + (e.left ? tt('　还剩 ') + e.left + tt(' 步') : '') + '</span></button></article>';
     }).join('') + '</div>';

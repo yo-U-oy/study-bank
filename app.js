@@ -1,6 +1,6 @@
 /* 学习抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta1', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta2', APP_DATE = '2026-12-01'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -61,57 +61,10 @@
     return g + '</g>';
   })();
 
-  // 同伴小人：共 11 位，按日期或计时轮换。台词是原创的，只模仿语气
-  const SPRITES = 11, spr = n => 'sprites/c' + n + '.png';
-  const MATES = (window.LANG === 'en' && window.VOICES_EN) || window.VOICES || [];
   // 系统自带的名字（游戏时间、自由学习、默认任务）按界面语言显示；用户自己起的名字不翻译
   const creditName = sc => ({ great: tt('优秀'), good: tt('良好'), watch: tt('注意'), paused: tt('暂停借款') })[L.creditTier(sc, L.creditCfg(S))];
   const nm = n => (n === '游戏时间' || n === '自由学习') ? tt(n) : n;
   function localizeDefaults(st) { st.tasks.forEach(x => { x.name = tt(x.name); }); (st.specials || []).forEach(g => g.items.forEach(i => { i.name = tt(i.name); })); return st; }
-  // 同一状态下每 10 分钟换一句，避免每分钟刷新时台词乱跳
-  const pick = (arr, salt) => { let h = 7; const k = salt + ':' + Math.floor(Date.now() / 600000); for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) % 100003; return arr[h % arr.length]; };
-  const anyLine = arr => arr[Math.floor(Math.random() * arr.length)];
-  const dayMate = () => { const k = S.today.key; let h = 0; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) % 9973; return 1 + h % SPRITES; };
-  function buddyHtml() {
-    const d = S.today, daily = S.tasks.filter(t => t.group === 'daily' && L.isActive(S, t));
-    const allDone = daily.length && daily.every(t => L.taskDone(S, t));
-    const n = dayMate(), m = MATES[n];
-    const st = S.timer && S.timer.kind === 'study' ? 'focus' : allDone ? 'done' : d.totalSec >= 600 ? 'go' : 'idle', line = pick(m[st], S.today.key + st + n);
-    return '<div class="buddy"><img src="' + spr(n) + '" alt="' + m.name + '" width="92" height="120"><p><span class="who">' + m.name + '</span>' + line + '</p></div>';
-  }
-  // 营地同伴一排：放 7 份，从正中间那份开始。滑动时不动位置（不打断手机的惯性滑动），
-  // 停下 140ms 后再悄悄换到中间那份的同一个位置；只有快滑到两头时才提前跳回，看起来像一个可以一直转的圆环
-  const PARTY_COPIES = 7, PARTY_MID = 3;
-  let partyPos = null; // 一个周期内的偏移（0 ~ 一份的宽度）
-  function partyHtml() {
-    let h = tt('<div class="party" id="party" aria-label="营地里的同伴">');
-    for (let c = 0; c < PARTY_COPIES; c++) for (let i = 1; i <= SPRITES; i++) h += '<button data-act="mate" data-n="' + i + '"' + (c === PARTY_MID ? ' aria-label="' + MATES[i].name + '"' : ' aria-hidden="true" tabindex="-1"') + '><img src="' + spr(i) + '" alt="" decoding="async"></button>';
-    return h + '</div>';
-  }
-  function partySetup() {
-    const el = $('#party'); if (!el) return;
-    const setW = () => el.scrollWidth / PARTY_COPIES;
-    const mod = (x, w) => ((x % w) + w) % w;
-    // 自己改位置时会触发一次 scroll 事件，这一次不记位置（图片还没加载完时宽度不准，记了会错位）
-    let quiet = false;
-    const put = x => { if (Math.abs(el.scrollLeft - x) >= 1) { quiet = true; el.scrollLeft = x; } };
-    // 放到中间区间 [2.5w, 3.5w) 里，偏移和上次一样
-    const init = () => { const w = setW(); if (!w) return; const o = partyPos == null ? 0 : mod(partyPos, w); put((o >= w / 2 ? 2 : 3) * w + o); };
-    const remember = () => { const w = setW(); if (w) partyPos = mod(el.scrollLeft, w); };
-    // 停下以后：换到中间区间 [2.5w, 3.5w) 里的同一个位置
-    const settle = () => { const w = setW(); if (!w) return; const x = el.scrollLeft, k = Math.floor((x - 2.5 * w) / w); remember(); if (k) put(x - k * w); };
-    init(); el.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', init, { once: true }); });
-    let idle = 0;
-    el.addEventListener('scroll', () => {
-      const w = setW(); if (!w) return;
-      if (quiet) { quiet = false; return; }
-      // 快到两头了，等不到停下：提前跳回第 2 份附近，保证还能继续往同一个方向滑
-      remember();
-      if (el.scrollLeft < w * 0.5 || el.scrollLeft > w * 5.5) put(2 * w + partyPos);
-      clearTimeout(idle); idle = setTimeout(settle, 140);
-    }, { passive: true });
-  }
-
   /* ---------- 格式 ---------- */
   function fmtClock(sec) {
     sec = Math.max(0, Math.floor(sec));
@@ -691,7 +644,6 @@
     const s = S.settings, d = S.today, now = Date.now(), t = S.timer;
     let h = banners();
     h += runningHtml();
-    h += buddyHtml(); // 学习页不放标题，让任务往上靠
     h += daylineHtml(now);
 
     // 学习页分三页：日历、日常任务（每日、每周、非必要）、特别任务。点上方切换，或在任务区左右滑动
@@ -884,7 +836,7 @@
   }
   function calCheck(k) {
     const now = Date.now(), e = calFind(k, now); if (!e || e.done) return;
-    if (e.kind === 'sp') { modal = { type: 'sp-confirm', step: 'ask', gid: e.gid, iid: e.id, n: 1 + Math.floor(Math.random() * SPRITES) }; renderLayer(); return; }
+    if (e.kind === 'sp') { modal = { type: 'sp-confirm', step: 'ask', gid: e.gid, iid: e.id }; renderLayer(); return; }
     if (e.kind === 'task' && e.manual) {
       const x = S.tasks.find(q => q.id === e.id); if (!x) return;
       const ev = act(tt('勾选：') + x.name, () => { const r = L.manualCheck(S, x.id); logAppend(r); return r; });
@@ -1262,16 +1214,15 @@
   }
   // 第二步确认：同伴来问一句，滑动到底才算完成
   function spConfirmHtml(m) {
-    const mt = MATES[m.n], g = S.specials.find(x => x.id === m.gid), it = g && (m.prog ? progIt(g, m.prog) : g.items.find(x => x.id === m.iid));
+    const g = S.specials.find(x => x.id === m.gid), it = g && (m.prog ? progIt(g, m.prog) : g.items.find(x => x.id === m.iid));
     if (!it) return '';
     if (m.step === 'done') {
       return tt('<div class="scrim legend" data-act="m-scrim"><div class="cheer spdone" role="dialog" aria-modal="true" aria-label="特别任务完成">') +
-        '<div class="rays" aria-hidden="true"></div><img src="' + spr(m.n) + '" alt="' + mt.name + '">' +
-        tt('<div class="ctier tA">完成了</div><div class="cmin">') + m.reward + '</div>' +
-        '<p><span class="who">' + mt.name + '</span>' + esc(m.line) + tt('</p><button class="btn primary" data-act="m-close">收下</button></div></div>');
+        '<div class="rays" aria-hidden="true"></div>' +
+        tt('<div class="ctier tA">完成了</div><div class="cmin">') + m.reward + tt('</div><button class="btn primary" data-act="m-close">收下</button></div></div>');
     }
     return tt('<div class="scrim" data-act="m-scrim"><div class="sheet spask" role="dialog" aria-modal="true" aria-label="确认完成特别任务">') +
-      '<div class="spwho"><img src="' + spr(m.n) + '" alt="' + mt.name + '"><p><span class="who">' + mt.name + tt('</span>「') + esc(it.name) + tt('」真的完成了吗？</p></div>') +
+      tt('<div class="spwho"><p>「') + esc(it.name) + tt('」真的完成了吗？</p></div>') +
       (it.cond ? tt('<div class="spcond"><b>领取条件</b>') + esc(it.cond) + tt('<div class="small muted">滑到底表示这个条件也做到了。</div></div>') : '') +
       '<div class="spreward big num">' + (r => rewardText(r.min, r.tix))(m.prog ? progPreview(m.prog) : L.specialReward(g, it, Date.now())) + '</div>' +
       tt('<div class="slide" id="spTrack"><div class="slide-fill" id="spFill"></div><span class="slide-text">向右滑动，确认完成</span><span class="slide-done" id="spDoneText"></span><button class="slide-knob" id="spKnob" aria-label="确认完成（也可以按回车）"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>') +
@@ -1415,7 +1366,7 @@
       }
     }
     const rolling = r && r.rolling, full = L.bankRoom(S) <= 0;
-    let h = banners() + pageHead(tt('营地')) + partyHtml() + bankHtml() + runningHtml() + '<section class="altar' + (flash ? ' flash' : '') + tt('"><h1>命运之骰</h1>') + pouchSvg(rolling, !S.tickets || full) + '<p class="small muted pullhint" style="margin:-6px 0 0">' + (rolling ? '' : S.tickets && !full ? tt('向下拉开袋口') : '') + '</p>' + dieSvg(face, rolling) +
+    let h = banners() + pageHead(tt('营地')) + bankHtml() + runningHtml() + '<section class="altar' + (flash ? ' flash' : '') + tt('"><h1>命运之骰</h1>') + pouchSvg(rolling, !S.tickets || full) + '<p class="small muted pullhint" style="margin:-6px 0 0">' + (rolling ? '' : S.tickets && !full ? tt('向下拉开袋口') : '') + '</p>' + dieSvg(face, rolling) +
       '<div class="prize">' + prize + '</div>' + pulls +
       '<div class="row" style="justify-content:center"><button class="btn primary" data-act="draw1"' + (S.tickets && !rolling && !full ? '' : ' disabled') + tt('>直接掷骰</button>') +
       '<button class="btn" data-act="drawall"' + (S.tickets > 1 && !rolling && !full ? '' : ' disabled') + tt('>全部掷完（') + S.tickets + tt('）</button></div>') +
@@ -1444,7 +1395,7 @@
     setTimeout(() => {
       if (flick) clearInterval(flick); if (lastDraw) lastDraw.rolling = false; if (view === 'draw') renderMain();
       const legends = results.filter(x => x.k === 'S');
-      if (legends.length) setTimeout(() => { const ln = 1 + Math.floor(Math.random() * SPRITES); modal = { type: 'legend', n: ln, line: anyLine(MATES[ln].legend), count: legends.length, min: legends.reduce((a, b) => a + b.got, 0) }; renderLayer(); }, reduce ? 0 : 450);
+      if (legends.length) setTimeout(() => { modal = { type: 'legend', count: legends.length, min: legends.reduce((a, b) => a + b.got, 0) }; renderLayer(); }, reduce ? 0 : 450);
     }, reduce ? 50 : 1250);
   }
 
@@ -1747,11 +1698,9 @@
   function modalHtml() {
     const m = modal; let b = '';
     if (m.type === 'legend') {
-      const mt = MATES[m.n];
       return tt('<div class="scrim legend" data-act="m-scrim"><div class="cheer" role="dialog" aria-modal="true" aria-label="抽到传说">') +
-        '<div class="rays" aria-hidden="true"></div><img src="' + spr(m.n) + '" alt="' + mt.name + '">' +
-        tt('<div class="ctier tS">传说') + (m.count > 1 ? ' ×' + m.count : '') + '</div><div class="cmin">+' + m.min + tt(' 分钟</div>') +
-        '<p><span class="who">' + mt.name + '</span>' + m.line + tt('</p><button class="btn primary" data-act="m-close">收下</button></div></div>');
+        '<div class="rays" aria-hidden="true"></div>' +
+        tt('<div class="ctier tS">传说') + (m.count > 1 ? ' ×' + m.count : '') + '</div><div class="cmin">+' + m.min + tt(' 分钟</div><button class="btn primary" data-act="m-close">收下</button></div></div>');
     }
     if (m.type === 'sp-confirm') return spConfirmHtml(m);
     if (m.type === 'prog') b = progDetailHtml(m);
@@ -1979,7 +1928,6 @@
     tabs.querySelectorAll('button').forEach(b => { if (b.dataset.tab === cur) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     main.scrollTop = top;
     renderSide();
-    partySetup();
     updateClock(Date.now());
   }
   // 大屏的常驻面板：同伴、余额和抽奖券、正在计时、今日进度、最近流水（竖屏时只显示前几项，CSS 控制）
@@ -1990,7 +1938,7 @@
     if (!ledgerKeys && !sideLoading) { sideLoading = true; openLedger(); } // 最近流水要先把流水读进来
     const top = side.scrollTop;
     side.hidden = false;
-    side.innerHTML = ttPlural(buddyHtml() + bankHtml() + runningHtml('runS') + daylineHtml(Date.now()) + recentHtml());
+    side.innerHTML = ttPlural(bankHtml() + runningHtml('runS') + daylineHtml(Date.now()) + recentHtml());
     side.scrollTop = top;
     updateClock(Date.now());
   }
@@ -1999,7 +1947,7 @@
     if (phase === 'ready' && S && S.timer && overlayOpen) {
       const t = S.timer;
       h += '<div class="overlay' + (t.kind === 'play' ? ' play' : '') + (t.paused ? ' paused' : '') + tt('"><button class="btn ghost sm close" data-act="ov-close">收起</button>') +
-        '<div class="task">' + esc(nm(t.name)) + '</div><div class="circle"><svg viewBox="0 0 100 100" aria-hidden="true">' + RUNES + '<circle class="track" cx="50" cy="50" r="41"/><circle class="arc" id="arc" cx="50" cy="50" r="41" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="clock" id="clock"></div><img class="mate" data-act="poke" src="' + spr(1 + Math.floor((t.began || 0) / 1000) % SPRITES) + '" alt="' + MATES[1 + Math.floor((t.began || 0) / 1000) % SPRITES].name + '"></div><div class="hint" id="hint"></div>' +
+        '<div class="task">' + esc(nm(t.name)) + '</div><div class="circle"><svg viewBox="0 0 100 100" aria-hidden="true">' + RUNES + '<circle class="track" cx="50" cy="50" r="41"/><circle class="arc" id="arc" cx="50" cy="50" r="41" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="clock" id="clock"></div></div><div class="hint" id="hint"></div>' +
         '<div class="row" style="justify-content:center"><button class="btn" data-act="pause">' + (t.paused ? tt('继续') : tt('暂停')) + tt('</button><button class="btn primary" data-act="stop">结束</button></div><button class="btn ghost sm" data-act="abandon">放弃这次计时</button></div>');
     }
     if (modal) h += modalHtml();
@@ -2049,13 +1997,13 @@
       p.items = keep; renderLayer();
     },
     'pg-open': el => { modal = { type: 'prog', gid: el.dataset.id }; renderLayer(); },
-    'pg-cell': el => { modal = { type: 'sp-confirm', step: 'ask', gid: el.dataset.id, prog: { gid: el.dataset.id, to: +el.dataset.to }, n: 1 + Math.floor(Math.random() * SPRITES) }; renderLayer(); },
+    'pg-cell': el => { modal = { type: 'sp-confirm', step: 'ask', gid: el.dataset.id, prog: { gid: el.dataset.id, to: +el.dataset.to } }; renderLayer(); },
     'pg-jump': el => {
       const g = S.specials.find(x => x.id === el.dataset.id), v = Math.round(Number($('#pg-to').value)); if (!g) return;
       if (!(v > g.cur)) { $('#merr').textContent = tt('要填比现在的进度（#）大的数字。').replace('#', g.cur); return; }
-      modal = { type: 'sp-confirm', step: 'ask', gid: g.id, prog: { gid: g.id, to: Math.min(v, g.total) }, n: 1 + Math.floor(Math.random() * SPRITES) }; renderLayer();
+      modal = { type: 'sp-confirm', step: 'ask', gid: g.id, prog: { gid: g.id, to: Math.min(v, g.total) } }; renderLayer();
     },
-    'pg-tick': el => { modal = { type: 'sp-confirm', step: 'ask', gid: el.dataset.id, prog: { gid: el.dataset.id, iid: el.dataset.i }, n: 1 + Math.floor(Math.random() * SPRITES) }; renderLayer(); },
+    'pg-tick': el => { modal = { type: 'sp-confirm', step: 'ask', gid: el.dataset.id, prog: { gid: el.dataset.id, iid: el.dataset.i } }; renderLayer(); },
     'sp-add': () => { modal = { type: 'sp-new', draft: { kind: 'normal', p: newProgDraft(), name: '', date: '', gap: false, gapDays: '3', gapAmt: '', gapType: 'min', bonus: '', bonusType: 'min', items: [{ name: '', amt: '', type: 'min', cond: '', steps: '', showCond: false }] } }; renderLayer(); },
     'sp-tier': el => { spDraftRead(); const it = modal.draft.items[Number(el.dataset.i)]; if (!it) return; it.amt = String(L.TIERS[el.dataset.k]); it.type = 'tix'; renderLayer(); },
     'sp-step': el => { const x = L.findSpecialItem(S, el.dataset.i); if (!x) return; act(tt('勾选步骤：') + x.name, () => L.toggleStep(S, el.dataset.g, el.dataset.i, Number(el.dataset.s), Date.now())); save(); render(); if (modal) renderLayer(); },
@@ -2064,7 +2012,7 @@
     'sp-cond': el => { spDraftRead(); modal.draft.items[Number(el.dataset.i)].showCond = true; renderLayer(); const c = $('#sp-c' + el.dataset.i); if (c) c.focus(); },
     'sp-save': spSave,
     'sp-start': el => { const it = L.findSpecialItem(S, el.dataset.i); if (it) startTimer('study', { id: it.id, name: it.name, mode: 'up', downMin: 25 }); },
-    'sp-done': el => { modal = { type: 'sp-confirm', step: 'ask', gid: el.dataset.g, iid: el.dataset.i, n: 1 + Math.floor(Math.random() * SPRITES) }; renderLayer(); },
+    'sp-done': el => { modal = { type: 'sp-confirm', step: 'ask', gid: el.dataset.g, iid: el.dataset.i }; renderLayer(); },
     'sp-edit': el => {
       const g = S.specials.find(x => x.id === el.dataset.id); if (!g) return;
       if (L.isProgress(g)) { modal = { type: 'sp-new', editId: g.id, draft: { kind: 'progress', lockMode: true, p: progDraftFrom(g), items: [] } }; renderLayer(); return; }
@@ -2126,8 +2074,6 @@
     },
     'gh-off': () => confirmBox(tt('关闭同步到 GitHub？'), tt('这台设备会忘掉令牌，之后不再上传，也不再下载。GitHub 上已经存的数据不会删除。'), tt('关闭同步'), () => { ghSetCfg(null); clearTimeout(ghTimer); ghConflict = null; closeModal(); toast(tt('已关闭同步。')); }),
     'm-close': closeModal,
-    poke: el => { el.classList.remove('hop'); void el.offsetWidth; el.classList.add('hop'); try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {} el.addEventListener('animationend', () => el.classList.remove('hop'), { once: true }); },
-    mate: el => { const m = MATES[Number(el.dataset.n)]; if (m) toast('<b style="font-family:var(--display)">' + m.name + tt('</b>　') + esc(anyLine(m.idle.concat(m.go))), 5000); },
     'm-scrim': (el, e) => { if (e.target === el) closeModal(); },
     'm-ok': () => { const fn = modal.fn; let w = null; if (document.querySelector('#layer input[name="when"]')) { w = readWhen($('#merr')); if (!w) return; } modal = null; renderLayer(); fn(w); },
     'm-adjust': () => { const v = Math.max(0, Math.round(Number($('#adj').value) || 0)); modal = null; finishAdjusted(v * 60); renderLayer(); },

@@ -20,15 +20,13 @@
 
 | 文件 | 内容 |
 |---|---|
-| `index.html` | 页面骨架、全部 CSS（暗黑奇幻主题，颜色集中在开头的 CSS 变量里）、PWA 标签、Service Worker 注册与"新版本"提示 |
+| `index.html` | 页面骨架、全部 CSS（2.0 起白底蓝色主题，颜色集中在开头的 CSS 变量里）、PWA 标签、Service Worker 注册与"新版本"提示 |
 | `logic.js` | 纯规则：结算奖励、抽奖、跨日跨周、旧数据升级（`migrate`）。**不碰界面、不碰存储**，可以在 Node 里直接测试 |
 | `app.js` | 界面渲染、按钮事件（`ACT` 对象）、计时器、撤销、统计、闹铃、存储读写、备份导入导出 |
-| `voices.js` / `voices-en.js` | 11 位同伴的台词，中文 `window.VOICES`、英文 `window.VOICES_EN`，顺序一致，加台词时两边都要加 |
 | `i18n.js` | 界面语言：`tt('中文')` 在英文模式下把中文片段换成英文；`ttLabel()` 只在提示里翻译流水标签；语言存在 localStorage 的 `bank-lang` |
 | `i18n-en.js` | 英文词典 `window.I18N_EN`，键是中文片段（去掉首尾空格），值是英文 |
 | `sw.js` | Service Worker：离线缓存与更新 |
 | `manifest.webmanifest`、`icons/` | PWA（添加到主屏幕）用的名称和图标 |
-| `sprites/c1..c11.png` | 同伴立绘，顺序与 `voices.js` 一致 |
 
 ## 3. 运行环境与数据
 
@@ -36,6 +34,11 @@
 - 数据存在浏览器的 `localStorage`（键：`bank-local-state`、`bank-local-logs`），只在那台设备里。
 - **同步到 GitHub（1.7.0 起上传，1.19.0 起双向）**：设置里填入作者自己的私有仓库和令牌（fine-grained token，只给那一个仓库的 Contents 读写权限）后，手机、iPad 填同一个仓库就共用同一份数据（`data.json`，格式与导出备份一致，`{app, v, exported, state, logs}`，但 `state` 里没有 `timer / undo / hist / timerBase`）。配置存在 localStorage 的 `bank-gh-sync`（`{repo, token, lastOk, lastErr, baseSha, baseHash}`），不进 state、不进备份。AI 要看作者的流水、做统计时，读那个私有仓库的 `data.json`（仓库名问作者，不要写进这个公开仓库）。规则见下面 5「同步」。
 - 历史：项目最早在 Claude artifact 里开发，1.8.0 后迁出成为现在的独立网页；当时的云端存储代码已在 1.16.2 删除。
+
+## 2.0 的变化（2026-12-02）
+- 配色改成白底蓝色；去掉了所有同伴角色（学习页、营地、特别任务确认、传说弹窗、全屏计时），删除了 `sprites/`、`voices*.js`，旧版保留在 git 标记 `v1.25.4`。确认弹窗里只剩任务名和滑动步骤。设计原则里「同伴询问」现在指这个文字加滑动的确认
+- 计划中：把「学习」泛化为通用「目标」（名称、单位、达成量、奖励），文案不再写死学习；作者不想让 App 给人「自律、健身」的暗示
+- 下面章节里提到同伴、立绘、台词的部分已经过时
 
 ## 3.3 大屏排版（1.18.0 起）
 

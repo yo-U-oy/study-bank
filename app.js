@@ -1,6 +1,6 @@
 /* 抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta18', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta19', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -883,13 +883,13 @@
       const nx = g.items.find(x => !x.done), tmr = S.timer;
       b += g.items.map(x => {
         const run = tmr && tmr.taskId === x.id, tm = timeNote(x.sec || 0);
-        return '<div class="progrow' + (x.done ? ' done' : '') + (x === nx ? ' now' : '') + '"><span class="pmark">' + (x.done ? '&#10003;' : x === nx ? '&#9656;' : '') + '</span><span class="grow">' + esc(x.name) + (tm ? '<div class="small muted">' + tm + '</div>' : '') + '</span>' +
+        return '<div class="progrow' + (x.done ? ' done' : '') + (x === nx ? ' now' : '') + '"><span class="pmark">' + (x.done ? '&#10003;' : x === nx ? '&#9656;' : '') + '</span><span class="grow">' + esc(x.name) + (x.note ? '<div class="small muted">' + esc(x.note) + '</div>' : '') + (tm ? '<div class="small muted">' + tm + '</div>' : '') + '</span>' +
           (x.done ? '<span class="small num">' + mdLabel(L.dayKey(x.doneAt)) + tt(' 完成') + '</span>' : '<span class="small num spreward">' + rewardText(x.min, x.tix, x.yen) + '</span>' +
             (run ? '<button class="btn sm" data-act="ov-open">' + tt('计时中') + '</button>' : '<button class="btn ghost sm" data-act="pg-time" data-id="' + g.id + '" data-i="' + x.id + '"' + (off || tmr ? ' disabled' : '') + '>' + tt('计时') + '</button>') +
             '<button class="btn sm" data-act="pg-tick" data-id="' + g.id + '" data-i="' + x.id + '"' + (off ? ' disabled' : '') + '>' + tt('完成') + '</button>') + '</div>';
       }).join('');
     }
-    if (g.bonusMin || g.bonusTix) b += '<div class="spbonus small' + (g.bonusDone ? ' got' : '') + '">' + tt('全部完成再 <b class="num">') + rewardText(g.bonusMin, g.bonusTix, g.bonusYen) + '</b>' + (g.bonusDone ? tt('　已领取') : '') + '</div>';
+    if (g.bonusMin || g.bonusTix || g.bonusYen) b += '<div class="spbonus small' + (g.bonusDone ? ' got' : '') + '">' + tt('全部完成再 <b class="num">') + rewardText(g.bonusMin, g.bonusTix, g.bonusYen) + '</b>' + (g.bonusDone ? tt('　已领取') : '') + '</div>';
     return b + '<div class="row"><button class="btn ghost" data-act="m-close">' + tt('关闭') + '</button><span class="grow"></span><button class="btn ghost sm" data-act="sp-edit" data-id="' + g.id + '">' + tt('修改') + '</button><button class="btn ghost sm" data-act="sp-del" data-id="' + g.id + '">' + tt('删除') + '</button></div>';
   }
   // 进度更新前的预览：在一份拷贝上算一遍，看会拿到多少
@@ -924,6 +924,7 @@
       p.items.forEach((x, i) => {
         b += '<div class="spedit"><div class="row spread"><b class="small">' + tt('第 # 项').replace('#', i + 1) + '</b>' + (x.done ? '<span class="tag ok">' + tt('已完成') + '</span>' : '<button class="btn ghost sm" data-act="pg-irm" data-i="' + i + '">' + tt('删掉这一项') + '</button>') + '</div>' +
           '<label class="field">' + tt('名称') + '<input type="text" id="pg-in' + i + '" maxlength="30" value="' + esc(x.name) + '"></label>' +
+          '<label class="field">' + tt('子标题 / 备注（可不填）') + '<input type="text" id="pg-inote' + i + '" maxlength="40" placeholder="' + tt('比如：国民所得の概念') + '" value="' + esc(x.note || '') + '"></label>' +
           '<div class="inline2"><label class="field">' + tt('奖励') + '<input type="number" inputmode="numeric" min="1" id="pg-ir' + i + '" value="' + esc(x.amt) + '"></label><label class="field">' + tt('单位') + typeSel('pg-it' + i, x.type) + '</label></div></div>';
       });
       b += '<button class="btn" data-act="pg-iadd">' + tt('+ 再加一项') + '</button>';
@@ -941,7 +942,7 @@
       p.marks = p.marks.map((x, i) => ({ id: x.id, name: v('pg-mn' + i), at: v('pg-ma' + i), amt: v('pg-mr' + i), type: v('pg-mt' + i) || 'min' }));
     } else {
       p.gn = v('pg-gn'); p.gf = v('pg-gf') || PG_FORMATS[0]; p.ga = v('pg-ga'); p.gt = v('pg-gt') || 'min';
-      p.items = p.items.map((x, i) => ({ id: x.id, done: x.done, name: v('pg-in' + i), amt: v('pg-ir' + i), type: v('pg-it' + i) || 'min' }));
+      p.items = p.items.map((x, i) => ({ id: x.id, done: x.done, name: v('pg-in' + i), note: v('pg-inote' + i), amt: v('pg-ir' + i), type: v('pg-it' + i) || 'min' }));
     }
   }
   // 检查并整理成规则用的格式；有问题返回 null 并在 err 里提示
@@ -971,7 +972,7 @@
         const x = p.items[i], amt = num(x.amt);
         if (!x.name.trim()) { err.textContent = tt('第 ') + (i + 1) + tt(' 项还没写要做的事。'); return null; }
         if (!(amt > 0)) { err.textContent = tt('第 ') + (i + 1) + tt(' 项的奖励要填大于 0 的数字。'); return null; }
-        spec.items.push(Object.assign({ id: x.id, name: x.name.trim() }, rw(amt, x.type)));
+        spec.items.push(Object.assign({ id: x.id, name: x.name.trim(), note: (x.note || '').trim() }, rw(amt, x.type)));
       }
       spec.unit = '';
     }
@@ -982,7 +983,7 @@
     const amt = (min, tix, y) => String(y || tix || min || ''), typ = (min, tix, y) => (y ? 'yen' : tix ? 'tix' : 'min');
     return { name: g.name, mode: g.mode, unit: g.unit || tt('页'), total: String(g.total || ''), step: String(g.step || ''), sa: amt(g.stepMin, g.stepTix, g.stepYen), st: g.stepYen ? 'yen' : g.stepMin ? 'min' : 'tix',
       marks: g.marks.map(x => ({ id: x.id, name: x.name, at: String(x.at), amt: amt(x.min, x.tix), type: typ(x.min, x.tix) })),
-      items: g.items.map(x => ({ id: x.id, done: x.done, name: x.name, amt: amt(x.min, x.tix), type: typ(x.min, x.tix) })),
+      items: g.items.map(x => ({ id: x.id, done: x.done, name: x.name, note: x.note || '', amt: amt(x.min, x.tix), type: typ(x.min, x.tix) })),
       gn: '', gf: PG_FORMATS[0], ga: '', gt: 'min', bonus: amt(g.bonusMin, g.bonusTix, g.bonusYen), btype: typ(g.bonusMin, g.bonusTix, g.bonusYen), start: g.date || '', due: g.due || '' };
   }
 
@@ -1629,6 +1630,7 @@
     '券数你按事情大小估：5 到 15 分钟的小事 1 张，30 到 60 分钟 2 张，1 到 2 小时 3 张，更大的 4 到 6 张。写成「2券」。\n' +
     '日期写成「日期今天」「日期明天」「日期后天」，或者「日期12-05」。没有日期就不写。\n' +
     '长期任务的写法：长期｜名称｜共300页｜每30页1券｜截止12-31。只有「共多少」必须写（单位随便：页、章、题、个）；每几个算一格、每格几张券你按总量和难度估，大约分成 6 到 15 格，每格 1 到 2 张券；有死线才写「截止」。不要给长期任务写难度或步骤。\n' +
+    '如果长期任务是一节节的课、一章章的内容，而且我给了每一节的标题，就用「分项」写法，不用写「共」：长期｜补课：宏观经济学｜分项第1节课：ガイダンス；第2节课：マクロ経済学とは；第3节课：国民所得の概念｜每格2券｜全部完成奖5券。每一项写成「名称：子标题」，项和项之间用「；」隔开，名称最多 30 个字，子标题最多 40 个字，最多 60 项。\n' +
     '每日、每周、非必要任务，需要时才加选项：倒计时25、番茄钟、手动、每周3次、满10分钟。每日、每周各最多 6 个。\n' +
     '特别任务也可以不写券数，改写难度：难度小（1券）、难度中（2券）、难度大（3券）、难度BOSS（5券）。一件事可以拆成几步，写成「步骤查资料、写初稿、改稿」（用「、」隔开，全部勾完才算完成）。\n' +
     '【限时】是当天要赶在几点前做完的事，会显示倒计时，准时完成多拿 1 张券：限时｜名称｜截止16:00｜难度中。必须写截止时间；日期不写就是今天。\n' +
@@ -1660,7 +1662,7 @@
           (t.startDate ? tt('，开始 ') + esc(t.startDate) : '') + (t.endDate ? tt('，结束 ') + esc(t.endDate) : '') + '</span></div>').join('') + '</div>';
       if (nSp) h += '<div style="display:flex;flex-direction:column;gap:6px">' + r.specials.map(g => g.items.map(x => '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span><b>' + tt('特别') + '</b>　' + esc(x.name) + (g.name ? ' <span class="small muted">' + esc(g.name) + '</span>' : '') + '</span><span class="small muted">' + rewardText(x.min, x.tix, x.yen) + (x.defaulted ? tt('（没写奖励，按 1 张）') : '') +
           (g.repeat ? tt('，每天') : '') + (g.date ? tt('，') + esc(g.date) : '') + (g.dueTime ? tt('，') + g.dueTime + tt(' 前（限时）') : '') + (x.cond ? tt('，条件：') + esc(x.cond) : '') + (x.steps && x.steps.length ? tt('，步骤 ') + x.steps.length + tt(' 个') : '') + (g.bonusMin || g.bonusTix ? tt('，全部完成再 ') + rewardText(g.bonusMin, g.bonusTix, g.bonusYen) : '') + (x.ignored && x.ignored.length ? tt('（没用上：') + esc(x.ignored.join('、')) + tt('）') : '') + '</span></div>').join('')).join('') + '</div>';
-      if (r.progs.length) h += '<div style="display:flex;flex-direction:column;gap:6px">' + r.progs.map(x => '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span><b>' + tt('长期') + '</b>　' + esc(x.name) + '</span><span class="small muted">' + tt('共 ') + x.total + ' ' + esc(x.unit) + tt('，每 ') + x.step + ' ' + esc(x.unit) + tt(' 一格，每格 ') + rewardText(x.stepMin, x.stepTix, x.stepYen) + (x.bonusMin || x.bonusTix ? tt('，全部完成再 ') + rewardText(x.bonusMin, x.bonusTix, x.bonusYen) : '') + (x.date ? tt('，开始 ') + esc(x.date) : '') + (x.due ? tt('，截止 ') + esc(x.due) : '') + '</span></div>').join('') + '</div>';
+      if (r.progs.length) h += '<div style="display:flex;flex-direction:column;gap:6px">' + r.progs.map(x => '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px 0"><span><b>' + tt('长期') + '</b>　' + esc(x.name) + '</span><span class="small muted">' + (x.mode === 'items' ? tt('分 ') + x.items.length + tt(' 项（') + esc(x.items[0].name) + (x.items.length > 1 ? tt(' 等') : '') + tt('），每项 ') + rewardText(x.stepMin, x.stepTix, 0) : tt('共 ') + x.total + ' ' + esc(x.unit) + tt('，每 ') + x.step + ' ' + esc(x.unit) + tt(' 一格，每格 ') + rewardText(x.stepMin, x.stepTix, x.stepYen)) + (x.bonusMin || x.bonusTix ? tt('，全部完成再 ') + rewardText(x.bonusMin, x.bonusTix, x.bonusYen) : '') + (x.date ? tt('，开始 ') + esc(x.date) : '') + (x.due ? tt('，截止 ') + esc(x.due) : '') + '</span></div>').join('') + '</div>';
       if (r.plans.length) h += tt('<p class="small muted" style="margin:0">时间安排不在这个 App 里做（请放在你的日历里），带时间的安排已忽略。</p>');
       if (!total) h += tt('<p style="margin:0">没有可以添加的任务。</p>');
       if (r.skipped.length) h += tt('<p class="small muted" style="margin:0">跳过（已经有同名任务）：') + r.skipped.map(x => esc(x.name)).join('、') + '</p>';

@@ -421,4 +421,7 @@ window.I18N_EN = {
   '填了会显示倒计时，准时完成多拿 1 张券。不能和「每天重复」「按间隔天数」一起用。': 'Shows a countdown; finishing on time earns 1 extra ticket. Cannot be combined with "Repeat daily" or "By gap days".',
   '要先在设置里打开零花钱，才能奖励日元': 'Turn on pocket money in Settings first to give yen rewards', '全部完成的日元奖励要在 1 到 100000 之间': 'The yen bonus for completing everything must be between 1 and 100000', '日元奖励要在 1 到 100000 之间': 'Yen rewards must be between 1 and 100000',
   '一个任务只写一种奖励：券、分钟或日元': 'Give only one kind of reward per task: tickets, minutes or yen', '全部完成的奖励只写一种：券、分钟或日元': 'Give only one kind of bonus: tickets, minutes or yen', '每格的奖励只写一种：券、分钟或日元': 'Give only one kind of reward per step: tickets, minutes or yen',
+  '子标题 / 备注（可不填）': 'Subtitle / note (optional)', '比如：国民所得の概念': 'e.g. National income concepts',
+  '分 ': 'Split into ', '项（': ' items (', ' 等': ' etc.', '），每项 ': '), each ',
+  '「分项」后面要写每一项，用「；」隔开': 'After "分项" list each item, separated by ";"', '分项最多 60 项': 'At most 60 items', '分项的名称最多 30 个字，备注最多 40 个字': 'Item names up to 30 characters, notes up to 40', '分项任务暂时不能给日元，请用券或分钟': 'Item-style tasks cannot give yen yet; use tickets or minutes',
 };

@@ -355,7 +355,7 @@
     progFields(g, spec);
     let n = 0;
     (spec.marks || []).forEach(m => { n++; g.marks.push({ id: g.id + '-m' + n, name: m.name, at: Math.round(m.at), min: m.min || 0, tix: m.tix || 0, doneAt: null }); });
-    (spec.items || []).forEach(it => { n++; g.items.push({ id: g.id + '-' + n, name: it.name, min: it.min || 0, tix: it.tix || 0, done: false, doneAt: null }); });
+    (spec.items || []).forEach(it => { n++; g.items.push({ id: g.id + '-' + n, name: it.name, note: it.note || '', min: it.min || 0, tix: it.tix || 0, done: false, doneAt: null }); });
     g.marks.sort((a, b) => a.at - b.at);
     state.specials.push(g); return g;
   }
@@ -363,7 +363,7 @@
     progFields(g, spec);
     let n = [...g.marks, ...g.items].reduce((a, x) => Math.max(a, parseInt(String(x.id).split(/-m?/).pop(), 10) || 0), 0);
     g.marks = (spec.marks || []).map(m => { const o = m.id && g.marks.find(x => x.id === m.id); if (o) { o.name = m.name; o.at = Math.round(m.at); o.min = m.min || 0; o.tix = m.tix || 0; return o; } n++; return { id: g.id + '-m' + n, name: m.name, at: Math.round(m.at), min: m.min || 0, tix: m.tix || 0, doneAt: null }; }).sort((a, b) => a.at - b.at);
-    if (g.mode === 'items') g.items = (spec.items || []).map(it => { const o = it.id && g.items.find(x => x.id === it.id); if (o) { o.name = it.name; o.min = it.min || 0; o.tix = it.tix || 0; return o; } n++; return { id: g.id + '-' + n, name: it.name, min: it.min || 0, tix: it.tix || 0, done: false, doneAt: null }; });
+    if (g.mode === 'items') g.items = (spec.items || []).map(it => { const o = it.id && g.items.find(x => x.id === it.id); if (o) { o.name = it.name; o.note = it.note || ''; o.min = it.min || 0; o.tix = it.tix || 0; return o; } n++; return { id: g.id + '-' + n, name: it.name, note: it.note || '', min: it.min || 0, tix: it.tix || 0, done: false, doneAt: null }; });
     if (g.mode === 'count') { g.cur = Math.min(g.cur, g.total); g.paid = Math.min(g.paid, progReached(g, g.cur)); }
     if (!progDone(g)) g.doneAt = null; else if (!g.doneAt) g.doneAt = Date.now();
     return g;
@@ -631,9 +631,16 @@
     // 只有「共多少」是必须的；没写每几页一格就分成 10 格；没写奖励每格 1 张券。
     function parseLongLine(parts, name, n, bad) {
       const sp = { kind: 'progress', mode: 'count', name, total: 0, step: 0, unit: '', stepMin: 0, stepTix: 0, stepYen: 0, bonusMin: 0, bonusTix: 0, bonusYen: 0, date: null, due: null }; let m;
+      let list = null;
       for (const o of parts.slice(2)) {
         const k = o.replace(/\s+/g, ''); if (!k) continue;
-        if ((m = k.match(/^共(\d+)(\D*)$/))) { sp.total = +m[1]; if (m[2]) sp.unit = m[2]; if (sp.total < 1 || sp.total > 9999) return bad('总量要在 1 到 9999 之间'); }
+        if (/^(?:分项目|分项)/.test(o.trim())) {
+          const body = o.trim().replace(/^(?:分项目|分项)\s*[:：]?\s*/, '');
+          list = body.split(/\s*[；;]\s*/).map(x => x.trim()).filter(Boolean).map(x => { const c = x.search(/[:：]/); return c > 0 ? { name: x.slice(0, c).trim(), note: x.slice(c + 1).trim() } : { name: x, note: '' }; });
+          if (!list.length) return bad('「分项」后面要写每一项，用「；」隔开'); if (list.length > 60) return bad('分项最多 60 项');
+          if (list.some(x => x.name.length > 30 || x.note.length > 40)) return bad('分项的名称最多 30 个字，备注最多 40 个字');
+        }
+        else if ((m = k.match(/^共(\d+)(\D*)$/))) { sp.total = +m[1]; if (m[2]) sp.unit = m[2]; if (sp.total < 1 || sp.total > 9999) return bad('总量要在 1 到 9999 之间'); }
         else if ((m = k.match(/^每(\d+)([^\d每格奖励]*?)(?:一格)?$/))) { sp.step = +m[1]; if (m[2]) sp.unit = sp.unit || m[2]; }
         else if ((m = k.match(/^每(\d+)([^\d每格奖励]*?)(\d+)(?:张)?(?:抽奖)?券$/))) { sp.step = +m[1]; if (m[2]) sp.unit = sp.unit || m[2]; sp.stepTix = +m[3]; }
         else if ((m = k.match(/^每(\d+)([^\d每格奖励]*?)奖励(\d+)(?:分钟|分)?$/))) { sp.step = +m[1]; if (m[2]) sp.unit = sp.unit || m[2]; sp.stepMin = +m[3]; }
@@ -647,6 +654,17 @@
         else if ((m = k.match(/^(开始|从)[:：]?(\d{4}-\d{2}-\d{2}|今天|明天|后天|\d{1,2}[-/月]\d{1,2}日?)$/))) { sp.date = importDate(m[2], today); if (!sp.date) return bad('日期不对：', m[2]); }
         else if (/^(难度(小|中|大|BOSS)|\d+(张)?券|奖励\d+(分钟|分)?)$/i.test(k)) { const t = k.match(/^(\d+)(张)?券$/), mm = k.match(/^奖励(\d+)/); if (t) sp.stepTix = +t[1]; else if (mm) sp.stepMin = +mm[1]; else return bad('长期任务不用写难度，写「共300页」「每30页1券」这样的就行'); }
         else return bad('看不懂这一项：', o);
+      }
+      if (list) {
+        if (sp.stepYen) return bad('分项任务暂时不能给日元，请用券或分钟');
+        if (sp.stepMin && sp.stepTix) return bad('每格的奖励只写一种：券、分钟或日元');
+        if (!sp.stepMin && !sp.stepTix) sp.stepTix = 1;
+        if (sp.stepTix > 99 || sp.stepMin > 999) return bad('每格的奖励太大了');
+        if (sp.due && sp.due < today) return bad('截止日期已经过去了，选今天或以后的日子');
+        if (sp.date && sp.due && sp.due < sp.date) return bad('截止日期不能早于开始日期');
+        if ((state.specials || []).some(g => g.kind === 'progress' && g.name === name) || progs.some(x => x.name === name)) { skipped.push({ n, name, why: '已经有同名任务' }); return; }
+        sp.mode = 'items'; sp.unit = ''; sp.total = list.length; sp.step = 1;
+        sp.items = list.map(x => ({ name: x.name, note: x.note, min: sp.stepMin, tix: sp.stepTix })); progs.push(sp); return;
       }
       if (!sp.total) return bad('长期任务要写总量，比如：共300页');
       if (!sp.unit) sp.unit = '格';

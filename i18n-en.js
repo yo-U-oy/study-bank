@@ -76,7 +76,7 @@ window.I18N_EN = {
   '扣除分钟数': 'Minutes to deduct', '扣除': 'Deduct', '请输入大于 0 的分钟数。': 'Please enter a number of minutes above 0.', '已扣除': 'Deducted',
   '今天的流水': 'Today\'s log', '全部流水': 'Full log', '今天还没有收入和支出。': 'No income or spending yet today.',
   '营地里的同伴': 'Companions at camp', '营地': 'Camp', '命运之骰': 'Die of Fate', '向下拉开袋口': 'Pull the pouch down to open it',
-  '直接掷骰': 'Roll', '全部掷完（': 'Roll all (', '持有': 'You have', '张券 · 距保底还剩': 'tickets · pity in', '抽': 'draws',
+  '直接掷骰': 'Roll', '全部掷完（': 'Roll all (', '持有': 'You have', ' 张券</p>': ' tickets</p>', '张券 · 距保底还剩': 'tickets · pity in', '抽': 'draws',
   '余额已经存满': 'Balance is full at', '。先去玩一会儿再来抽，抽奖券会一直留着。': '. Go play for a while first. Your tickets will wait for you.',
   '没有券了。开始专注': 'No tickets. Focus', '分钟就能拿到今天的第一张。': 'min to get today\'s first one.',
   '没有券了，先去做点事攒一张。': 'No tickets. Do something to earn one first.', '余额已经存满，先去玩一会儿。': 'Your balance is full. Go play for a while first.',

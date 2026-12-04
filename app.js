@@ -1,6 +1,6 @@
 /* 抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta19', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta20', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -1242,7 +1242,7 @@
       '<div class="prize">' + prize + '</div>' + pulls +
       '<div class="row" style="justify-content:center"><button class="btn primary" data-act="draw1"' + (S.tickets && !rolling && !full ? '' : ' disabled') + tt('>直接掷骰</button>') +
       '<button class="btn" data-act="drawall"' + (S.tickets > 1 && !rolling && !full ? '' : ' disabled') + tt('>全部掷完（') + S.tickets + tt('）</button></div>') +
-      tt('<p class="small muted" style="margin:0">持有 ') + S.tickets + tt(' 张券 · 距保底还剩 ') + Math.max(1, s.pityN - S.pity) + tt(' 抽</p>') +
+      tt('<p class="small muted" style="margin:0">持有 ') + S.tickets + tt(' 张券</p>') +
       (full && S.tickets ? (L.bankRoom(S) <= 0 ? tt('<p class="small" style="margin:0;color:var(--brass-hi)">余额已经存满 ') + fmtMin(S.settings.bankCapMin) + tt('。先去玩一会儿再来抽，抽奖券会一直留着。</p>') : tt('<p class="small" style="margin:0;color:var(--brass-hi)">本月零花钱已经发满了（上限 ') + yen(mc.cap) + tt('）。下个月再来，抽奖券会一直留着。</p>')) : '') +
       (S.tickets ? '' : tt('<p class="small" style="margin:0">没有券了。开始专注 ') + s.startMin + tt(' 分钟就能拿到今天的第一张。</p>')) + '</section>';
     h += recentHtml();

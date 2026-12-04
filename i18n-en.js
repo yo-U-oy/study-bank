@@ -85,7 +85,7 @@ window.I18N_EN = {
   '余额到上限了，有': 'Balance is full;', '分钟没能存进去': 'min could not be stored',
   '最高': 'Best', '· 掷出': '· rolled', '抽共获得': 'draws, total', '暴击': 'crit', '保底': 'pity',
   '奖池与概率': 'Prizes and odds', '　点开查看': ' · tap to view', '稀有度': 'Rarity', '概率': 'Chance',
-  '连续': 'If', '抽没出': 'draws in a row bring no ', '或': ' or ', '，下一抽必出': ', the next one is guaranteed ', '。每一抽另有': '. Each draw also has a',
+  '连续': 'If', '抽没出': 'draws in a row bring no ', '或': ' or ', '，下一抽必出': ', the next one is guaranteed ', '。每一抽另有': '. Each draw also has a', '每一抽有': 'Each draw has a',
   '% 概率暴击，奖励翻倍。骰面点数只是表现，结果按上表的概率决定。': '% chance to crit and double the reward. The die face is just for show; results follow the odds above.',
   '抽到传说': 'Legendary draw', '好，超出 5 分钟时会再提醒一次。': 'OK, I will remind you again when you are 5 minutes over.',
 
@@ -424,4 +424,5 @@ window.I18N_EN = {
   '子标题 / 备注（可不填）': 'Subtitle / note (optional)', '比如：国民所得の概念': 'e.g. National income concepts',
   '分 ': 'Split into ', '项（': ' items (', ' 等': ' etc.', '），每项 ': '), each ',
   '「分项」后面要写每一项，用「；」隔开': 'After "分项" list each item, separated by ";"', '分项最多 60 项': 'At most 60 items', '分项的名称最多 30 个字，备注最多 40 个字': 'Item names up to 30 characters, notes up to 40', '分项任务暂时不能给日元，请用券或分钟': 'Item-style tasks cannot give yen yet; use tickets or minutes',
+  '（零花钱未开启，抽不到）': ' (pocket money is off, cannot be drawn)',
 };

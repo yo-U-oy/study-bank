@@ -1,6 +1,6 @@
 /* 抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta20', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta22', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -1247,8 +1247,9 @@
       (S.tickets ? '' : tt('<p class="small" style="margin:0">没有券了。开始专注 ') + s.startMin + tt(' 分钟就能拿到今天的第一张。</p>')) + '</section>';
     h += recentHtml();
     h += tt('<details class="sec pooldet"><summary><h2 style="display:inline">奖池与概率</h2><span class="small muted">　点开查看</span></summary><div class="tablewrap"><table><thead><tr><th>稀有度</th><th class="n">概率</th><th class="n">') + (s.pool.some(x => x.u === 'y') ? tt('奖励') : tt('游戏时间')) + tt('</th></tr></thead><tbody>') +
-      s.pool.map(p => '<tr><td><b class="t' + p.k + '" style="font-family:var(--display)">' + rName(p.k) + '</b> <span class="muted small num">' + p.k + '</span></td><td class="n">' + p.p + '%</td><td class="n">' + (p.u === 'y' ? yen(p.m) + (mc.on ? '' : tt('（零花钱未开启）')) : p.m + tt(' 分钟')) + '</td></tr>').join('') +
-      tt('</tbody></table></div><p class="small muted" style="margin:0">连续 ') + (s.pityN - 1) + tt(' 抽没出') + rName(s.pool[0].k) + tt('或') + rName(s.pool[1].k) + tt('，下一抽必出') + rName(s.pool[1].k) + tt('。每一抽另有 ') + s.critPct + tt('% 概率暴击，奖励翻倍。骰面点数只是表现，结果按上表的概率决定。</p></details>');
+      s.pool.map(p => { const off = p.u === 'y' && !mc.on, sum = s.pool.reduce((a, x) => a + (x.u === 'y' && !mc.on ? 0 : Number(x.p) || 0), 0), pr = off ? 0 : (mc.on || !sum ? p.p : Math.round(p.p * 1000 / sum) / 10);
+        return '<tr' + (off ? ' style="opacity:.5"' : '') + '><td><b class="t' + p.k + '" style="font-family:var(--display)">' + rName(p.k) + '</b> <span class="muted small num">' + p.k + '</span></td><td class="n">' + pr + '%</td><td class="n">' + (p.u === 'y' ? yen(p.m) + (mc.on ? '' : tt('（零花钱未开启，抽不到）')) : p.m + tt(' 分钟')) + '</td></tr>'; }).join('') +
+      tt('</tbody></table></div><p class="small muted" style="margin:0">每一抽有 ') + s.critPct + tt('% 概率暴击，奖励翻倍。骰面点数只是表现，结果按上表的概率决定。</p></details>');
     return h;
   }
   function doDraw(n) {

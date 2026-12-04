@@ -355,7 +355,7 @@
     progFields(g, spec);
     let n = 0;
     (spec.marks || []).forEach(m => { n++; g.marks.push({ id: g.id + '-m' + n, name: m.name, at: Math.round(m.at), min: m.min || 0, tix: m.tix || 0, doneAt: null }); });
-    (spec.items || []).forEach(it => { n++; g.items.push({ id: g.id + '-' + n, name: it.name, note: it.note || '', min: it.min || 0, tix: it.tix || 0, done: false, doneAt: null }); });
+    (spec.items || []).forEach(it => { n++; g.items.push({ id: g.id + '-' + n, name: it.name, note: it.note || '', min: it.min || 0, tix: it.tix || 0, yen: it.yen || 0, done: false, doneAt: null }); });
     g.marks.sort((a, b) => a.at - b.at);
     state.specials.push(g); return g;
   }
@@ -363,7 +363,7 @@
     progFields(g, spec);
     let n = [...g.marks, ...g.items].reduce((a, x) => Math.max(a, parseInt(String(x.id).split(/-m?/).pop(), 10) || 0), 0);
     g.marks = (spec.marks || []).map(m => { const o = m.id && g.marks.find(x => x.id === m.id); if (o) { o.name = m.name; o.at = Math.round(m.at); o.min = m.min || 0; o.tix = m.tix || 0; return o; } n++; return { id: g.id + '-m' + n, name: m.name, at: Math.round(m.at), min: m.min || 0, tix: m.tix || 0, doneAt: null }; }).sort((a, b) => a.at - b.at);
-    if (g.mode === 'items') g.items = (spec.items || []).map(it => { const o = it.id && g.items.find(x => x.id === it.id); if (o) { o.name = it.name; o.note = it.note || ''; o.min = it.min || 0; o.tix = it.tix || 0; return o; } n++; return { id: g.id + '-' + n, name: it.name, note: it.note || '', min: it.min || 0, tix: it.tix || 0, done: false, doneAt: null }; });
+    if (g.mode === 'items') g.items = (spec.items || []).map(it => { const o = it.id && g.items.find(x => x.id === it.id); if (o) { o.name = it.name; o.note = it.note || ''; o.min = it.min || 0; o.tix = it.tix || 0; o.yen = it.yen || 0; return o; } n++; return { id: g.id + '-' + n, name: it.name, note: it.note || '', min: it.min || 0, tix: it.tix || 0, yen: it.yen || 0, done: false, doneAt: null }; });
     if (g.mode === 'count') { g.cur = Math.min(g.cur, g.total); g.paid = Math.min(g.paid, progReached(g, g.cur)); }
     if (!progDone(g)) g.doneAt = null; else if (!g.doneAt) g.doneAt = Date.now();
     return g;
@@ -388,7 +388,7 @@
     if (!isProgress(g) || g.mode !== 'items') return ev;
     const it = g.items.find(x => x.id === iid); if (!it || it.done) return ev;
     it.done = true; it.doneAt = now;
-    give(state, ev, '特别任务：' + g.name + ' · ' + it.name, it.min, it.tix);
+    give(state, ev, '特别任务：' + g.name + ' · ' + it.name, it.min, it.tix, it.yen);
     progFinish(state, g, ev, now);
     return ev;
   }
@@ -656,15 +656,14 @@
         else return bad('看不懂这一项：', o);
       }
       if (list) {
-        if (sp.stepYen) return bad('分项任务暂时不能给日元，请用券或分钟');
-        if (sp.stepMin && sp.stepTix) return bad('每格的奖励只写一种：券、分钟或日元');
-        if (!sp.stepMin && !sp.stepTix) sp.stepTix = 1;
-        if (sp.stepTix > 99 || sp.stepMin > 999) return bad('每格的奖励太大了');
+        if (sp.stepYen && (sp.stepMin || sp.stepTix)) return bad('每格的奖励只写一种：券、分钟或日元');
+        if (!sp.stepMin && !sp.stepTix && !sp.stepYen) sp.stepTix = 1;
+        if (sp.stepTix > 99 || sp.stepMin > 999 || sp.stepYen > 100000) return bad('每格的奖励太大了');
         if (sp.due && sp.due < today) return bad('截止日期已经过去了，选今天或以后的日子');
         if (sp.date && sp.due && sp.due < sp.date) return bad('截止日期不能早于开始日期');
         if ((state.specials || []).some(g => g.kind === 'progress' && g.name === name) || progs.some(x => x.name === name)) { skipped.push({ n, name, why: '已经有同名任务' }); return; }
         sp.mode = 'items'; sp.unit = ''; sp.total = list.length; sp.step = 1;
-        sp.items = list.map(x => ({ name: x.name, note: x.note, min: sp.stepMin, tix: sp.stepTix })); progs.push(sp); return;
+        sp.items = list.map(x => ({ name: x.name, note: x.note, min: sp.stepMin, tix: sp.stepTix, yen: sp.stepYen })); progs.push(sp); return;
       }
       if (!sp.total) return bad('长期任务要写总量，比如：共300页');
       if (!sp.unit) sp.unit = '格';

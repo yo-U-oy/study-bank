@@ -1,6 +1,6 @@
 /* 抽卡银行：页面与云端保存 */
 (function () {
-  const APP_VERSION = '2.0.0-beta22', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta23', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -919,13 +919,13 @@
     } else {
       b += '<div class="spedit"><b class="small">' + tt('快速生成') + '</b><div class="grid2"><label class="field">' + tt('一共几条') + '<input type="number" inputmode="numeric" min="1" max="200" id="pg-gn" placeholder="10" value="' + esc(p.gn) + '"></label><label class="field">' + tt('名称格式') +
         '<select id="pg-gf">' + PG_FORMATS.map(f => '<option value="' + f + '"' + (p.gf === f ? ' selected' : '') + '>' + tt(f).replace('#', 'N') + '</option>').join('') + '</select></label></div>' +
-        '<div class="inline2"><label class="field">' + tt('每条奖励') + '<input type="number" inputmode="numeric" min="1" id="pg-ga" placeholder="20" value="' + esc(p.ga) + '"></label><label class="field">' + tt('单位') + typeSel('pg-gt', p.gt) + '</label></div>' +
+        '<div class="inline2"><label class="field">' + tt('每条奖励') + '<input type="number" inputmode="numeric" min="1" id="pg-ga" placeholder="20" value="' + esc(p.ga) + '"></label><label class="field">' + tt('单位') + typeSel('pg-gt', p.gt, true) + '</label></div>' +
         '<button class="btn sm" data-act="pg-gen">' + tt('生成') + '</button></div>';
       p.items.forEach((x, i) => {
         b += '<div class="spedit"><div class="row spread"><b class="small">' + tt('第 # 项').replace('#', i + 1) + '</b>' + (x.done ? '<span class="tag ok">' + tt('已完成') + '</span>' : '<button class="btn ghost sm" data-act="pg-irm" data-i="' + i + '">' + tt('删掉这一项') + '</button>') + '</div>' +
           '<label class="field">' + tt('名称') + '<input type="text" id="pg-in' + i + '" maxlength="30" value="' + esc(x.name) + '"></label>' +
           '<label class="field">' + tt('子标题 / 备注（可不填）') + '<input type="text" id="pg-inote' + i + '" maxlength="40" placeholder="' + tt('比如：国民所得の概念') + '" value="' + esc(x.note || '') + '"></label>' +
-          '<div class="inline2"><label class="field">' + tt('奖励') + '<input type="number" inputmode="numeric" min="1" id="pg-ir' + i + '" value="' + esc(x.amt) + '"></label><label class="field">' + tt('单位') + typeSel('pg-it' + i, x.type) + '</label></div></div>';
+          '<div class="inline2"><label class="field">' + tt('奖励') + '<input type="number" inputmode="numeric" min="1" id="pg-ir' + i + '" value="' + esc(x.amt) + '"></label><label class="field">' + tt('单位') + typeSel('pg-it' + i, x.type, true) + '</label></div></div>';
       });
       b += '<button class="btn" data-act="pg-iadd">' + tt('+ 再加一项') + '</button>';
     }
@@ -983,7 +983,7 @@
     const amt = (min, tix, y) => String(y || tix || min || ''), typ = (min, tix, y) => (y ? 'yen' : tix ? 'tix' : 'min');
     return { name: g.name, mode: g.mode, unit: g.unit || tt('页'), total: String(g.total || ''), step: String(g.step || ''), sa: amt(g.stepMin, g.stepTix, g.stepYen), st: g.stepYen ? 'yen' : g.stepMin ? 'min' : 'tix',
       marks: g.marks.map(x => ({ id: x.id, name: x.name, at: String(x.at), amt: amt(x.min, x.tix), type: typ(x.min, x.tix) })),
-      items: g.items.map(x => ({ id: x.id, done: x.done, name: x.name, note: x.note || '', amt: amt(x.min, x.tix), type: typ(x.min, x.tix) })),
+      items: g.items.map(x => ({ id: x.id, done: x.done, name: x.name, note: x.note || '', amt: amt(x.min, x.tix, x.yen), type: typ(x.min, x.tix, x.yen) })),
       gn: '', gf: PG_FORMATS[0], ga: '', gt: 'min', bonus: amt(g.bonusMin, g.bonusTix, g.bonusYen), btype: typ(g.bonusMin, g.bonusTix, g.bonusYen), start: g.date || '', due: g.due || '' };
   }
 
@@ -1462,6 +1462,7 @@
       '<label class="check"><input type="checkbox" id="set-moneyOn"' + (mc.on ? ' checked' : '') + '>' + tt('开启零花钱（奖池里可以有日元的奖）') + '</label>' +
       (mc.on ? '<label class="setrow"><span>' + tt('每月最多发（日元，0 为不限）') + '</span><input type="number" inputmode="numeric" min="0" id="set-moneyCap" value="' + mc.cap + '"></label><p class="small muted" style="margin:0">' + tt('这个月已经发出 ') + yen(L.moneyPaid(S)) + tt('。到了上限就只会抽到游戏时间的奖。') + '</p>'
         : tt('<p class="small muted" style="margin:0">打开后，奖池里的 S、A 两档会换成日元的奖（之后可以再改），每月有发放上限，防止花得太多。</p>')) +
+      (mc.on ? '<div class="row"><button class="btn sm" data-act="pool-allmoney">' + tt('全部换成零花钱（不玩游戏）') + '</button></div><p class="small muted" style="margin:0">' + tt('不玩游戏的话，可以把五档都换成日元：D 30、C 50、B 100、A 300、S 1000，之后每档还能再改。想让银行只显示零花钱，在下面「银行显示」里选。') + '</p>' : '') +
       '<div class="inline' + mrow + ' small muted"><span>' + tt('稀有度') + '</span><span>' + tt('概率 %') + '</span><span>' + tt('数量') + '</span>' + (mc.on ? '<span>' + tt('单位') + '</span>' : '') + '</div>' +
       cur.pool.map((p, i) => '<div class="inline' + mrow + '"><b class="t' + p.k + '" style="font-family:var(--display)">' + rName(p.k) + '</b><input type="number" inputmode="decimal" min="0" step="any" id="pool-p-' + i + '" value="' + p.p + '" aria-label="' + p.k + tt(' 赏概率"><input type="number" inputmode="decimal" min="0" step="any" id="pool-m-') + i + '" value="' + p.m + '" aria-label="' + p.k + tt(' 赏数量">') +
         (mc.on ? '<select id="pool-u-' + i + '" aria-label="' + p.k + tt(' 赏单位') + '"><option value="min"' + (p.u === 'y' ? '' : ' selected') + '>' + tt('分钟') + '</option><option value="y"' + (p.u === 'y' ? ' selected' : '') + '>' + tt('日元') + '</option></select>' : '') + '</div>').join('') +
@@ -1641,7 +1642,7 @@
     '时间安排不用写，这个 App 不管几点做，只管做完了没有。\n' +
     '例子：\n特别｜交报告｜3券｜日期明天\n特别｜复习笔记｜2券｜日期12-05\n长期｜看完统计学教材｜共300页｜每30页1券｜截止12-31\n每日｜背单词｜倒计时25\n每周｜网课｜手动｜每周3次\n';
   // 打开零花钱后，说明里多一段「奖励日元」的写法（没打开时写日元会被拒绝，所以不放进说明）
-  const MONEY_PROMPT = '奖励也可以直接给钱（日元）：特别任务写「奖励200日元」或「200日元」；长期任务写「每30页200日元」，全部完成再给写「全部完成奖500日元」。一个任务的奖励只写一种：券、分钟或日元。钱按事情大小估，小事 50 到 100，半小时到一小时 200 到 300，大事 500 以上；我没提钱的时候，仍然用券。\n';
+  const MONEY_PROMPT = '奖励也可以直接给钱（日元）：特别任务写「奖励200日元」或「200日元」；长期任务写「每30页200日元」，「分项」的长期任务写「每格200日元」，全部完成再给写「全部完成奖500日元」。一个任务的奖励只写一种：券、分钟或日元。钱按事情大小估，小事 50 到 100，半小时到一小时 200 到 300，大事 500 以上；我没提钱的时候，仍然用券。\n';
   const importPrompt = () => IMPORT_PROMPT + (L.moneyCfg(S).on ? MONEY_PROMPT : '');
   function copyPrompt() {
     const done = () => toast(tt('已复制。发给 AI 就行；也可以存进 AI 的自定义指令里，以后直接发任务。'), 5000), fail = () => toast(tt('没能自动复制。请到「导入任务」窗口里长按那段说明，选择复制。'), 5000);
@@ -1894,6 +1895,7 @@
     'trend-tip': el => { stat.ttip = el.dataset.tip; const t = $('#trendtip'); if (t) t.textContent = stat.ttip; },
     'stat-tip': el => { stat.tip = el.dataset.tip; const t = $('#stattip'); if (t) t.textContent = stat.tip; },
     'save-settings': saveSettings,
+    'pool-allmoney': () => { const ev = { S: 1000, A: 300, B: 100, C: 50, D: 30 }; (S.settings.pool || []).forEach((p, i) => { if ($('#pool-m-' + i) && ev[p.k]) { $('#pool-m-' + i).value = ev[p.k]; if ($('#pool-u-' + i)) $('#pool-u-' + i).value = 'y'; } }); $('#seterr').textContent = tt('已把五档都填成日元，点保存设置后才会生效。'); },
     'reset-settings': () => { const d = L.defaultSettings(); FIELDS.forEach(f => { $('#set-' + f[0]).value = d[f[0]]; }); d.pool.forEach((p, i) => { $('#pool-p-' + i).value = p.p; $('#pool-m-' + i).value = p.m; if ($('#pool-u-' + i)) $('#pool-u-' + i).value = 'min'; }); if ($('#set-moneyOn')) $('#set-moneyOn').checked = false; $('#seterr').textContent = tt('已填回默认值，点保存设置后才会生效。'); },
     'q-cancel': el => { act(tt('取消排队的修改'), () => L.cancelScheduled(S, el.dataset.id)); save(); renderMain(); toastUndo(tt('已取消这条修改。')); },
     export: exportBackup,

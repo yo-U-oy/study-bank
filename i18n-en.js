@@ -425,4 +425,5 @@ window.I18N_EN = {
   '分 ': 'Split into ', '项（': ' items (', ' 等': ' etc.', '），每项 ': '), each ',
   '「分项」后面要写每一项，用「；」隔开': 'After "分项" list each item, separated by ";"', '分项最多 60 项': 'At most 60 items', '分项的名称最多 30 个字，备注最多 40 个字': 'Item names up to 30 characters, notes up to 40', '分项任务暂时不能给日元，请用券或分钟': 'Item-style tasks cannot give yen yet; use tickets or minutes',
   '（零花钱未开启，抽不到）': ' (pocket money is off, cannot be drawn)',
+  '全部换成零花钱（不玩游戏）': 'Switch all tiers to pocket money (no games)', '不玩游戏的话，可以把五档都换成日元：D 30、C 50、B 100、A 300、S 1000，之后每档还能再改。想让银行只显示零花钱，在下面「银行显示」里选。': 'If you do not play games, switch all five tiers to yen: D 30, C 50, B 100, A 300, S 1000 (each can be edited later). To show only pocket money in the bank, choose it under "Bank display" below.', '已把五档都填成日元，点保存设置后才会生效。': 'All five tiers are filled in as yen. Tap Save settings to apply.',
 };

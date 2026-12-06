@@ -133,7 +133,8 @@
     const per = periodOf(state, task);
     const target = Math.max(1, task.target || 1);
     if (!per) return 0;
-    if (task.manual) return Math.min(target, per.manual[task.id] || 0);
+    // 计数任务（有 goal）：记的是数量，每满 goal 个算完成一次；打勾任务：每勾一次算一次
+    if (task.manual) return Math.min(target, task.goal > 0 ? Math.floor((per.manual[task.id] || 0) / task.goal) : per.manual[task.id] || 0);
     return Math.min(target, Math.floor(taskSec(state, task) / (Math.max(1, task.threshold) * 60)));
   }
   function taskDone(state, task) {
@@ -272,7 +273,7 @@
   // ---------- 准备生效的修改（排队）----------
   // 每一条：{ id, at: 'YYYY-MM-DD'（那天 4:00 生效）, type, data, made }
   // type：settings / task-add / task-edit / task-del / sp-add / sp-edit / sp-del。可以排好几条，按日期先后执行
-  const TASK_FIELDS = ['name', 'mode', 'downMin', 'manual', 'threshold', 'target', 'startDate', 'endDate'];
+  const TASK_FIELDS = ['name', 'mode', 'downMin', 'manual', 'threshold', 'target', 'startDate', 'endDate', 'unit', 'goal'];
   function schedule(state, at, type, data, now) {
     if (!Array.isArray(state.scheduled)) state.scheduled = [];
     state.seq = (state.seq || 0) + 1;
@@ -388,12 +389,20 @@
     return ev;
   }
 
-  function manualCheck(state, taskId) {
+  // 打勾一次；计数任务一次记 n 个（最多记到「目标次数 × 每次多少」）
+  function manualCheck(state, taskId, n) {
     const t = state.tasks.find(x => x.id === taskId);
     const per = t && periodOf(state, t);
     if (!t || !per || !t.manual) return [];
-    per.manual[t.id] = Math.min(Math.max(1, t.target), (per.manual[t.id] || 0) + 1);
+    const cap = Math.max(1, t.target) * (t.goal > 0 ? t.goal : 1),
+      add = t.goal > 0 ? Math.max(1, Math.round(n || 1)) : 1;
+    per.manual[t.id] = Math.min(cap, (per.manual[t.id] || 0) + add);
     return settle(state);
+  }
+  // 计数任务这一天（或这一周）记了多少个
+  function countUnits(state, task) {
+    const per = periodOf(state, task);
+    return per ? per.manual[task.id] || 0 : 0;
   }
 
   function completeTemp(state, taskId) {
@@ -1237,7 +1246,7 @@
           start = importDate(m[2], today);
           if (!start) return bad('日期不对：', m[2]);
         } else if (
-          /^(手动|手动勾选|manual|正计时|up|番茄钟?|pomo|倒计时(\d+)?(分钟|分|min)?|down|(满|累计|阈值)\d+(分钟|分)?|(每天|每周|目标)?\d+次)$/i.test(
+          /^(手动|手动勾选|打勾|计数\d+\S{0,4}|manual|正计时|up|番茄钟?|pomo|倒计时(\d+)?(分钟|分|min)?|down|(满|累计|阈值)\d+(分钟|分)?|(每天|每周|目标)?\d+次)$/i.test(
             k
           )
         )
@@ -1464,8 +1473,13 @@
             t.mode = 'down';
             if (m[2]) t.downMin = +m[2];
             if (t.downMin < 1 || t.downMin > 999) return bad('倒计时要在 1 到 999 分钟之间');
-          } else if (/^(手动|手动勾选|manual)$/i.test(k)) t.manual = true;
-          else if ((m = k.match(/^(满|累计|阈值)(\d+)(分钟|分)?$/))) {
+          } else if (/^(手动|手动勾选|打勾|manual)$/i.test(k)) t.manual = true;
+          else if ((m = k.match(/^计数(\d+)(\S{0,4})$/))) {
+            t.manual = true;
+            t.goal = +m[1];
+            t.unit = m[2] || '个';
+            if (t.goal < 1 || t.goal > 9999) return bad('计数要在 1 到 9999 之间');
+          } else if ((m = k.match(/^(满|累计|阈值)(\d+)(分钟|分)?$/))) {
             t.threshold = +m[2];
             if (t.threshold < 1 || t.threshold > 999) return bad('「满多少分钟」要在 1 到 999 之间');
           } else if ((m = k.match(/^(每天|每周|目标)?(\d+)次$/))) {
@@ -1544,6 +1558,7 @@
     addStudy,
     settle,
     manualCheck,
+    countUnits,
     completeTemp,
     draw,
     playCost,

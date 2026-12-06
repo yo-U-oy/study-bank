@@ -286,3 +286,34 @@ test('流水修正：按差值改余额；券和零花钱不能扣成负数', ()
   assert.match(L.applyFix(s, { min: 0, tix: 0, yen: 0 }), /一样/);
   assert.match(L.applyFix(s, { min: 1.5, tix: 0, yen: 0 }), /整数/);
 });
+
+test('计数任务：记数量，每满 goal 个算完成一次，最多记到目标', () => {
+  const now = tokyo('2026-12-06T10:00'),
+    s = L.initialState(now);
+  const t = s.tasks[0];
+  Object.assign(t, { manual: true, goal: 20, unit: '个', target: 1 });
+  L.manualCheck(s, t.id, 12);
+  assert.equal(L.countUnits(s, t), 12);
+  assert.equal(L.taskDone(s, t), false);
+  L.manualCheck(s, t.id, 15);
+  assert.equal(L.countUnits(s, t), 20, '最多记到 20');
+  assert.equal(L.taskDone(s, t), true);
+  assert.equal(s.today.rewarded[t.id], true, '算作完成，照常结算每日任务奖励');
+});
+
+test('打勾任务：每次 +1，不受数量影响', () => {
+  const s = L.initialState(Date.now()),
+    t = s.tasks[0];
+  Object.assign(t, { manual: true, target: 2 });
+  L.manualCheck(s, t.id, 50);
+  assert.equal(L.taskCount(s, t), 1);
+});
+
+test('导入：计数20个 / 打勾', () => {
+  const now = tokyo('2026-12-06T10:00'),
+    s = L.initialState(now);
+  const r = L.parseTaskImport('每日｜背单词｜计数20个\n每日｜上课｜打勾', s, now);
+  assert.equal(r.errors.length, 0);
+  assert.deepEqual([r.items[0].manual, r.items[0].goal, r.items[0].unit], [true, 20, '个']);
+  assert.equal(r.items[1].manual, true);
+});

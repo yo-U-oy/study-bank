@@ -199,6 +199,31 @@ const ACT = {
       'study',
       S.tasks.find(x => x.id === el.dataset.id)
     ),
+  'count-open': el => {
+    modal = { type: 'count', id: el.dataset.id };
+    renderLayer();
+    const n = $('#cnt-n');
+    if (n) n.select();
+  },
+  'cnt-quick': el => {
+    $('#cnt-n').value = el.dataset.n;
+  },
+  'cnt-save': () => {
+    const x = S.tasks.find(q => q.id === modal.id),
+      n = Math.round(Number($('#cnt-n').value));
+    if (!x) return closeModal();
+    if (!(n >= 1)) return void ($('#merr').textContent = tt('请填一个大于 0 的数。'));
+    const ev = act(tt('记录：') + x.name + ' +' + n + (x.unit || ''), () => {
+      const e = L.manualCheck(S, x.id, n);
+      logAppend(e);
+      return e;
+    });
+    save();
+    closeModal();
+    render();
+    celebrate(ev);
+    toastUndo(tt('记上了：') + x.name + ' +' + n + (x.unit || ''));
+  },
   check: el => {
     const x = S.tasks.find(q => q.id === el.dataset.id);
     if (!x) return;
@@ -1115,6 +1140,11 @@ document.addEventListener('click', e => {
   if (fn && (S || el.dataset.act === 'create')) fn(el, e);
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 't-how') {
+    taskDraftRead();
+    renderLayer();
+    return;
+  }
   if (e.target.id === 't-mode') {
     const w = $('#t-down-wrap');
     if (w) w.style.display = e.target.value === 'down' ? '' : 'none';

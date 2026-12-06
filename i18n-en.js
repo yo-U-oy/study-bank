@@ -131,7 +131,7 @@ window.I18N_EN = {
 
   // 任务
   '添加任务到「': 'Add task to "', '修改任务': 'Edit task', '名称': 'Name', '计时方式': 'Timer mode', '番茄钟（25 分钟）': 'Pomodoro (25 min)',
-  '倒计时分钟数': 'Countdown minutes', '手动勾选（用于上课这类没法计时的任务）': 'Check off manually (for things like classes that cannot be timed)',
+  '倒计时分钟数': 'Countdown minutes',
   '累计多少分钟算完成一次': 'Minutes needed to count once', '目标次数': 'target', '删除任务': 'Delete task',
   '请给任务起个名字。': 'Please give the task a name.', '修改任务：': 'Edit task: ', '添加任务：': 'Add task: ',
   '」最多放 6 个任务。任务少一点，更容易全部完成。': '" can hold up to 6 tasks. Fewer tasks are easier to finish.',
@@ -348,6 +348,11 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  '计数 ': 'Count ',
+  '怎么记': 'How to track', '计时': 'Timed', '打勾（上课这类没法计时的事）': 'Check off (for things you cannot time, like classes)', '计数（背 20 个单词、做 3 道题）': 'Count (20 words, 3 problems)',
+  '每次完成要多少': 'Amount per completion', '单位': 'Unit', '个、页、道': 'e.g. words, pages', '计数': 'Count', '记录': 'Log',
+  '已经记了 ': 'Logged so far: ', '这次做了多少': 'How many this time', '剩下的 ': 'The rest: ', '记上': 'Log it', '请填一个大于 0 的数。': 'Please enter a number above 0.',
+  '记录：': 'Log: ', '记上了：': 'Logged: ',
   '只改了名字，保存后马上生效。': 'Only the name changed, so it takes effect right away.',
   '没能保存到这台设备（存储空间可能满了）。请先到设置里导出备份。': 'Could not save on this device (storage may be full). Please export a backup in Settings first.',
   '这台设备上的数据：': 'Data on this device: ', '（浏览器一般允许约 5 MB）': ' (browsers usually allow about 5 MB)',

@@ -6,10 +6,10 @@ function openLedger() {
   logChain = logChain
     .then(async () => {
       if (!ledgerKeys) {
-        let keys = [];
-        const all = localLogs();
-        keys = Object.keys(all);
-        for (const k of keys) await loadLog(k);
+        // 整份流水只读一次（以前每一天都重新读一遍整份，用了两年会慢到要等一两秒）
+        const all = localLogs(),
+          keys = Object.keys(all);
+        keys.forEach(k => logCache[k] || cacheLog(k, all[k]));
         if (!keys.includes(today)) keys.push(today);
         ledgerKeys = keys.sort().reverse();
       }

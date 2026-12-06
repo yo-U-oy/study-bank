@@ -271,6 +271,73 @@
     return changed;
   }
 
+  // ---------- 可选的惩罚（2.0.0-beta45 起，默认关闭）----------
+  // settings.penalty = { on, perDaily, perWeekly, capDay, restPerWeek, since }
+  // 每天换日时：前一天每少完成一项每日任务扣 perDaily（一天最多 capDay）；换周时：上周每少完成一项每周任务扣 perWeekly。
+  // 单位：有游戏时间时是分钟（可以扣成欠账，之后的奖励先还账）；只有零花钱时是日元（最多扣到 0）。
+  // 「今天休息」的日子不扣每日任务（每周最多 restPerWeek 天）。打开后的第一次换日只记下起点 since，不扣（打开当天不算）。
+  // 只看 App 里记着的那一天：好几天没打开，中间那些天不会补扣。
+  const PENALTY_DEFAULT = { on: false, perDaily: 10, perWeekly: 30, capDay: 30, restPerWeek: 1 };
+  const PENALTY_DEFAULT_YEN = { perDaily: 30, perWeekly: 100, capDay: 100 };
+  function penaltyCfg(state) {
+    const p = state.settings.penalty;
+    if (!p || !p.on) return { on: false };
+    const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : d);
+    return {
+      on: true,
+      perDaily: num(p.perDaily, PENALTY_DEFAULT.perDaily),
+      perWeekly: num(p.perWeekly, PENALTY_DEFAULT.perWeekly),
+      capDay: num(p.capDay, PENALTY_DEFAULT.capDay),
+      restPerWeek: num(p.restPerWeek, PENALTY_DEFAULT.restPerWeek),
+      since: p.since || null,
+      yen: !!state.settings.noGame,
+    };
+  }
+  // 换日前调用（state.today 还是前一天）。会改 state，返回要记进流水的条目（时间固定在新一天的 4:00，两台设备算出来一样，同步时不会冲突）
+  function applyPenalty(state, now) {
+    const c = penaltyCfg(state),
+      dk = dayKey(now),
+      wk = weekKey(now);
+    if (!c.on || state.today.key === dk) return [];
+    if (!c.since) {
+      state.settings = Object.assign({}, state.settings, { penalty: Object.assign({}, state.settings.penalty, { since: dk }) });
+      return [];
+    }
+    const t = Date.parse(dk + 'T04:00:00+09:00'),
+      ev = [],
+      missed = g => state.tasks.filter(x => x.group === g && isActive(state, x) && !taskDone(state, x)).length;
+    const take = (amount, label) => {
+      if (!(amount > 0)) return;
+      let got = amount;
+      if (c.yen) {
+        got = Math.min(amount, Math.max(0, state.money || 0));
+        if (!got) return;
+        state.money -= got;
+      } else state.bank -= amount;
+      ev.push({ t, a: 0, label, min: c.yen ? 0 : -got, tix: 0, yen: c.yen ? -got : 0 });
+    };
+    if (state.today.key >= c.since && !state.today.rest) {
+      const n = missed('daily');
+      take(Math.min(c.capDay, n * c.perDaily), '惩罚：每日任务少完成 ' + n + ' 项');
+    }
+    if (state.week.key !== wk && state.week.key >= weekKey(Date.parse(c.since + 'T04:00:00+09:00'))) {
+      const n = missed('weekly');
+      take(n * c.perWeekly, '惩罚：每周任务少完成 ' + n + ' 项');
+    }
+    return ev;
+  }
+  // 今天休息：这一天不扣每日任务。每周最多 restPerWeek 天
+  function restLeft(state) {
+    const c = penaltyCfg(state);
+    return c.on ? Math.max(0, c.restPerWeek - (state.week.rests || 0)) : 0;
+  }
+  function takeRest(state) {
+    if (state.today.rest || restLeft(state) <= 0) return false;
+    state.today.rest = true;
+    state.week.rests = (state.week.rests || 0) + 1;
+    return true;
+  }
+
   // ---------- 准备生效的修改（排队）----------
   // 每一条：{ id, at: 'YYYY-MM-DD'（那天 4:00 生效）, type, data, made }
   // type：settings / task-add / task-edit / task-del / sp-add / sp-edit / sp-del。可以排好几条，按日期先后执行
@@ -612,6 +679,10 @@
     const sum = s.pool.reduce((a, b) => a + Number(b.p), 0);
     if (Math.abs(sum - 100) > 1e-9) return '各奖项概率加起来是 ' + sum + '%，需要正好 100%。';
     if (s.noGame && !s.pool.some(t => t.u === 'y' && Number(t.p) > 0)) return '只有零花钱时，奖池里至少要有一档是日元。';
+    if (s.penalty && s.penalty.on)
+      for (const k of ['perDaily', 'perWeekly', 'capDay', 'restPerWeek'])
+        if (!(Number.isInteger(s.penalty[k]) && s.penalty[k] >= 0 && s.penalty[k] <= (k === 'restPerWeek' ? 7 : 100000)))
+          return k === 'restPerWeek' ? '每周休息天数要在 0 到 7 之间。' : '惩罚的数值要是 0 或正整数。';
     if (s.jackpot && s.jackpot.on) {
       const j = s.jackpot;
       if (!Number.isInteger(j.step) || j.step < 0 || j.step > 60) return '累积大奖每抽涨的数量要在 0 到 60 之间。';
@@ -1638,6 +1709,12 @@
     RECOMMEND_NO_GAME_POOL,
     rewardMode,
     NO_GAME_YEN_PER_MIN,
+    penaltyCfg,
+    applyPenalty,
+    restLeft,
+    takeRest,
+    PENALTY_DEFAULT,
+    PENALTY_DEFAULT_YEN,
     withRewardMode,
     moneyCfg,
     moneyPaid,

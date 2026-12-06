@@ -423,3 +423,57 @@ test('累积大奖：传说档的单位换了，以前累积的从 0 开始', ()
   L.draw(s, seq([0.99, 0.99]));
   assert.equal(L.jackpotNow(s), 20, '之后按日元涨');
 });
+
+test('惩罚：默认关着；打开后第一次换日只记起点，之后每少完成一项每日任务扣分钟，一天有上限', () => {
+  const d = k => tokyo(k + 'T05:00');
+  const s = L.initialState(d('2026-12-07'));
+  assert.deepEqual(L.applyPenalty(s, d('2026-12-08')), [], '默认关着');
+  s.settings.penalty = { on: true, perDaily: 10, perWeekly: 30, capDay: 15, restPerWeek: 1 };
+  assert.deepEqual(L.applyPenalty(s, d('2026-12-08')), [], '第一次换日：只记起点');
+  L.rollover(s, d('2026-12-08'));
+  const bank = s.bank;
+  const ev = L.applyPenalty(s, d('2026-12-09')); // 12/8 两项每日任务都没做
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].min, -15, '2 项 × 10 = 20，一天最多 15');
+  assert.equal(s.bank, bank - 15);
+  assert.equal(ev[0].t, Date.parse('2026-12-09T04:00:00+09:00'), '时间固定在新一天 4:00（两台设备算出来一样）');
+});
+
+test('惩罚：今天休息不扣每日任务；做完了不扣；只有零花钱时扣日元、最多扣到 0', () => {
+  const d = k => tokyo(k + 'T05:00');
+  const s = L.initialState(d('2026-12-07'));
+  s.settings.penalty = { on: true, perDaily: 10, perWeekly: 30, capDay: 30, restPerWeek: 1, since: '2026-12-07' };
+  assert.equal(L.takeRest(s), true);
+  assert.equal(L.takeRest(s), false, '每周只能休息 1 天');
+  assert.deepEqual(L.applyPenalty(s, d('2026-12-08')), []);
+  L.rollover(s, d('2026-12-08'));
+  s.tasks
+    .filter(t => t.group === 'daily')
+    .forEach(t => {
+      t.manual = true;
+      L.manualCheck(s, t.id);
+    });
+  assert.deepEqual(L.applyPenalty(s, d('2026-12-09')), [], '都做完了');
+  L.rollover(s, d('2026-12-09'));
+  s.settings = L.withRewardMode(s.settings, 'money');
+  s.settings.penalty = { on: true, perDaily: 30, perWeekly: 100, capDay: 100, restPerWeek: 1, since: '2026-12-07' };
+  s.money = 20;
+  s.tasks
+    .filter(t => t.group === 'daily')
+    .forEach(t => {
+      t.manual = false;
+    });
+  const ev = L.applyPenalty(s, d('2026-12-10'));
+  assert.equal(ev[0].yen, -20, '只有 20 日元：扣到 0');
+  assert.equal(s.money, 0);
+});
+
+test('惩罚：换周时按每周任务扣', () => {
+  const s = L.initialState(tokyo('2026-12-07T05:00')); // 周一
+  s.settings.penalty = { on: true, perDaily: 0, perWeekly: 30, capDay: 0, restPerWeek: 0, since: '2026-12-07' };
+  L.rollover(s, tokyo('2026-12-13T05:00')); // 周日
+  const ev = L.applyPenalty(s, tokyo('2026-12-14T05:00')); // 下周一
+  const w = ev.find(e => /每周任务/.test(e.label));
+  assert.ok(w);
+  assert.equal(w.min, -60, '两项每周任务 × 30');
+});

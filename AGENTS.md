@@ -10,6 +10,7 @@
 **设计原则（改功能时必须遵守）**
 - 以奖励为主。已经拿到的奖励不会过期，不做连续打卡、排行榜，不出现责备性的文字。
 - 唯一的"扣分"是游戏超时会记成欠账（作者自己要求的），之后的奖励先还账。
+- 2.0.0-beta45 起有一个**可选的惩罚**（作者要求加的，默认关闭，见 5「可选的惩罚」）。除此之外不要再加任何会扣东西的规则。
 - 界面有简体中文和英文两种（1.9.0 起），语气温和、直接。**不要使用任何 emoji。**
 - 作者是编程新手。向作者解释时用日常语言，少用术语；需要作者操作时给出一步一步的说明。
 
@@ -154,6 +155,7 @@
 - **不要用旧数据覆盖新数据**：以前因为旧缓存覆盖新数据丢过一次余额。以后做多设备同步时，写入前要先确认远端没有更新的版本（比如 GitHub 的 `sha`）。
 - **同步（1.19.0 起）**：核心是**永远不去覆盖更新的数据**。`ghSync()` 每次先读远端 `data.json`（`ghRemote`，超过 1MB 时改读 blob），再按这个顺序判断（`ghSyncOnce`）：远端没有文件 → 上传；内容和这台一样 → 什么都不做；远端 sha 等于上次同步的 `baseSha` → 这台有新记录就上传，上传一定带上 sha，被别人抢先改过 GitHub 会返回 409/422，这时重新判断，不能硬写；远端变了且这台没有新记录 → 下载并替换（`ghApply`，替换前存 `bank-gh-undo`）；远端变了且这台也有新记录 → 冲突，弹窗让用户选，**不自动合并**。比较用 `syncHash`（键排序后算指纹，忽略 `timer / undo / hist / timerBase / act`）。计时只留在开始它的那台：不上传 `timer`，下载时丢掉远端的 `timer`，这台正在计时就先不下载、也不弹冲突窗。检查的时机：打开 App、从后台切回前台、记账后约 30 秒。远端文件读不懂（`app` 字段不对或不是 JSON）一律不覆盖。新增 state 字段如果是只属于这台设备的（像计时），要加进 `GH_LOCAL_ONLY`。改同步代码后要跑模拟两台设备的测试 `tests/ui_sync.py`（假 GitHub，覆盖首次连接、下载、上传、三种冲突选择、409 抢先写、计时中、大文件、读不懂的文件、旧设置升级）。
 - **每周快照（2.0.0-beta32 起）**：同步结果是 pushed / same / pulled（两边一致）之后调用 `ghSnapshot()`：这一周（`L.weekKey`，周一的日期）还没存过，就把同样的内容（`syncPayload()`）PUT 到 `snapshots/<周一>.json`，不带 sha，所以只会新建，文件已存在时 GitHub 返回 422，当作已经存过。存过的周记在 `bank-gh-sync` 的 `snapWeek`。快照格式和导出备份一样，可以直接「导入备份」。
+- **可选的惩罚（2.0.0-beta45 起，默认关闭）**：`settings.penalty = { on, perDaily, perWeekly, capDay, restPerWeek, since }`。规则在 logic.js 的 `applyPenalty(state, now)`：必须在 `rollover` **之前**调用（app 的 `checkRollover` 里），因为要看前一天的 `state.today`。前一天每少完成一项每日任务扣 `perDaily`（一天最多 `capDay`）；换周时每少完成一项每周任务扣 `perWeekly`。有游戏时间时扣分钟（可以成欠账）；只有零花钱时扣日元（最多扣到 0）。打开后第一次换日只记 `since`，打开当天不算；好几天没打开不补扣；`state.today.rest`（「今天休息」，`L.takeRest`，每周最多 `restPerWeek` 天，次数记在 `state.week.rests`）那天不扣每日任务。流水条目的时间固定为新一天 4:00、操作编号 0（两台设备各自换日算出来完全一样，同步不会冲突），标签「惩罚：每日任务少完成 N 项」。设置在「惩罚（可选）」板块（`penaltySectionHtml / savePenalty`，排队时只排 `{ patch: { penalty } }`）；今天页有一行规则说明和「今天休息」（`penaltyTodayHtml`，不写还剩几项）。想回到没有惩罚的版本：git 分支 `before-penalty-beta43`。测试 `tests/ui_penalty.py`、logic.test.js
 - **数据结构向后兼容**：state 有版本号 `v`（当前 8；第 8 版去掉日历留下的任务 `slots` 和 `today.plan`；第 5 版加入特别任务 `state.specials`，第 6 版把临时任务并入特别任务，第 7 版加入修改排队 `state.scheduled` 和任务的 `startDate / endDate`，去掉了 `pendingSettings`、任务的 `pending / activeFrom / endAt`）。改数据结构时在 `logic.js` 的 `migrate()` 里加升级步骤，不要让旧数据读不出来。
 - **日界线**：东京时间凌晨 4:00 算新的一天，每周从周一开始（`dayKey` / `weekKey`）。
 - **修改都要问生效时间（1.12.0 起）**：改奖励数值 / 奖池、增删改任务、增删改特别任务时，都要显示「什么时候生效？」（`whenHtml` / `readWhen`），选项是立即（默认）、下周一、自选日期。以后的日子用 `L.schedule()` 放进 `state.scheduled` 排队，换日时 `applyScheduled()` 按日期先后执行，可以排多条，设置页「准备生效的修改」可以取消。这是作者要求的：给自己时间适应新规则，防止一时冲动改规则。新增可修改的东西时也要接上这套。2.0.0-beta38 起：修改已有的任务 / 特别任务时，如果变的只有名字（`NAME_FIELD`：`t-name / pg-name / sp-name / sp-n数字`），「什么时候生效」自动藏起来、保存后马上生效（`whenAuto` 在窗口第一次画出来时记下表单的值 `modal.whenSnap`，之后每次输入都比较）。调用 `whenHtml(sel, date, pre, edit)` 时 `edit` 为真才有这个行为；新建、删除、奖励、规则照常问。新加的名字类输入框要加进 `NAME_FIELD`。测试 `tests/ui_when.py`

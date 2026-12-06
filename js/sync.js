@@ -514,7 +514,7 @@ function logAppend(entries, session) {
     .then(async () => {
       const d = await loadLog(k);
       (entries || []).forEach(e => {
-        const o = { t: now, a: aid, label: e.label, min: e.min || 0, tix: e.tix || 0 };
+        const o = { t: e.t || now, a: e.a !== undefined ? e.a : aid, label: e.label, min: e.min || 0, tix: e.tix || 0 };
         if (e.yen) o.yen = e.yen;
         if (e.note) o.note = e.note;
         if (e.fix) o.fix = e.fix;

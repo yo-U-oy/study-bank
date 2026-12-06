@@ -60,6 +60,8 @@
     [/^特别任务：(.*)$/, 'Special task: $1'],
     [/^准时奖：(.*)$/, 'On-time bonus: $1'],
     [/^修正：(.*)$/, 'Correction: $1'],
+    [/^惩罚：每日任务少完成 (\d+) 项$/, 'Penalty: $1 daily task(s) not done'],
+    [/^惩罚：每周任务少完成 (\d+) 项$/, 'Penalty: $1 weekly task(s) not done'],
     [/^心愿：(.*)$/, 'Wish: $1'],
     [/^玩游戏 (\d+) 分钟$/, 'Played $1 min'],
     [/^手动扣除游戏时间$/, 'Manual game time deduction'],

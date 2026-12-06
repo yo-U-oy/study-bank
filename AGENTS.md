@@ -92,6 +92,12 @@
 - 提示气泡（toast）在屏幕下方、底部导航上面（横屏大屏贴底）；有窗口开着时（`#layer` 不为空）挪到上面，不挡按钮
 - 「今天的流水」上面一行「今天拿到：」（`todayGainHtml`，只加拿到的，不写还差多少）；统计页最下面「抽奖记录」（`drawStatsHtml`，从流水标签「抽奖 …（X 赏）」数出来）
 
+## 3.4.7 系统通知（2.0.0-beta34 起）
+- 设置「系统通知」打开后存 localStorage 的 `bank-notify`（只存本机）并请求通知权限。`notify(title, body)` 只在 App 在后台（`document.hidden`）时发，用 Service Worker 的 `showNotification`（没有 SW 时用 `new Notification`）；点通知回到 App（sw.js 的 `notificationclick`）
+- 发通知的地方：`alarmOpen()`（游戏时间用完、超出、借着玩提醒）、游戏时间只剩 10 分钟、倒计时 / 番茄钟到点（`checkTarget`，每次计时只提示一次，前台也会响一下）
+- 限制（要对作者说清楚）：没有推送服务器，所以 App 被系统完全关掉后收不到；iPhone / iPad 要从主屏幕打开（iOS 16.4 以上）。真正的定时推送需要一台服务器（Web Push + VAPID），现在不做
+- 测试 `tests/ui_notify.py`（用假的 Notification 和 `document.hidden`）
+
 ## 3.5 界面文字与翻译（1.9.0 起）
 
 - 新加的界面文字一律写成 `tt('中文')`，并在 `i18n-en.js` 里补上英文。检查漏翻：在页面里设 `window.I18N_MISSING = new Set()`，切到英文点一遍，看里面收集到的片段。

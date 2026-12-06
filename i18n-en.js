@@ -348,6 +348,11 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  '时间到了': 'Time is up', ' · 可以休息一下，也可以继续。': ' · Take a break, or keep going.',
+  '系统通知': 'Notifications', '倒计时到点、游戏时间快用完、借着玩的提醒，在 App 切到后台时也弹系统通知。': 'Show system notifications for countdowns ending, game time running low and borrow reminders, even when the app is in the background.',
+  '限制：只有 App 还开着（切到后台不久）时才有用，完全关掉就收不到；iPhone、iPad 要先「添加到主屏幕」，从主屏幕打开才能用。': 'Limits: only works while the app is still open (recently switched away). If the app is fully closed, nothing arrives. On iPhone and iPad, add it to the Home Screen and open it from there.',
+  '通知被系统关掉了。要用的话，请在手机的「设置」里允许这个 App 发通知。': 'Notifications are blocked. To use them, allow notifications for this app in your device settings.',
+  '不用': 'Off', '打开': 'On', '没有拿到通知权限。': 'Notification permission was not granted.',
   '这一笔': 'This entry',
   '已修正': 'corrected', '改备注或数量': 'Edit note or amount', '数量记错了？修正': 'Wrong amount? Correct it',
   '填上正确的数量（负数是扣掉）。原来那一笔不变，会另记一笔「修正」，余额按差值改。可以撤销。': 'Enter the correct amounts (negative means taken away). The original entry stays; a separate "correction" entry is added and your balance changes by the difference. You can undo it.',

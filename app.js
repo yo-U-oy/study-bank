@@ -1,6 +1,6 @@
 /* 抽卡银行：界面、计时、存储、GitHub 同步 */
 (function () {
-  const APP_VERSION = '2.0.0-beta33'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta34'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const APP_DATE = '2026-12-06';
   const L = window.Logic;
   const $ = s => document.querySelector(s);
@@ -1257,6 +1257,34 @@
       }
     } catch (e) {}
   }
+  // 系统通知（只存本机：localStorage 的 bank-notify）。只在 App 切到后台、但还没被系统关掉时有用；App 完全关掉就收不到
+  const notifyOn = () => {
+    try {
+      return localStorage.getItem('bank-notify') === '1' && 'Notification' in window && Notification.permission === 'granted';
+    } catch (e) {
+      return false;
+    }
+  };
+  function notify(title, body) {
+    if (!notifyOn() || !document.hidden) return; // 在前台时已经有声音和弹窗了
+    const opt = { body: body || '', tag: 'study-bank', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.controller)
+        navigator.serviceWorker.ready.then(r => r.showNotification(title, opt)).catch(() => {});
+      else new Notification(title, opt);
+    } catch (e) {}
+  }
+  // 倒计时 / 番茄钟到点：响一下，提示一次（每次计时只提示一次）
+  let targetDone = null;
+  function checkTarget(now) {
+    const t = S && S.timer;
+    if (!t || t.kind !== 'study' || t.paused || !(t.target > 0) || targetDone === t.began) return;
+    if (L.elapsedSec(t, now) < t.target * 60) return;
+    targetDone = t.began;
+    beep(2);
+    toast(tt('时间到了。可以休息一下，也可以继续。'), 9000);
+    notify(tt('时间到了'), (t.name || '') + tt(' · 可以休息一下，也可以继续。'));
+  }
   function checkRemind(now) {
     const t = S && S.timer;
     if (!t || t.kind !== 'play' || t.paused) return;
@@ -1275,6 +1303,7 @@
       if (leftSec > 0) {
         beep(2);
         toast(tt('游戏时间只剩 ') + Math.max(1, Math.ceil(leftSec / 60)) + tt(' 分钟了。'), 9000);
+        notify(tt('游戏时间只剩 ') + Math.max(1, Math.ceil(leftSec / 60)) + tt(' 分钟了。'));
       }
     }
     if (leftSec <= 0 && !remind.b) {
@@ -1295,6 +1324,7 @@
   let alarmLoop = null;
   function alarmOpen(title, sub) {
     alarmClose(true);
+    notify(title, sub);
     const el = document.createElement('div');
     el.className = 'alarm';
     el.id = 'alarm';
@@ -4543,7 +4573,7 @@
       tt(
         '<button class="btn" data-act="export">导出备份</button><label class="btn" for="importfile" tabindex="0">导入备份</label><input type="file" id="importfile" accept=".json,application/json" hidden></div></section>'
       );
-    h += langHtml() + calmHtml();
+    h += langHtml() + calmHtml() + notifyHtml();
     h += ghSettingsHtml();
     h += creditSectionHtml();
     h +=
@@ -5480,6 +5510,35 @@
       )
       .join('') +
     '</div></section>';
+  function notifyHtml() {
+    if (!('Notification' in window)) return '';
+    const denied = Notification.permission === 'denied';
+    return (
+      '<section class="sec"><h2>' +
+      tt('系统通知') +
+      '</h2><p class="small muted" style="margin:0">' +
+      tt('倒计时到点、游戏时间快用完、借着玩的提醒，在 App 切到后台时也弹系统通知。') +
+      '</p><p class="small muted" style="margin:0">' +
+      tt('限制：只有 App 还开着（切到后台不久）时才有用，完全关掉就收不到；iPhone、iPad 要先「添加到主屏幕」，从主屏幕打开才能用。') +
+      '</p>' +
+      (denied
+        ? '<p class="small" style="margin:0;color:var(--warn)">' +
+          tt('通知被系统关掉了。要用的话，请在手机的「设置」里允许这个 App 发通知。') +
+          '</p>'
+        : '<div class="segctl">' +
+          [
+            ['0', '不用'],
+            ['1', '打开'],
+          ]
+            .map(
+              ([k, l]) =>
+                '<button data-act="notify" data-v="' + k + '" aria-pressed="' + ((k === '1') === notifyOn()) + '">' + tt(l) + '</button>'
+            )
+            .join('') +
+          '</div>') +
+      '</section>'
+    );
+  }
   const langHtml = () =>
     '<section class="sec"><h2>语言 / Language</h2><div class="row"><button class="btn' +
     (window.LANG !== 'en' ? ' primary' : '') +
@@ -6094,6 +6153,19 @@
       toastUndo(tt('已取消这条修改。'));
     },
     export: exportBackup,
+    notify: async el => {
+      const on = el.dataset.v === '1';
+      if (on && Notification.permission !== 'granted') {
+        try {
+          await Notification.requestPermission();
+        } catch (e) {}
+      }
+      try {
+        localStorage.setItem('bank-notify', on && Notification.permission === 'granted' ? '1' : '0');
+      } catch (e) {}
+      renderMain();
+      if (on && Notification.permission !== 'granted') toast(tt('没有拿到通知权限。'));
+    },
     calm: el => {
       const on = el.dataset.v === '1';
       document.documentElement.classList.toggle('calm', on);
@@ -6555,6 +6627,7 @@
       checkLong(now);
       tryCheckpoint(now);
       checkRemind(now);
+      checkTarget(now);
     }
     const m = Math.floor(now / 60000);
     if (m !== lastMin) {
@@ -6571,6 +6644,7 @@
       render();
       checkRemind(Date.now());
       checkLong(Date.now());
+      checkTarget(Date.now());
     }
   });
 

@@ -1,5 +1,5 @@
 // 离线缓存：先用缓存里的文件马上打开，同时在后台取最新版本，下次打开时生效
-const VERSION = '2.0.0-beta33'; // 和 app.js 的 APP_VERSION 保持一致；改了它，手机才会去下载新版
+const VERSION = '2.0.0-beta34'; // 和 app.js 的 APP_VERSION 保持一致；改了它，手机才会去下载新版
 const CACHE = 'study-bank-' + VERSION;
 const SHELL = [
   './',
@@ -29,6 +29,16 @@ self.addEventListener('activate', e => {
       .keys()
       .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
+  );
+});
+// 点系统通知：回到已经开着的 App（没有就打开一个）
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+      for (const c of list) if ('focus' in c) return c.focus();
+      return self.clients.openWindow('./');
+    })
   );
 });
 self.addEventListener('fetch', e => {

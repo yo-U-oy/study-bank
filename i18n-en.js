@@ -348,6 +348,7 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  '每周还会在仓库的 snapshots 文件夹里另存一份快照（只新建，不覆盖）。哪天数据弄错了，可以在 GitHub 上下载那一周的文件，用「导入备份」恢复。': 'Each week a snapshot is also saved in the repo\'s snapshots folder (only created, never overwritten). If your data ever goes wrong, download that week\'s file from GitHub and restore it with "Import backup".',
   '心愿单': 'Wish list', '+ 加一个': '+ Add', '写下想买的东西和价格，零花钱攒够了会告诉你。': 'Write down things you want and their price. You will see when your pocket money is enough.',
   '攒够了': 'Enough saved', '已经攒了 ': 'Saved ', '买了': 'Bought it', '已经买了：': 'Bought: ',
   '加一个心愿': 'Add a wish', '想要什么': 'What do you want', '比如：新耳机': 'e.g. new headphones', '价格（日元）': 'Price (yen)', '加上': 'Add',

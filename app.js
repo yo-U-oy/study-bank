@@ -641,6 +641,11 @@
           : tt('还没有同步过')) +
         '</p>' +
         (c.lastErr ? '<p class="small" style="margin:0;color:var(--warn)">' + esc(c.lastErr) + '</p>' : '') +
+        '<p class="small muted" style="margin:0">' +
+        tt(
+          '每周还会在仓库的 snapshots 文件夹里另存一份快照（只新建，不覆盖）。哪天数据弄错了，可以在 GitHub 上下载那一周的文件，用「导入备份」恢复。'
+        ) +
+        '</p>' +
         tt(
           '<div class="row"><button class="btn" data-act="gh-now">立即同步</button><button class="btn ghost" data-act="gh-off">关闭同步</button></div>'
         ) +

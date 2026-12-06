@@ -66,6 +66,10 @@ async def main():
         await pg.click('[data-act=save-penalty]')
         await next_day(11)
         check((await state())['bank'] == 35, '关掉以后不再扣')
+        # 排到以后生效：「准备生效的修改」里写的是惩罚，不是「奖励数值和奖池」
+        await pg.evaluate("() => { L.schedule(S, '2099-01-05', 'settings', { patch: { penalty: { on: true } } }, Date.now()); save(); render(); }")
+        txt = await pg.evaluate("() => (S.scheduled || []).map(qDesc).join('|')")
+        check('修改惩罚规则' in txt and '奖励数值' not in txt, '排队的惩罚修改写成「修改惩罚规则」 ' + txt)
         check(not errs, '没有报错 ' + ' '.join(errs))
         await b.close()
     sys.exit(1 if fails else 0)

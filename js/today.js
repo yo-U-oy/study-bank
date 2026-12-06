@@ -425,7 +425,12 @@ function qDesc(q) {
     const g = (S.specials || []).find(x => x.id === gid);
     return g ? spName(g) : tt('已删除的特别任务');
   };
-  if (q.type === 'settings') return d.patch && d.patch.credit ? tt('修改借着玩与信用的规则') : tt('修改奖励数值和奖池');
+  if (q.type === 'settings')
+    return d.patch && d.patch.credit
+      ? tt('修改借着玩与信用的规则')
+      : d.patch && d.patch.penalty
+        ? tt(d.patch.penalty.on ? '修改惩罚规则' : '关掉惩罚')
+        : tt('修改奖励数值和奖池');
   if (q.type === 'task-add') {
     const g = L.GROUPS.find(x => x.id === d.group);
     return tt('添加任务：') + d.name + (g ? tt('（') + tt(g.name).trim() + tt('）') : '');

@@ -17,17 +17,42 @@
 
 - 纯 HTML + CSS + JavaScript，**没有框架、没有构建步骤、没有 npm 依赖**。改完文件直接就能运行。
 - 唯一外部资源：Google Fonts（只有数字用的 Cinzel；加载失败会回退到系统字体）。
-- 代码格式（2.0.0-beta26 起）：JS 文件用 Prettier 排版，设置在 `.prettierrc`。改完可以跑 `npx prettier --write app.js logic.js i18n.js sw.js tests/*.js`；这只是排版，不是构建步骤，不跑也能用。`index.html` 里的 CSS 和 `i18n-en.js` 不用 Prettier（保持一行一条规则 / 一行几条词条）。
+- 代码格式（2.0.0-beta26 起）：JS 文件用 Prettier 排版，设置在 `.prettierrc`。改完可以跑 `npx prettier --write js/*.js logic.js i18n.js sw.js tests/*.js`；这只是排版，不是构建步骤，不跑也能用。`index.html` 里的 CSS 和 `i18n-en.js` 不用 Prettier（保持一行一条规则 / 一行几条词条）。
 
 | 文件 | 内容 |
 |---|---|
 | `index.html` | 页面骨架、全部 CSS（2.0 起白底蓝色主题，颜色集中在开头的 CSS 变量里）、PWA 标签、Service Worker 注册与"新版本"提示 |
 | `logic.js` | 纯规则：结算奖励、抽奖、跨日跨周、旧数据升级（`migrate`）。**不碰界面、不碰存储**，可以在 Node 里直接测试 |
-| `app.js` | 界面渲染、按钮事件（`ACT` 对象）、计时器、撤销、统计、闹铃、存储读写、备份导入导出 |
+| `js/*.js` | 界面渲染、按钮事件（`ACT` 对象）、计时器、撤销、统计、闹铃、存储读写、备份导入导出、同步。分成 11 个文件，见下面「代码结构」 |
 | `i18n.js` | 界面语言：`tt('中文')` 在英文模式下把中文片段换成英文；`ttLabel()` 只在提示里翻译流水标签；语言存在 localStorage 的 `bank-lang` |
 | `i18n-en.js` | 英文词典 `window.I18N_EN`，键是中文片段（去掉首尾空格），值是英文 |
 | `sw.js` | Service Worker：离线缓存与更新 |
 | `manifest.webmanifest`、`icons/` | PWA（添加到主屏幕）用的名称和图标 |
+
+## 2.1 代码结构（2.0.0-beta35 起）
+
+原来的 `app.js`（一个大函数，6000 多行）按功能拆成 `js/` 里的 11 个普通脚本，在 `index.html` 里按这个顺序加载：
+
+| 文件 | 内容 |
+|---|---|
+| `js/base.js` | 版本号 `APP_VERSION` / `APP_DATE`、常量、全局状态（`S`、`view`、`modal`……）、格式化、保存 |
+| `js/sync.js` | 同步到 GitHub、写流水 `logAppend` |
+| `js/timer.js` | 启动 `boot`、提示气泡、计时 |
+| `js/undo.js` | 撤销、计时中的检查、提醒和闹铃、系统通知、银行和心愿单 |
+| `js/today.js` | 今天页：日常任务、生效时间、特别任务列表 |
+| `js/special.js` | 长期任务、特别任务的新建 / 修改 / 完成确认（滑动） |
+| `js/draw.js` | 游戏页：抽奖 |
+| `js/records.js` | 流水、流水修正、本周回顾、统计 |
+| `js/settings.js` | 设置页 |
+| `js/modals.js` | 弹出窗口、导入任务、模板 |
+| `js/main.js` | 渲染、按钮事件 `ACT`、拖动排序、最后调用 `boot()` |
+
+**规则（不遵守页面会打不开）**
+- 这些文件没有包在函数里，**共用同一个全局作用域**：一个文件里定义的顶层 `const / let / function`，别的文件都能直接用（和以前在一个大函数里一样）。
+- 顶层名字不能重复（`tests/release.test.js` 会检查）。也不要用浏览器已有的全局名字当顶层名字（如 `name`、`status`、`top`、`location`、`open`、`close`）。
+- 加载时就执行的代码（顶层的 `const x = f()`、立即执行的函数）只能用到**前面文件**或本文件前面已经定义的东西。真正开始运行（`boot()`）在 `main.js` 的最后，那时所有文件都已经加载好，所以函数里面随便互相调用。
+- 新加文件时：加进 `index.html` 的 `<script>` 列表和 `sw.js` 的 `SHELL`（发布检查会对比这两处）。
+- 调试方便：浏览器控制台里可以直接看 `S`、`modal`、`view`。
 
 ## 3. 运行环境与数据
 
@@ -43,7 +68,7 @@
 
 ## 3.3 大屏排版（1.18.0 起）
 
-- 判断大屏：宽度 >= 700px 且高度 >= 600px（`index.html` 的媒体查询和 `app.js` 的 `bigMQ` 用同一个条件；手机横过来高度很小，不算大屏）。宽度 >= 1000px 是横屏排版：左边竖导航（`nav.tabs` 变成竖的），中间 `main`，右边常驻面板 `#side`；700–999px 是竖屏排版：顶部状态栏 `#side` + 底部导航。
+- 判断大屏：宽度 >= 700px 且高度 >= 600px（`index.html` 的媒体查询和 `js/base.js` 的 `bigMQ` 用同一个条件；手机横过来高度很小，不算大屏）。宽度 >= 1000px 是横屏排版：左边竖导航（`nav.tabs` 变成竖的），中间 `main`，右边常驻面板 `#side`；700–999px 是竖屏排版：顶部状态栏 `#side` + 底部导航。
 - `#side` 由 `renderSide()` 生成（`bankHtml`、`runningHtml('runS')`、`daylineHtml`、`recentHtml`），在 `renderMain()` 末尾、每分钟的计时刷新、写入流水后都会刷新。面板里已有的内容，主页面里用 CSS 隐藏（`main .dayline / .running / .bank / .recent`），手机上不隐藏。
 - 面板里的计时时间用 `#runS`，主页面里的用 `#runT`，`updateClock()` 两个都更新；不要让同一个 id 在页面里出现两次。
 - 新加的主页面内容，如果面板里也有，要在大屏的 CSS 里隐藏其中一份；新加的全屏弹层要想一下大屏的尺寸（计时界面用 `--cs` 统一缩放）。
@@ -55,21 +80,21 @@
 大板块用 `foldSection()` 包成可以折叠的 `<details>`，默认收起，打开状态记在 `foldOpen`（只在本次打开页面期间记住）。新增大板块时加进 `viewSettings()` 末尾的列表。
 
 ## 3.4.1 导入任务（1.20.0 起）
-- 解析在 logic.js 的 `parseTaskImport(text, state)`（纯函数）：每行「分组｜名称｜选项……」，返回 items / errors / skipped；界面在 app.js 的 `importHtml` / `importApply`（modal type `import`，两步：输入、预览）
+- 解析在 logic.js 的 `parseTaskImport(text, state)`（纯函数）：每行「分组｜名称｜选项……」，返回 items / errors / skipped；界面在 js/modals.js 的 `importHtml` / `importApply`（modal type `import`，两步：输入、预览）
 - 1.21.0 起分组「特别」也能导入（`parseSpecialLine`，一行一件事，「组名」相同的行合成一组；没写奖励默认 1 券；日期过去的拒绝；同日同名跳过）。进度条类特别任务、临时任务不在内。其余分组：每日、每周各最多 6 个（GROUP_CAP）；同名跳过；看不懂的行不加，并说明原因
 - 给 AI 的说明文字是 `IMPORT_PROMPT`（数据，不经过 tt）。改格式时三处要同步：解析、IMPORT_PROMPT、CHANGELOG
 
 - 2.0.0-beta11 起分组「长期」导入进度型（count 模式）特别任务：`parseLongLine`，结果多一个 `progs` 数组，应用时用 `L.newSpecial(S, spec)`（spec.kind === 'progress'）。格式：长期｜名称｜共N单位｜每M单位K券（或每格K券、每格奖励X分钟）｜截止｜开始｜全部完成奖。默认分 10 格、每格 1 券，最多 60 格。按条目的进度任务还不能导入
 
-- 2.0.0-beta12：长按拖动排序在 app.js 的 `initSort()`（卡片带 `data-sort data-id data-sg`，`sg` 是排序范围：`t-<分组>` 或 `sp-long`）。顺序就是 `S.tasks` / `S.specials` 数组的顺序，`applySort` 只重排这一组可见项占用的位置；长期任务页按数组顺序显示（其它类别仍按日期）。拖动期间不要重画页面（每分钟刷新已避开）。测试：test_sort.py（鼠标）、test_sort_touch.py（CDP 模拟手指）
+- 2.0.0-beta12：长按拖动排序在 js/main.js 的 `initSort()`（卡片带 `data-sort data-id data-sg`，`sg` 是排序范围：`t-<分组>` 或 `sp-long`）。顺序就是 `S.tasks` / `S.specials` 数组的顺序，`applySort` 只重排这一组可见项占用的位置；长期任务页按数组顺序显示（其它类别仍按日期）。拖动期间不要重画页面（每分钟刷新已避开）。测试：test_sort.py（鼠标）、test_sort_touch.py（CDP 模拟手指）
 
 - 2.0.0-beta15 零花钱：奖池每一档可以带 `u: 'y'`（日元，没有 u 就是分钟）；`settings.moneyOn / moneyCapMonth / bankShow`（没有这些字段时按 moneyCfg 的默认值：关闭、3000、both）；状态里 `state.money`（整数日元，不会为负）和 `state.moneyMonth = { key: 'YYYY-MM', paid }`（本月已发，换月自动当 0）。规则在 logic.js 的 `draw`（只在能发的档里按概率重新归一；保底顺序 [1,0,2,3,4]）、`moneyRoom / canDraw / spendMoney / moneyCfg`；打开零花钱时 `readSettings` 套用 `L.RECOMMEND_YEN`。流水条目多一个可选字段 `yen`（正为抽到，负为花掉）。`bankShow` 是显示偏好，立即生效，不走「什么时候生效」，排队的整份设置覆盖时 `applyOne` 会保留它。测试：work/test_money.py。第二步（还没做）：任务直接给钱（「奖励200日元」）和导入格式、AI 提示词里「5 分钟版 / 完整版」
-- 2.0.0-beta14：删掉了 logic.js 里的 `calendarItems / layoutCal / calRange / setPlan / planOf / slotsToday / cleanSlots / nameRange / specialLeft` 等日历函数，以及 app.js 里的 `limitedHtml / limFormHtml / limSave / progNext / progAskText`、index.html 里的日历 CSS。数据里的 `slots` 字段和 `today.plan` 还保留（不动用户数据），只是没有代码读它们；导入时带时间的行只被数一下、提示「已忽略」。更新机制：index.html 末尾的脚本在新版 sw 接管后，`window.appBusy()`（app.js 提供：计时中、有窗口、正在输入）为假时自动 `location.reload()`，否则显示按钮并每 15 秒再试；回到前台时调用 `reg.update()`。测试：work/test_update.py
+- 2.0.0-beta14：删掉了 logic.js 里的 `calendarItems / layoutCal / calRange / setPlan / planOf / slotsToday / cleanSlots / nameRange / specialLeft` 等日历函数，以及当时 app.js 里的 `limitedHtml / limFormHtml / limSave / progNext / progAskText`、index.html 里的日历 CSS。数据里的 `slots` 字段和 `today.plan` 还保留（不动用户数据），只是没有代码读它们；导入时带时间的行只被数一下、提示「已忽略」。更新机制：index.html 末尾的脚本在新版 sw 接管后，`window.appBusy()`（js/main.js 提供：计时中、有窗口、正在输入）为假时自动 `location.reload()`，否则显示按钮并每 15 秒再试；回到前台时调用 `reg.update()`。测试：work/test_update.py
 - 2.0.0-beta13：长期任务计时只记录。点「计时」用的是普通学习计时（`startTimer('study', {rec:true, pg})`），`S.timer.rec` 为真时：`tryCheckpoint` 不发奖，`finishTimer` 走 `L.recordSec`（时间记在条目 `sec` 或按数量任务的 `g.sec`），不调用 `addStudy` / `settle`，所以不进今天的专注时间、不发专注券；结束后回到任务详情。`L.progSec(g)` 是一个任务总用时。`specialVisible` 对进度任务恒为真（做完也继续显示，只能自己删除）
 
-- 2.0.0-beta28：任务模板 `TEMPLATES`（app.js，`importHtml` 上方）就是现成的导入文字，点按钮（`imp-tpl`）追加进输入框，之后照常预览、添加。改导入格式时模板也要跟着改；测试 `tests/ui_templates.py`
+- 2.0.0-beta28：任务模板 `TEMPLATES`（js/modals.js，`importHtml` 上方）就是现成的导入文字，点按钮（`imp-tpl`）追加进输入框，之后照常预览、添加。改导入格式时模板也要跟着改；测试 `tests/ui_templates.py`
 
-- 2.0.0-beta29：本周回顾（app.js 的 `weekStats / reviewHtml / reviewCardHtml`，modal type `review`，`off` 是相对本周的周数）。数据全部从流水算：`sessions` 是专注时长，`entries` 里拿到的券 / 分钟 / 日元、「抽奖 …（X 赏）」、「特别任务：」、「玩游戏 」。周日和周一今天页上有一张卡片，看过那一周就不再显示（localStorage 的 `bank-review-seen`，只存本机）。原则：只写做到的，和上一周比只在变多时写。测试 `tests/ui_review.py`
+- 2.0.0-beta29：本周回顾（js/records.js 的 `weekStats / reviewHtml / reviewCardHtml`，modal type `review`，`off` 是相对本周的周数）。数据全部从流水算：`sessions` 是专注时长，`entries` 里拿到的券 / 分钟 / 日元、「抽奖 …（X 赏）」、「特别任务：」、「玩游戏 」。周日和周一今天页上有一张卡片，看过那一周就不再显示（localStorage 的 `bank-review-seen`，只存本机）。原则：只写做到的，和上一周比只在变多时写。测试 `tests/ui_review.py`
 
 - 2.0.0-beta30：长期任务详情里的「进度记录」（`progTimelineHtml`，折叠的 `<details>`）。数据来自 logic.js 的 `L.progTimeline(g)`：按数量的用 `g.hist`（每次记进度存的 `{ t, to }`），按条目的用每一项的 `doneAt`，按天合计。测试 `tests/ui_progress.py` 和 logic.test.js
 
@@ -78,7 +103,7 @@
 ## 3.4.2 特别任务的难度档位和步骤（1.22.0 起）
 - 档位只是新建、修改窗口里的快捷按钮（`L.TIERS`：小 1、中 2、大 3、BOSS 5 张券），不存进数据，存的还是 min / tix
 - 步骤存在任务项上：`item.steps = [{ name, done, doneDay }]`，没有步骤就没有这个字段。重复类（perDay）的步骤按 doneDay 记，所以每天自动重置。`L.toggleStep`、`L.stepsLeft`（`withSteps` 只在 logic.js 内部用）；`completeSpecial` 在步骤没勾完时直接不发奖
-- 勾步骤不发奖，只有点「完成」才发。改格式时：解析（logic.js）、导入预览和添加（app.js 的 importHtml / importApply）、IMPORT_PROMPT 都要同步
+- 勾步骤不发奖，只有点「完成」才发。改格式时：解析（logic.js）、导入预览和添加（js/modals.js 的 importHtml / importApply）、IMPORT_PROMPT 都要同步
 
 ## 3.4.3 今日限时（1.23.0 起）
 - 限时任务就是普通特别任务加一个组上的 `dueTime: 'HH:MM'`（注意进度类特别任务本来就有 `due` 日期字段，别混用）。`L.isLimited(g)`、`L.dueMs(g)`（0:00 到 3:59 算第二天的凌晨，因为一天从 4 点开始）。不能和每天重复、按间隔天数同时用
@@ -87,7 +112,7 @@
 - 导入：分组「限时」（必须有截止时间）；特别任务行里写「16:00前」「截止16:00」也算
 
 ## 3.4.6 只存在本机的显示偏好（2.0.0-beta25 起）
-- 少一点动画：localStorage 的 `bank-calm`（'1' 打开），index.html 里在第一次画页面前给 `<html>` 加 `calm` 类，CSS `html.calm *` 关掉所有动画和过渡；app.js 用 `calmOn()` 判断，抽奖和特别任务确认的等待时间也缩短。不进 state、不同步
+- 少一点动画：localStorage 的 `bank-calm`（'1' 打开），index.html 里在第一次画页面前给 `<html>` 加 `calm` 类，CSS `html.calm *` 关掉所有动画和过渡；js/ 里用 `calmOn()` 判断，抽奖和特别任务确认的等待时间也缩短。不进 state、不同步
 - 备份提醒：`backupDue()`：开始使用超过 7 天，并且同步成功时间（`bank-gh-sync` 的 `lastOk`）和上次导出时间（`bank-last-export`）都在 7 天以前，就在设置页「备份」板块里写一行。只写提示，不弹窗
 - 提示气泡（toast）在屏幕下方、底部导航上面（横屏大屏贴底）；有窗口开着时（`#layer` 不为空）挪到上面，不挡按钮
 - 「今天的流水」上面一行「今天拿到：」（`todayGainHtml`，只加拿到的，不写还差多少）；统计页最下面「抽奖记录」（`drawStatsHtml`，从流水标签「抽奖 …（X 赏）」数出来）
@@ -103,12 +128,12 @@
 - 新加的界面文字一律写成 `tt('中文')`，并在 `i18n-en.js` 里补上英文。检查漏翻：在页面里设 `window.I18N_MISSING = new Set()`，切到英文点一遍，看里面收集到的片段。
 - **不要翻译数据**：写进流水的标签（`logAppend` 的 `label`、`logic.js` 的 `give()`）、计时记录的名字、用户自己起的任务名，一律保持原样，不包 `tt()`。流水页显示原文；提示气泡里用 `ttLabel()` 翻译。
 - 句子里夹数字时，英文语序不同就用占位符：`tt('第 # 项').replace('#', n)`。
-- `app.js` 里已有局部变量叫 `t` 和 `T`，所以翻译函数叫 `tt`。
+- `js/` 里已有局部变量叫 `t` 和 `T`，所以翻译函数叫 `tt`。
 - 切换语言会重新加载页面（`setLang`）。
 
 ## 4. 发布新版本（每次都要做，不能漏）
 
-1. 改 `app.js` 开头的 `APP_VERSION` 和 `APP_DATE`（两行）。
+1. 改 `js/base.js` 开头的 `APP_VERSION` 和 `APP_DATE`（两行）。
 2. 改 `sw.js` 开头的 `VERSION`，**必须与 `APP_VERSION` 相同**。不改的话，已经安装在主屏幕的 App 不会更新。
 3. 如果新增了需要离线使用的文件，加进 `sw.js` 的 `SHELL` 列表。
 4. 在 `CHANGELOG.md` 最上面写这次改了什么。

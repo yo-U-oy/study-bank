@@ -28,9 +28,11 @@
 |---|---|
 | `index.html` | 页面与样式 |
 | `logic.js` | 奖励规则（不碰界面，可以单独测试） |
-| `app.js` | 界面、计时、存储、备份、GitHub 同步 |
+| `js/` | 界面、计时、存储、备份、GitHub 同步（按功能分成 11 个文件，见 AGENTS.md） |
 | `i18n.js`、`i18n-en.js` | 语言切换与英文词典 |
 | `sw.js`、`manifest.webmanifest`、`icons/` | 离线与"添加到主屏幕" |
+
+| `tests/` | 测试（`sh tests/run.sh`） |
 
 纯 HTML / CSS / JavaScript，没有构建步骤，直接作为静态网站部署即可。版本记录见 [CHANGELOG.md](CHANGELOG.md)，后续计划见 [ROADMAP.md](ROADMAP.md)，给 AI 助手的开发说明见 [AGENTS.md](AGENTS.md)。
 

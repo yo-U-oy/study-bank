@@ -33,6 +33,7 @@ async def main():
         await pg.wait_for_timeout(200)
         row = pg.locator('.entry').filter(has_text='手动扣除游戏时间').filter(has_not_text='修正：')
         await row.locator('[data-act=note-edit]').click()
+        await pg.wait_for_timeout(120)  # 窗口打开 50ms 后会把光标放进备注框，等它放完再填
         await pg.click('.fixbox summary')
         check(await pg.input_value('#fix-min') == '-30', '修正框里填好了原来的数量 -30')
         await pg.fill('#fix-min', '-20')
@@ -43,6 +44,7 @@ async def main():
         check('修正：手动扣除游戏时间' in t, '流水里多了一笔「修正」')
         check('已修正' in t, '原来那一笔标上「已修正」')
         await row.locator('[data-act=note-edit]').click()
+        await pg.wait_for_timeout(120)  # 窗口打开 50ms 后会把光标放进备注框，等它放完再填
         await pg.click('.fixbox summary')
         check(await pg.input_value('#fix-min') == '-20', '再打开时显示修正后的数量 -20')
         await pg.fill('#fix-min', '-20')
@@ -54,6 +56,7 @@ async def main():
         check(await pg.locator('.fixbox').count() == 0, '「修正」那一笔本身不能再修正')
         await pg.click('#layer [data-act=m-close]')
         await row.locator('[data-act=note-edit]').click()
+        await pg.wait_for_timeout(120)  # 窗口打开 50ms 后会把光标放进备注框，等它放完再填
         await pg.click('.fixbox summary')
         await pg.fill('#fix-min', '-10')
         await pg.click('[data-act=m-fix]')

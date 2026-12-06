@@ -48,7 +48,7 @@ function notifyHtml() {
           : html`<div class="segctl">
             ${[
               ['0', '不用'],
-              ['1', '打开'],
+              ['1', '打开通知'],
             ].map(([k, l]) => html`<button data-act="notify" data-v="${k}" aria-pressed="${(k === '1') === notifyOn()}">${tt(l)}</button>`)}
           </div>`
       }

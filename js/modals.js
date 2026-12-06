@@ -216,7 +216,7 @@ const taskHow = (x, per) => (per === 'once' || !x.manual ? 'time' : x.goal > 0 ?
 const howSelHtml = how =>
   String(
     html`<label class="field">${tt('怎么记')}<select id="t-how">${[
-      ['time', '计时'],
+      ['time', '计时（按时间算）'],
       ['check', '打勾（上课这类没法计时的事）'],
       ['count', '计数（背 20 个单词、做 3 道题）'],
     ].map(([k, l]) => html`<option value="${k}"${raw(how === k ? ' selected' : '')}>${tt(l)}</option>`)}</select></label>`

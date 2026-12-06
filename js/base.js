@@ -194,8 +194,7 @@ function saveFailed() {
   setTimeout(() => toast(tt('没能保存到这台设备（存储空间可能满了）。请先到设置里导出备份。'), 15000), 0);
 }
 // 这台设备上本 App 用了多少本地空间。Safari 按 UTF-16 算（每个字 2 个字节），上限约 5 MB，所以按「字数 × 2」估，宁可估多一点
-const STORE_LIMIT = 5 * 1024 * 1024,
-  STORE_WARN = 3.5 * 1024 * 1024;
+const STORE_WARN = 3.5 * 1024 * 1024;
 function storeUsed() {
   let n = 0;
   try {
@@ -214,15 +213,17 @@ function localLogs() {
     return {};
   }
 }
-async function loadLog(k) {
-  if (logCache[k]) return logCache[k];
-  let d = null;
-  d = localLogs()[k] || null;
+// 一天的流水放进缓存（补上缺的 entries / sessions）
+function cacheLog(k, d) {
   d = d || {};
   d.entries = d.entries || [];
   d.sessions = d.sessions || [];
   logCache[k] = d;
   return d;
+}
+async function loadLog(k) {
+  if (logCache[k]) return logCache[k];
+  return cacheLog(k, localLogs()[k] || null);
 }
 async function writeLog(k) {
   const all = localLogs();

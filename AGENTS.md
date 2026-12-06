@@ -16,7 +16,8 @@
 ## 2. 技术栈
 
 - 纯 HTML + CSS + JavaScript，**没有框架、没有构建步骤、没有 npm 依赖**。改完文件直接就能运行。
-- 唯一外部资源：Google Fonts（加载失败会回退到系统字体）。
+- 唯一外部资源：Google Fonts（只有数字用的 Cinzel；加载失败会回退到系统字体）。
+- 代码格式（2.0.0-beta26 起）：JS 文件用 Prettier 排版，设置在 `.prettierrc`。改完可以跑 `npx prettier --write app.js logic.js i18n.js sw.js tests/*.js`；这只是排版，不是构建步骤，不跑也能用。`index.html` 里的 CSS 和 `i18n-en.js` 不用 Prettier（保持一行一条规则 / 一行几条词条）。
 
 | 文件 | 内容 |
 |---|---|
@@ -92,11 +93,12 @@
 
 ## 4. 发布新版本（每次都要做，不能漏）
 
-1. 改 `app.js` 开头的 `APP_VERSION` 和 `APP_DATE`。
+1. 改 `app.js` 开头的 `APP_VERSION` 和 `APP_DATE`（两行）。
 2. 改 `sw.js` 开头的 `VERSION`，**必须与 `APP_VERSION` 相同**。不改的话，已经安装在主屏幕的 App 不会更新。
 3. 如果新增了需要离线使用的文件，加进 `sw.js` 的 `SHELL` 列表。
 4. 在 `CHANGELOG.md` 最上面写这次改了什么。
-5. 版本号规则（作者要求，2026-11-20 起）：**大部分改动只升第三位**（1.16.0 → 1.16.1），包括小功能、排版调整、修正；只有很大的新模块才升第二位。不要让版本号涨太快。
+5. 跑 `sh tests/run.sh`，全部通过再提交。
+6. 版本号规则（作者要求，2026-11-20 起）：**大部分改动只升第三位**（1.16.0 → 1.16.1），包括小功能、排版调整、修正；只有很大的新模块才升第二位。不要让版本号涨太快。
 
 ## 5. 不能破坏的地方
 
@@ -122,11 +124,11 @@
 
 ## 7. 测试
 
-- 规则：`node -e "const L=require('./logic.js'); ..."` 直接调用 `logic.js` 的函数。
-- 界面：用浏览器打开 `index.html`，点"开始使用"后测试。Playwright 的 `page.clock` 可以快进时间测试计时、闹铃和换日。
-- 新用户的界面语言按系统语言决定：测试中文界面时把浏览器 locale 设成 `zh-CN`。特别任务在学习页第二页，测试前可以先设 `localStorage['bank-today-page'] = 'special'`；设置页的板块默认收起。
+- 全部测试：`sh tests/run.sh`（说明见 `tests/README.md`）。规则测试和发布检查只需要 Node：`node --test tests/*.test.js`；界面测试用 Python + Playwright。
+- 改了 logic.js 的规则，就在 `tests/logic.test.js` 里加一条；新功能的界面测试写成 `tests/ui_功能名.py`，`run.sh` 会自动跑。
+- `release.test.js` 会检查两处版本号一致、CHANGELOG 第一条是这一版、`sw.js` 的 `SHELL` 里的文件都存在、英文词典没有用不到的词条（删了界面文字，词典也要删）。
+- 手动测试：Playwright 的 `page.clock` 可以快进时间测试计时、闹铃和换日。新用户的界面语言按系统语言决定：测试中文界面时把浏览器 locale 设成 `zh-CN`。特别任务在学习页第二页（`[data-act=tpage][data-p=special]`）；设置页的板块默认收起。
 - 测试 Service Worker 需要用 `python3 -m http.server` 在 localhost 打开。
-- 发布前确认浏览器控制台没有报错。
 
 ## 8. 路线图（作者的计划）
 

@@ -1,0 +1,226 @@
+// 规则测试：node --test tests/
+// 只测 logic.js（不需要浏览器）。时间都用东京时间写，方便对照「凌晨 4 点换日」。
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const L = require('../logic.js');
+
+const tokyo = s => Date.parse(s + '+09:00'); // tokyo('2026-12-06T10:00') -> 毫秒
+const seq = arr => {
+  let i = 0;
+  return () => arr[i++ % arr.length];
+}; // 固定的“随机数”
+
+test('一天从凌晨 4 点开始，一周从周一开始', () => {
+  assert.equal(L.dayKey(tokyo('2026-12-06T03:59')), '2026-12-05');
+  assert.equal(L.dayKey(tokyo('2026-12-06T04:00')), '2026-12-06');
+  assert.equal(L.weekKey(tokyo('2026-12-07T03:59')), '2026-11-30'); // 周一凌晨还算上周
+  assert.equal(L.weekKey(tokyo('2026-12-07T04:00')), '2026-12-07');
+});
+
+test('新用户：55 分钟、0 张券、一个示例特别任务', () => {
+  const s = L.initialState(tokyo('2026-12-06T10:00'));
+  assert.equal(s.bank, 55);
+  assert.equal(s.tickets, 0);
+  assert.equal(s.specials.length, 1);
+  assert.equal(L.migrate(s), false, '新数据不需要升级');
+});
+
+test('专注 30 分钟：1 张时长券 + 启动奖；重复结算不会多发', () => {
+  const s = L.initialState(tokyo('2026-12-06T10:00'));
+  L.addStudy(s, 't1', 30 * 60);
+  const ev = L.settle(s);
+  assert.equal(s.tickets, 2);
+  assert.equal(ev.length, 2);
+  assert.deepEqual(L.settle(s), []);
+  assert.equal(s.tickets, 2);
+});
+
+test('余额上限：奖励不会超过上限', () => {
+  const s = L.initialState(Date.now());
+  s.settings.bankCapMin = 60;
+  s.bank = 50;
+  s.tickets = 1;
+  const r = L.draw(s, seq([0.0, 0.99])); // 第一档 S（120 分钟），不暴击
+  assert.equal(r.k, 'S');
+  assert.equal(r.got, 10);
+  assert.equal(s.bank, 60);
+});
+
+test('保底：连续 pityN-1 抽没出 A 以上，下一抽必出 A', () => {
+  const s = L.initialState(Date.now());
+  s.tickets = 20;
+  s.settings.bankCapMin = 0;
+  for (let i = 0; i < s.settings.pityN - 1; i++) assert.equal(L.draw(s, seq([0.99, 0.99])).k, 'D');
+  const r = L.draw(s, seq([0.99, 0.99]));
+  assert.equal(r.k, 'A');
+  assert.equal(r.pity, true);
+  assert.equal(s.pity, 0);
+});
+
+test('暴击翻倍', () => {
+  const s = L.initialState(Date.now());
+  s.tickets = 1;
+  s.settings.bankCapMin = 0;
+  const r = L.draw(s, seq([0.99, 0.0])); // D 档 + 暴击
+  assert.equal(r.crit, true);
+  assert.equal(r.got, 20);
+});
+
+test('玩游戏：按 5 分钟取整，余额可以变成负数（欠账）', () => {
+  assert.equal(L.playCost(59, 5), 0);
+  assert.equal(L.playCost(61, 5), 5);
+  assert.equal(L.playCost(11 * 60, 5), 15);
+  const s = L.initialState(Date.now());
+  s.bank = 10;
+  L.spend(s, 30);
+  assert.equal(s.bank, -20);
+});
+
+test('信用：信用很差时不能借，有余额时不受影响', () => {
+  const s = L.initialState(Date.now());
+  s.bank = -10;
+  s.credit.score = 10;
+  assert.equal(L.canBorrow(s).ok, false);
+  s.credit.score = 90;
+  assert.equal(L.canBorrow(s).ok, true);
+});
+
+test('换日：今天的进度清零，排队的修改到日子才生效', () => {
+  const d1 = tokyo('2026-12-06T10:00'),
+    s = L.initialState(d1);
+  L.addStudy(s, 't1', 600);
+  L.schedule(s, '2026-12-08', 'task-add', { name: '新任务', group: 'daily' }, d1);
+  assert.equal(L.rollover(s, tokyo('2026-12-07T05:00')), true);
+  assert.equal(s.today.totalSec, 0);
+  assert.equal(
+    s.tasks.some(t => t.name === '新任务'),
+    false
+  );
+  L.rollover(s, tokyo('2026-12-08T04:00'));
+  assert.equal(
+    s.tasks.some(t => t.name === '新任务'),
+    true
+  );
+  assert.equal(s.scheduled.length, 0);
+});
+
+test('特别任务：完成发奖，不能重复完成；步骤没勾完不能完成', () => {
+  const now = tokyo('2026-12-06T10:00'),
+    s = L.initialState(now);
+  const g = L.newSpecial(
+    s,
+    {
+      name: '组',
+      bonusTix: 2,
+      items: [
+        { name: 'A', tix: 1, steps: ['一', '二'] },
+        { name: 'B', tix: 1 },
+      ],
+    },
+    now
+  );
+  const [a, b] = g.items;
+  assert.deepEqual(L.completeSpecial(s, g.id, a.id, now), [], '步骤没勾完');
+  L.toggleStep(s, g.id, a.id, 0, now);
+  L.toggleStep(s, g.id, a.id, 1, now);
+  assert.equal(L.completeSpecial(s, g.id, a.id, now).length, 1);
+  assert.deepEqual(L.completeSpecial(s, g.id, a.id, now), [], '不能重复完成');
+  const ev = L.completeSpecial(s, g.id, b.id, now);
+  assert.equal(ev.length, 2, '最后一项带上全部完成奖');
+  assert.equal(s.tickets, 4);
+});
+
+test('每天重复的特别任务：第二天可以再完成', () => {
+  const d1 = tokyo('2026-12-06T10:00'),
+    s = L.initialState(d1);
+  const g = L.newSpecial(s, { repeat: 'daily', items: [{ name: '散步', tix: 1 }] }, d1);
+  L.completeSpecial(s, g.id, g.items[0].id, d1);
+  assert.deepEqual(L.completeSpecial(s, g.id, g.items[0].id, d1), []);
+  assert.equal(L.completeSpecial(s, g.id, g.items[0].id, tokyo('2026-12-07T10:00')).length, 1);
+});
+
+test('限时任务：截止前完成多 1 张准时奖，过了也能完成', () => {
+  const now = tokyo('2026-12-06T10:00'),
+    s = L.initialState(now);
+  const g1 = L.newSpecial(s, { dueTime: '16:00', items: [{ name: '交作业', tix: 1 }] }, now);
+  assert.equal(L.completeSpecial(s, g1.id, g1.items[0].id, tokyo('2026-12-06T15:59')).length, 2);
+  const g2 = L.newSpecial(s, { dueTime: '16:00', items: [{ name: '寄信', tix: 1 }] }, now);
+  assert.equal(L.completeSpecial(s, g2.id, g2.items[0].id, tokyo('2026-12-06T16:30')).length, 1);
+});
+
+test('长期任务：按格子发奖，只能往前，全部完成发额外奖励', () => {
+  const now = Date.now(),
+    s = L.initialState(now);
+  const g = L.newSpecial(s, { kind: 'progress', mode: 'count', name: '读书', total: 100, step: 10, stepTix: 1, bonusTix: 3 }, now);
+  L.progressAdvance(s, g.id, 35, now);
+  assert.equal(s.tickets, 3);
+  assert.deepEqual(L.progressAdvance(s, g.id, 20, now), [], '不能往回');
+  L.progressAdvance(s, g.id, 100, now);
+  assert.equal(s.tickets, 10 + 3);
+  assert.equal(L.progDone(g), true);
+});
+
+test('零花钱：每月上限用完就只抽到游戏时间的档', () => {
+  const s = L.initialState(Date.now());
+  s.settings.moneyOn = true;
+  s.settings.moneyCapMonth = 100;
+  s.settings.bankCapMin = 0;
+  s.settings.pool[0] = { k: 'S', p: 100, m: 300, u: 'y' };
+  s.settings.pool.slice(1).forEach(t => {
+    t.p = 0;
+  });
+  s.settings.pool[4].p = 0;
+  s.tickets = 2;
+  const r = L.draw(s, seq([0.1, 0.99]));
+  assert.equal(r.unit, 'y');
+  assert.equal(r.got, 100, '被上限截住');
+  assert.equal(L.moneyRoom(s), 0);
+  assert.equal(L.canDraw(s), false, '别的档概率都是 0，钱也发满了');
+});
+
+test('设置检查：概率加起来要正好 100%', () => {
+  const st = L.defaultSettings();
+  assert.equal(L.settingsError(st), null);
+  st.pool[0].p = 3;
+  assert.match(L.settingsError(st), /100%/);
+});
+
+test('旧数据（第 4 版）能升级到现在的版本', () => {
+  const s = L.initialState(Date.now());
+  s.v = 4;
+  delete s.specials;
+  delete s.scheduled;
+  s.tasks.push({ id: 't9', name: '临时', group: 'temp', mode: 'up', target: 1, threshold: 10, totalSec: 0 });
+  assert.equal(L.migrate(s), true);
+  assert.ok(Array.isArray(s.specials));
+  assert.ok(Array.isArray(s.scheduled));
+  assert.equal(
+    s.tasks.some(t => t.group === 'temp'),
+    false,
+    '临时任务并入特别任务'
+  );
+  assert.equal(L.migrate(s), false, '升级过的不会再升级');
+});
+
+test('导入：四种分组都能认出来，看不懂的行说明原因', () => {
+  const now = tokyo('2026-12-06T10:00'),
+    s = L.initialState(now);
+  const r = L.parseTaskImport(
+    [
+      '每日｜背单词｜满20分钟',
+      '特别｜交作业｜奖励2券｜16:00前',
+      '长期｜读书｜共300页｜每30页1券',
+      '安排｜背单词｜9:00-10:30',
+      '乱写｜什么',
+    ].join('\n'),
+    s,
+    now
+  );
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].threshold, 20);
+  assert.equal(r.specials.length, 1);
+  assert.equal(r.specials[0].dueTime, '16:00');
+  assert.equal(r.progs.length, 1);
+  assert.equal(r.plans.length, 1, '带时间的安排只数一下');
+  assert.equal(r.errors.length, 1);
+});

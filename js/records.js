@@ -134,13 +134,27 @@ function reviewWeek(now) {
   const dow = (new Date(kms(L.dayKey(now))).getUTCDay() + 6) % 7; // 0 = 周一
   return dow === 6 ? L.weekKey(now) : dow === 0 ? kadd(L.weekKey(now), -7) : null;
 }
+// 这一周有没有可以回顾的东西（专注过、或者拿到过券），没有就不放卡片。每周只算一次
+const weekData = {};
+function weekHasData(wk) {
+  if (!(wk in weekData)) {
+    const logs = localLogs();
+    let any = false;
+    for (let i = 0; i < 7 && !any; i++) {
+      const d = logs[kadd(wk, i)];
+      any = !!d && ((d.sessions || []).length > 0 || (d.entries || []).some(e => e.tix > 0 || /^抽奖 /.test(e.label)));
+    }
+    weekData[wk] = any;
+  }
+  return weekData[wk];
+}
 function reviewCardHtml(now) {
   const wk = reviewWeek(now);
   let seen = '';
   try {
     seen = localStorage.getItem('bank-review-seen') || '';
   } catch (e) {}
-  if (!wk || seen === wk) return '';
+  if (!wk || seen === wk || !weekHasData(wk)) return '';
   return String(
     html`<section class="sec reviewcard">
       <div class="row spread">

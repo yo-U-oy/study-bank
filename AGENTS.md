@@ -96,7 +96,7 @@
 
 - 2.0.0-beta28：任务模板 `TEMPLATES`（js/modals.js，`importHtml` 上方）就是现成的导入文字，点按钮（`imp-tpl`）追加进输入框，之后照常预览、添加。改导入格式时模板也要跟着改；测试 `tests/ui_templates.py`
 
-- 2.0.0-beta29：本周回顾（js/records.js 的 `weekStats / reviewHtml / reviewCardHtml`，modal type `review`，`off` 是相对本周的周数）。数据全部从流水算：`sessions` 是专注时长，`entries` 里拿到的券 / 分钟 / 日元、「抽奖 …（X 赏）」、「特别任务：」、「玩游戏 」。周日和周一今天页上有一张卡片，看过那一周就不再显示（localStorage 的 `bank-review-seen`，只存本机）。原则：只写做到的，和上一周比只在变多时写。测试 `tests/ui_review.py`
+- 2.0.0-beta29：本周回顾（js/records.js 的 `weekStats / reviewHtml / reviewCardHtml`，modal type `review`，`off` 是相对本周的周数）。数据全部从流水算：`sessions` 是专注时长，`entries` 里拿到的券 / 分钟 / 日元、「抽奖 …（X 赏）」、「特别任务：」、「玩游戏 」。周日和周一今天页上有一张卡片（那一周专注过或拿到过券才放，`weekHasData`），看过那一周就不再显示（localStorage 的 `bank-review-seen`，只存本机）。原则：只写做到的，和上一周比只在变多时写。测试 `tests/ui_review.py`
 
 - 2.0.0-beta30：长期任务详情里的「进度记录」（`progTimelineHtml`，折叠的 `<details>`）。数据来自 logic.js 的 `L.progTimeline(g)`：按数量的用 `g.hist`（每次记进度存的 `{ t, to }`），按条目的用每一项的 `doneAt`，按天合计。测试 `tests/ui_progress.py` 和 logic.test.js
 

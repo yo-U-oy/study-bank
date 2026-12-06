@@ -778,6 +778,32 @@
       .sort()
       .map(day => ({ day, n: by[day] }));
   }
+  // ---------- 心愿单（零花钱）：想买的东西和价格，攒够了就能「买了」（从零花钱里扣，记进流水）----------
+  const WISH_MAX = 20;
+  function addWish(state, name, price) {
+    name = String(name || '')
+      .trim()
+      .slice(0, 40);
+    price = Math.round(Number(price));
+    if (!name || !(price > 0)) return null;
+    if (!Array.isArray(state.wishes)) state.wishes = [];
+    if (state.wishes.filter(w => !w.doneAt).length >= WISH_MAX) return null;
+    state.seq = (state.seq || 0) + 1;
+    const w = { id: 'w' + state.seq, name, price, doneAt: null };
+    state.wishes.push(w);
+    return w;
+  }
+  function removeWish(state, id) {
+    state.wishes = (state.wishes || []).filter(w => w.id !== id);
+  }
+  // 买了：钱够才扣，返回扣掉的日元（不够返回 0，什么都不改）
+  function buyWish(state, id, now) {
+    const w = (state.wishes || []).find(x => x.id === id);
+    if (!w || w.doneAt || (state.money || 0) < w.price) return 0;
+    const a = spendMoney(state, w.price);
+    w.doneAt = now;
+    return a;
+  }
   function progFinish(state, g, ev, now) {
     if (!progDone(g) || g.doneAt) return;
     g.doneAt = now;
@@ -1535,6 +1561,9 @@
     progressAdvance,
     progressTick,
     progTimeline,
+    addWish,
+    removeWish,
+    buyWish,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Logic = api;

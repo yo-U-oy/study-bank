@@ -1,6 +1,6 @@
 /* 抽卡银行：界面、计时、存储、GitHub 同步 */
 (function () {
-  const APP_VERSION = '2.0.0-beta30'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta31'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const APP_DATE = '2026-12-06';
   const L = window.Logic;
   const $ = s => document.querySelector(s);
@@ -1351,6 +1351,50 @@
   function banners() {
     let h = '';
     return h;
+  }
+  // 心愿单：只在打开零花钱时显示。做完的（买了的）只留最近 3 个
+  function wishHtml() {
+    if (!L.moneyCfg(S).on) return '';
+    const list = S.wishes || [],
+      open = list.filter(w => !w.doneAt),
+      done = list
+        .filter(w => w.doneAt)
+        .slice(-3)
+        .reverse(),
+      have = S.money || 0;
+    let h =
+      '<section class="sec wishes"><div class="row spread"><h2>' +
+      tt('心愿单') +
+      '</h2><button class="btn sm" data-act="wish-open">' +
+      tt('+ 加一个') +
+      '</button></div>';
+    if (!open.length && !done.length)
+      h += '<p class="small muted" style="margin:0">' + tt('写下想买的东西和价格，零花钱攒够了会告诉你。') + '</p>';
+    open.forEach(w => {
+      const pct = Math.min(100, Math.floor((have / w.price) * 100)),
+        ok = have >= w.price;
+      h +=
+        '<div class="wish' +
+        (ok ? ' ok' : '') +
+        '"><div class="row spread"><b>' +
+        esc(w.name) +
+        '</b><span class="num small">' +
+        yen(w.price) +
+        '</span></div><div class="progbar"><span style="width:' +
+        pct +
+        '%"></span></div><div class="row spread small"><span class="muted">' +
+        (ok ? tt('攒够了') : tt('已经攒了 ') + pct + '%') +
+        '</span><span class="row" style="gap:6px">' +
+        (ok ? '<button class="btn sm primary" data-act="wish-buy" data-id="' + w.id + '">' + tt('买了') + '</button>' : '') +
+        '<button class="btn sm ghost" data-act="wish-del" data-id="' +
+        w.id +
+        '">' +
+        tt('删除') +
+        '</button></span></div></div>';
+    });
+    if (done.length)
+      h += '<p class="small muted" style="margin:0">' + tt('已经买了：') + done.map(w => esc(w.name)).join(tt('、')) + '</p>';
+    return h + '</section>';
   }
   function bankHtml() {
     const t = S.timer,
@@ -3480,6 +3524,7 @@
         : '') +
       (S.tickets ? '' : tt('<p class="small" style="margin:0">没有券了。开始专注 ') + s.startMin + tt(' 分钟就能拿到今天的第一张。</p>')) +
       '</section>';
+    h += wishHtml();
     h += recentHtml();
     h +=
       tt(
@@ -4841,6 +4886,16 @@
           '"></label><p class="small muted" style="margin:0">留空再保存，就是删掉备注。</p><div class="row"><button class="btn primary" data-act="m-note">保存</button><button class="btn ghost" data-act="m-close">取消</button></div>'
         );
     else if (m.type === 'review') b = reviewHtml(m.off || 0);
+    else if (m.type === 'wish')
+      b =
+        tt('<h3>加一个心愿</h3>') +
+        tt('<label class="field">想要什么<input type="text" id="wish-name" maxlength="40" placeholder="比如：新耳机"></label>') +
+        tt('<label class="field">价格（日元）<input type="number" inputmode="numeric" min="1" id="wish-price"></label>') +
+        '<p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="wish-save">' +
+        tt('加上') +
+        '</button><button class="btn ghost" data-act="m-close">' +
+        tt('取消') +
+        '</button></div>';
     else if (m.type === 'spend')
       b =
         tt('<h3>花掉零花钱</h3><p class="muted small" style="margin:0">现在有 ') +
@@ -5577,6 +5632,50 @@
       save();
       closeModal();
       toast(tt('已花掉 ') + yen(got) + tt('。现在还有 ') + yen(S.money || 0) + tt('。'));
+    },
+    'wish-open': () => {
+      modal = { type: 'wish' };
+      renderLayer();
+      const n = $('#wish-name');
+      if (n) n.focus();
+    },
+    'wish-save': () => {
+      const name = $('#wish-name').value,
+        price = $('#wish-price').value;
+      if (!String(name).trim()) return void ($('#merr').textContent = tt('请写想要什么。'));
+      if (!(Math.round(Number(price)) > 0)) return void ($('#merr').textContent = tt('请输入大于 0 的价格。'));
+      if (!L.addWish(S, name, price)) return void ($('#merr').textContent = tt('心愿单最多 20 个。'));
+      save();
+      closeModal();
+      renderMain();
+    },
+    'wish-del': el => {
+      const w = (S.wishes || []).find(x => x.id === el.dataset.id);
+      if (!w) return;
+      confirmBox(tt('删除这个心愿？'), esc(w.name) + ' · ' + yen(w.price), tt('删除'), () => {
+        L.removeWish(S, w.id);
+        save();
+        renderMain();
+      });
+    },
+    'wish-buy': el => {
+      const w = (S.wishes || []).find(x => x.id === el.dataset.id);
+      if (!w) return;
+      confirmBox(
+        tt('买了「') + esc(w.name) + tt('」？'),
+        tt('会从零花钱里扣掉 ') + yen(w.price) + tt('，记进流水。可以撤销。'),
+        tt('买了'),
+        () => {
+          const got = act(tt('心愿：') + w.name, () => {
+            const a = L.buyWish(S, w.id, Date.now());
+            if (a) logAppend([{ label: '心愿：' + w.name, min: 0, tix: 0, yen: -a }]);
+            return a;
+          });
+          save();
+          renderMain();
+          if (got) toastUndo(tt('恭喜！花掉 ') + yen(got) + tt('，现在还有 ') + yen(S.money || 0) + tt('。'));
+        }
+      );
     },
     deduct: () => {
       modal = { type: 'deduct' };

@@ -348,6 +348,12 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  '心愿单': 'Wish list', '+ 加一个': '+ Add', '写下想买的东西和价格，零花钱攒够了会告诉你。': 'Write down things you want and their price. You will see when your pocket money is enough.',
+  '攒够了': 'Enough saved', '已经攒了 ': 'Saved ', '买了': 'Bought it', '已经买了：': 'Bought: ',
+  '加一个心愿': 'Add a wish', '想要什么': 'What do you want', '比如：新耳机': 'e.g. new headphones', '价格（日元）': 'Price (yen)', '加上': 'Add',
+  '请写想要什么。': 'Please write what you want.', '请输入大于 0 的价格。': 'Please enter a price above 0.', '心愿单最多 20 个。': 'The wish list holds up to 20 items.',
+  '删除这个心愿？': 'Delete this wish?', '买了「': 'Bought "', '」？': '"?', '会从零花钱里扣掉 ': 'This takes ', '，记进流水。可以撤销。': ' from your pocket money and logs it. You can undo it.',
+  '心愿：': 'Wish: ', '恭喜！花掉 ': 'Congrats! Spent ', '，现在还有 ': ', left: ',
   '进度记录': 'Progress log', ' 天）': ' days)', ' 项': ' items',
   '这一周的回顾准备好了。': 'Your weekly review is ready.', '看看': 'Open',
   '专注': 'Focus', '抽奖': 'Draws', '本周回顾': 'This week', '回顾': 'Review', '这一周还没有记录。': 'Nothing recorded this week yet.',

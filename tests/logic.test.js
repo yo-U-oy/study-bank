@@ -255,3 +255,20 @@ test('长期任务的进度记录：按天合计推进了多少', () => {
   L.progressTick(s, h.id, h.items[0].id, tokyo('2026-12-02T10:00'));
   assert.deepEqual(L.progTimeline(h), [{ day: '2026-12-02', n: 1 }]);
 });
+
+test('心愿单：钱够才能买，买了从零花钱里扣', () => {
+  const s = L.initialState(Date.now());
+  s.money = 500;
+  const w = L.addWish(s, '耳机', 800);
+  assert.ok(w);
+  assert.equal(L.addWish(s, '', 100), null, '没写名字');
+  assert.equal(L.addWish(s, '书', 0), null, '价格要大于 0');
+  assert.equal(L.buyWish(s, w.id, Date.now()), 0, '钱不够');
+  assert.equal(s.money, 500);
+  s.money = 1000;
+  assert.equal(L.buyWish(s, w.id, Date.now()), 800);
+  assert.equal(s.money, 200);
+  assert.equal(L.buyWish(s, w.id, Date.now()), 0, '不能买两次');
+  L.removeWish(s, w.id);
+  assert.equal(s.wishes.length, 0);
+});

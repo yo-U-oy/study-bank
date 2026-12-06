@@ -18,6 +18,8 @@ const FIELDS = [
   ['critPct', tt('暴击概率 %')],
   ['roundTo', tt('游戏扣时取整分钟')],
 ];
+// 和游戏时间有关的数值：只有零花钱（不玩游戏）时不显示
+const GAME_FIELDS = ['segReward', 'bankCapMin', 'dailyAllMin', 'weeklyAllMin', 'roundTo'];
 // 设置页按用途分组显示，每项一行：左边说明，右边输入框
 const FIELD_GROUPS = [
   [tt('专注时长'), ['segMin', 'segReward', 'segTickets', 'segCap']],
@@ -33,9 +35,12 @@ const fieldsHtml = cur =>
       '</h3>' +
       keys
         .map(k => {
-          const f = FIELDS.find(x => x[0] === k);
+          const f = FIELDS.find(x => x[0] === k),
+            hide = cur.noGame && GAME_FIELDS.includes(k); // 只有零花钱时，和游戏时间有关的项不显示（照样保存原来的值）
           return (
-            '<label class="setrow"><span>' +
+            '<label class="setrow"' +
+            (hide ? ' hidden' : '') +
+            '><span>' +
             f[1] +
             '</span><input type="number" inputmode="decimal" min="0" step="any" id="set-' +
             k +
@@ -60,6 +65,21 @@ function jackpotSetHtml(cur) {
   return String(html`<label class="check"><input type="checkbox" id="set-jp-on"${raw(j.on ? ' checked' : '')}>${tt('累积大奖：每抽一次没中')} ${rName('S')}${tt('，它就涨一点；抽中后回到原来的数量')}</label>
     <div class="grid2"><label class="field">${tt('每抽涨多少分钟（日元档 ×10 日元）')}<input type="number" inputmode="numeric" min="0" max="60" id="set-jp-step" value="${j.step}"></label>
     <label class="field">${tt('最多涨到原来的几倍')}<input type="number" inputmode="decimal" min="1" max="5" step="0.5" id="set-jp-max" value="${j.maxX}"></label></div>`);
+}
+// 奖励方式三选一。换了方式，保存时奖池换成那种方式的推荐奖池（照常问什么时候生效）
+function modeHtml(cur) {
+  const now = L.rewardMode(cur),
+    opts = [
+      ['time', '只有游戏时间', '抽到的都是游戏时间。'],
+      ['mix', '游戏时间 + 零花钱', '大部分是游戏时间，传说是日元，约 30 抽一次。'],
+      ['money', '只有零花钱（不玩游戏）', '抽到的全是日元，界面上不出现游戏时间。'],
+    ];
+  return String(html`<fieldset class="modepick"><legend>${tt('奖励方式')}</legend>
+    ${opts.map(
+      ([k, l, d]) => html`<label class="check"><input type="radio" name="set-mode" value="${k}"${raw(now === k ? ' checked' : '')}>
+        <span>${tt(l)}<br><span class="small muted">${tt(d)}</span></span></label>`
+    )}
+    <p class="small muted" style="margin:0">${tt('换了方式，点「保存设置」后奖池会换成那种方式的推荐数值，之后还能再改。')}</p></fieldset>`);
 }
 function viewSettings() {
   const cur = S.settings,
@@ -93,11 +113,7 @@ function viewSettings() {
     mrow = mc.on ? ' y' : '';
   h +=
     tt('<section class="sec"><h2>奖池</h2>') +
-    '<label class="check"><input type="checkbox" id="set-moneyOn"' +
-    (mc.on ? ' checked' : '') +
-    '>' +
-    tt('开启零花钱（奖池里可以有日元的奖）') +
-    '</label>' +
+    modeHtml(cur) +
     (mc.on
       ? '<label class="setrow"><span>' +
         tt('每月最多发（日元，0 为不限）') +
@@ -106,18 +122,7 @@ function viewSettings() {
         '"></label><p class="small muted" style="margin:0">' +
         tt('这个月已经发出 ') +
         yen(L.moneyPaid(S)) +
-        tt('。到了上限就只会抽到游戏时间的奖。') +
-        '</p>'
-      : tt(
-          '<p class="small muted" style="margin:0">打开后，奖池换成推荐的零花钱奖池：只有传说是日元的奖，平均约 30 抽一次（之后可以再改）。每月有发放上限，防止花得太多。</p>'
-        )) +
-    (mc.on
-      ? '<div class="row"><button class="btn sm" data-act="pool-allmoney">' +
-        tt('全部换成零花钱（不玩游戏）') +
-        '</button></div><p class="small muted" style="margin:0">' +
-        tt(
-          '不玩游戏的话，可以把五档都换成日元：D 30、C 50、B 100、A 300、S 1000，之后每档还能再改。想让银行只显示零花钱，在下面「银行显示」里选。'
-        ) +
+        (mc.noGame ? tt('。到了上限就先不能抽，抽奖券会一直留着，下个月再抽。') : tt('。到了上限就只会抽到游戏时间的奖。')) +
         '</p>'
       : '') +
     '<div class="inline' +
@@ -174,14 +179,14 @@ function viewSettings() {
       .join('') +
     (mc.on
       ? String(html`<div class="row"><button class="btn sm" data-act="pool-recommend">${tt('填入推荐的零花钱奖池')}</button>
-          <span class="small muted">${tt('只有传说是日元，约 30 抽一次；填好后还要点「保存设置」')}</span></div>`)
+          <span class="small muted">${mc.noGame ? tt('五档都是日元；填好后还要点「保存设置」') : tt('只有传说是日元，约 30 抽一次；填好后还要点「保存设置」')}</span></div>`)
       : '') +
     jackpotSetHtml(cur) +
     whenHtml() +
     tt(
       '<p class="small" id="seterr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="save-settings">保存设置</button><button class="btn ghost" data-act="reset-settings">填回默认值</button></div></section>'
     );
-  if (mc.on)
+  if (mc.on && !mc.noGame)
     h +=
       '<section class="sec"><h2>' +
       tt('银行显示') +
@@ -215,7 +220,7 @@ function viewSettings() {
     '</section>';
   h += termsHtml() + langHtml() + calmHtml() + notifyHtml();
   h += ghSettingsHtml();
-  h += creditSectionHtml();
+  if (!L.moneyCfg(S).noGame) h += creditSectionHtml(); // 不玩游戏就没有借着玩
   h +=
     tt('<section class="sec"><h2>关于</h2><p style="margin:0"><b class="num" style="color:var(--brass-hi)">版本 ') +
     APP_VERSION +
@@ -432,7 +437,9 @@ function readSettings() {
     return o;
   });
   const cur = S.settings,
-    on = $('#set-moneyOn') ? $('#set-moneyOn').checked : !!cur.moneyOn;
+    pick = document.querySelector('input[name="set-mode"]:checked'),
+    mode = pick ? pick.value : L.rewardMode(cur),
+    on = mode !== 'time';
   if (!on) {
     // 零花钱关着时奖池里不该留日元档：没改过数量的换回默认的分钟数，改过的就当成分钟
     const dp = L.defaultSettings().pool;
@@ -445,11 +452,8 @@ function readSettings() {
   }
   if ($('#set-jp-on'))
     s.jackpot = { on: $('#set-jp-on').checked, step: Math.round(Number($('#set-jp-step').value)), maxX: Number($('#set-jp-max').value) };
-  if (on || cur.moneyOn !== undefined) s.moneyOn = on;
   if ($('#set-moneyCap')) s.moneyCapMonth = $('#set-moneyCap').value === '' ? NaN : Math.round(Number($('#set-moneyCap').value));
-  else if (on && s.moneyCapMonth == null) s.moneyCapMonth = 3000;
-  if (on && !cur.moneyOn && !s.pool.some(x => x.u === 'y')) s.pool = clone(L.RECOMMEND_MONEY_POOL); // 刚打开零花钱：套用推荐奖池
-  return s;
+  return mode === L.rewardMode(cur) ? s : L.withRewardMode(s, mode); // 换了奖励方式：套用那种方式的推荐奖池
 }
 function saveSettings() {
   const s = readSettings(),

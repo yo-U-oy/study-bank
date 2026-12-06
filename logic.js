@@ -451,10 +451,44 @@
   function moneyCfg(state) {
     const s = state.settings || {};
     return {
-      on: !!s.moneyOn,
+      on: !!s.moneyOn || !!s.noGame,
+      noGame: !!s.noGame,
       cap: s.moneyCapMonth == null ? 3000 : Math.max(0, Math.round(Number(s.moneyCapMonth) || 0)),
-      show: s.bankShow === 'money' ? 'money' : 'both',
+      show: s.noGame || s.bankShow === 'money' ? 'money' : 'both',
     };
+  }
+  // ---------- 奖励方式：只有游戏时间 / 游戏时间 + 零花钱 / 只有零花钱（不玩游戏）----------
+  // 只有零花钱时 settings.noGame = true：奖池全是日元，奖励里的「游戏分钟」都设成 0，界面上不出现游戏时间
+  const RECOMMEND_NO_GAME_POOL = [
+    { k: 'S', p: 2, m: 1000, u: 'y' },
+    { k: 'A', p: 8, m: 300, u: 'y' },
+    { k: 'B', p: 20, m: 100, u: 'y' },
+    { k: 'C', p: 30, m: 50, u: 'y' },
+    { k: 'D', p: 40, m: 30, u: 'y' },
+  ];
+  const rewardMode = s => (s.noGame ? 'money' : s.moneyOn ? 'mix' : 'time');
+  // 换奖励方式：返回新的设置（不改传进来的）。方式没变就原样返回
+  function withRewardMode(settings, mode) {
+    const s = JSON.parse(JSON.stringify(settings));
+    if (rewardMode(s) === mode) return s;
+    const d = defaultSettings();
+    if (mode === 'time') {
+      s.moneyOn = false;
+      delete s.noGame;
+      s.pool = d.pool;
+    } else if (mode === 'mix') {
+      s.moneyOn = true;
+      delete s.noGame;
+      s.pool = JSON.parse(JSON.stringify(RECOMMEND_MONEY_POOL));
+    } else {
+      s.moneyOn = true;
+      s.noGame = true;
+      s.pool = JSON.parse(JSON.stringify(RECOMMEND_NO_GAME_POOL));
+      ['segReward', 'dailyAllMin', 'weeklyAllMin'].forEach(k => (s[k] = 0));
+    }
+    if (mode !== 'time' && s.moneyCapMonth == null) s.moneyCapMonth = 3000;
+    if (mode !== 'money' && rewardMode(settings) === 'money') ['dailyAllMin', 'weeklyAllMin', 'segReward'].forEach(k => (s[k] = d[k]));
+    return s;
   }
   const monthKeyOf = state => String((state.today && state.today.key) || '').slice(0, 7);
   function moneyPaid(state) {
@@ -468,6 +502,7 @@
     return c.cap > 0 ? Math.max(0, c.cap - moneyPaid(state)) : Infinity;
   }
   function tierOk(state, t) {
+    if (state.settings.noGame && t.u !== 'y') return false; // 不玩游戏：分钟档抽不到
     return t.u === 'y' ? moneyRoom(state) > 0 : bankRoom(state) > 0;
   }
   function canDraw(state) {
@@ -564,6 +599,7 @@
   function settingsError(s) {
     const sum = s.pool.reduce((a, b) => a + Number(b.p), 0);
     if (Math.abs(sum - 100) > 1e-9) return '各奖项概率加起来是 ' + sum + '%，需要正好 100%。';
+    if (s.noGame && !s.pool.some(t => t.u === 'y' && Number(t.p) > 0)) return '只有零花钱时，奖池里至少要有一档是日元。';
     if (s.jackpot && s.jackpot.on) {
       const j = s.jackpot;
       if (!Number.isInteger(j.step) || j.step < 0 || j.step > 60) return '累积大奖每抽涨的数量要在 0 到 60 之间。';
@@ -1587,6 +1623,9 @@
 
   const api = {
     RECOMMEND_MONEY_POOL,
+    RECOMMEND_NO_GAME_POOL,
+    rewardMode,
+    withRewardMode,
     moneyCfg,
     moneyPaid,
     moneyRoom,

@@ -104,12 +104,15 @@ document.addEventListener('pointercancel', pullEnd);
 function viewDraw() {
   const s = S.settings,
     r = lastDraw;
-  const lastMin = [...s.pool].reverse().find(x => x.u !== 'y'),
-    mc = L.moneyCfg(S),
+  const mc = L.moneyCfg(S),
+    lastMin = mc.noGame ? null : [...s.pool].reverse().find(x => x.u !== 'y'),
+    lowYen = mc.noGame ? Math.min(...s.pool.filter(x => x.u === 'y' && x.p > 0).map(x => x.m)) : 0,
     prz = x => (x.unit === 'y' ? yen(x.got) : x.got + tt(' 分钟'));
   let prize = lastMin
       ? tt('<p class="muted">每一抽都有奖，最少 ') + lastMin.m + tt(' 分钟。</p>')
-      : tt('<p class="muted">每一抽都有奖。</p>'),
+      : lowYen > 0 && lowYen < Infinity
+        ? tt('<p class="muted">每一抽都有奖，最少 ') + yen(lowYen) + tt('。</p>')
+        : tt('<p class="muted">每一抽都有奖。</p>'),
     face = 20,
     flash = false,
     pulls = '';

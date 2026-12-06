@@ -25,7 +25,7 @@ async def main():
         state = lambda: pg.evaluate("JSON.parse(localStorage.getItem('bank-local-state'))")
         await pg.click('#tabs [data-tab=settings]')
         await pg.locator('details summary', has_text='奖池').click()
-        await pg.check('#set-moneyOn')
+        await pg.check('input[name=set-mode][value=mix]')
         await pg.click('[data-act=save-settings]')
         await pg.wait_for_timeout(200)
         pool = (await state())['settings']['pool']

@@ -372,3 +372,29 @@ test('推荐的零花钱奖池：概率加起来 100%，只有传说是日元', 
     ['S']
   );
 });
+
+test('奖励方式：只有零花钱时奖池全是日元、游戏分钟奖励是 0；换回来会恢复', () => {
+  const s = L.initialState(Date.now());
+  assert.equal(L.rewardMode(s.settings), 'time');
+  s.settings = L.withRewardMode(s.settings, 'money');
+  assert.equal(L.rewardMode(s.settings), 'money');
+  assert.ok(s.settings.pool.every(x => x.u === 'y'));
+  assert.equal(s.settings.dailyAllMin, 0);
+  assert.equal(L.moneyCfg(s).show, 'money');
+  assert.equal(L.settingsError(s.settings), null);
+  s.tickets = 5;
+  s.settings.moneyCapMonth = 0;
+  const r = L.draw(s, seq([0.5, 0.99]));
+  assert.equal(r.unit, 'y');
+  // 分钟档在只有零花钱时抽不到
+  s.settings.pool[4] = { k: 'D', p: 40, m: 10 };
+  for (let i = 0; i < 4; i++) assert.equal(L.draw(s, seq([0.99, 0.99])).unit, 'y');
+  s.settings = L.withRewardMode(s.settings, 'mix');
+  assert.equal(L.rewardMode(s.settings), 'mix');
+  assert.deepEqual(
+    s.settings.pool.filter(x => x.u === 'y').map(x => x.k),
+    ['S']
+  );
+  s.settings = L.withRewardMode(s.settings, 'time');
+  assert.ok(s.settings.pool.every(x => x.u !== 'y'));
+});

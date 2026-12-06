@@ -61,7 +61,7 @@ function termsHtml() {
   const t = (S.settings && S.settings.terms) || {};
   return String(html`<section class="sec"><h2>${tt('叫法')}</h2>
     <p class="small muted" style="margin:0">${tt('不想叫「')}${L.TERM_DEFAULT.play}${tt('」「')}${L.TERM_DEFAULT.focus}${tt('」的话，可以换成自己的词，比如「看剧」「学习」「练琴」。只换界面上的字，流水里已经记下的不变。马上生效。')}</p>
-    <div class="grid2"><label class="field">${tt('奖励的活动（默认：')}${L.TERM_DEFAULT.play}${tt('）')}<input type="text" id="term-play" maxlength="4" placeholder="${L.TERM_DEFAULT.play}" value="${t.play || ''}"></label>
+    <div class="grid2">${!L.moneyCfg(S).noGame && html`<label class="field">${tt('奖励的活动（默认：')}${L.TERM_DEFAULT.play}${tt('）')}<input type="text" id="term-play" maxlength="4" placeholder="${L.TERM_DEFAULT.play}" value="${t.play || ''}"></label>`}
     <label class="field">${tt('要做的事（默认：')}${L.TERM_DEFAULT.focus}${tt('）')}<input type="text" id="term-focus" maxlength="4" placeholder="${L.TERM_DEFAULT.focus}" value="${t.focus || ''}"></label></div>
     <p class="small" id="term-err" style="margin:0;color:var(--warn)"></p>
     <div class="row"><button class="btn" data-act="terms-save">${tt('保存叫法')}</button></div></section>`);
@@ -93,12 +93,15 @@ function viewOnboard() {
         '</div>'
     ).join('') +
     tt('<p class="small muted" style="margin:0">任务之后都可以改。第一天的修改立刻生效。</p></section>') +
-    tt('<button class="btn primary" data-act="create">开始使用，领取 55 分钟测试礼包</button>') +
+    tt('<p class="small muted" style="margin:0">用什么奖励自己？之后可以在设置「奖池」里换。</p>') +
+    tt('<button class="btn primary" data-act="create">用游戏时间奖励自己（送 55 分钟）</button>') +
+    tt('<button class="btn" data-act="create-money">只要零花钱，不玩游戏（送 3 张券）</button>') +
     langHtml() +
     '</div>'
   );
 }
 function renderMain() {
+  relabelTabs();
   const top = main.scrollTop;
   tabs.hidden = phase !== 'ready';
   if (phase === 'loading') return;
@@ -177,12 +180,15 @@ function renderLayer() {
   }
   updateClock(Date.now());
 }
-function render() {
-  // 底部导航的字：叫法改了要跟着换（原文在 index.html 里存进 data-raw）
+// 底部导航的字：叫法、奖励方式改了要跟着换（每次画主页面时都更新）
+function relabelTabs() {
   document.querySelectorAll('#tabs button[data-raw]').forEach(el => {
     const n = el.lastChild;
-    if (n && n.nodeType === 3) n.textContent = tt(el.dataset.raw);
+    // 不玩游戏时第二个标签叫「抽奖」
+    if (n && n.nodeType === 3) n.textContent = el.dataset.raw === '游戏' && S && L.moneyCfg(S).noGame ? tt('抽奖') : tt(el.dataset.raw);
   });
+}
+function render() {
   renderMain();
   if (!modal) renderLayer();
 }
@@ -199,6 +205,18 @@ const ACT = {
   tab: el => {
     if (el.dataset.back) backTo = el.dataset.back;
     setView(el.dataset.tab);
+  },
+  // 只要零花钱：奖池全是日元，开户礼包换成 3 张抽奖券
+  'create-money': () => {
+    S = localizeDefaults(L.initialState(Date.now()));
+    phase = 'ready';
+    S.settings = L.withRewardMode(S.settings, 'money');
+    S.bank = 0;
+    S.tickets += 3;
+    save();
+    logAppend([{ label: '测试礼包', min: 0, tix: 3 }]);
+    render();
+    toast(tt('银行开好了，送你 3 张抽奖券。'));
   },
   create: () => {
     S = localizeDefaults(L.initialState(Date.now()));
@@ -681,16 +699,6 @@ const ACT = {
     if (t) t.textContent = stat.tip;
   },
   'save-settings': saveSettings,
-  'pool-allmoney': () => {
-    const ev = { S: 1000, A: 300, B: 100, C: 50, D: 30 };
-    (S.settings.pool || []).forEach((p, i) => {
-      if ($('#pool-m-' + i) && ev[p.k]) {
-        $('#pool-m-' + i).value = ev[p.k];
-        if ($('#pool-u-' + i)) $('#pool-u-' + i).value = 'y';
-      }
-    });
-    $('#seterr').textContent = tt('已把五档都填成日元，点保存设置后才会生效。');
-  },
   'reset-settings': () => {
     const d = L.defaultSettings();
     FIELDS.forEach(f => {
@@ -726,7 +734,7 @@ const ACT = {
   },
   // 把推荐的零花钱奖池填进输入框（不直接保存：还要点「保存设置」，照常问什么时候生效）
   'pool-recommend': () => {
-    L.RECOMMEND_MONEY_POOL.forEach((x, i) => {
+    (L.moneyCfg(S).noGame ? L.RECOMMEND_NO_GAME_POOL : L.RECOMMEND_MONEY_POOL).forEach((x, i) => {
       const p = $('#pool-p-' + i),
         m = $('#pool-m-' + i),
         u = $('#pool-u-' + i);
@@ -737,7 +745,8 @@ const ACT = {
     toast(tt('已经填好，确认后点「保存设置」。'));
   },
   'terms-save': () => {
-    const t = { play: $('#term-play').value.trim(), focus: $('#term-focus').value.trim() },
+    const tp = $('#term-play'), // 只有零花钱时没有这一项，保留原来的
+      t = { play: tp ? tp.value.trim() : (S.settings.terms || {}).play || '', focus: $('#term-focus').value.trim() },
       err = L.termsError(t);
     if (err) return void ($('#term-err').textContent = tt(err));
     const terms = {};
@@ -1179,7 +1188,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
   const fn = ACT[el.dataset.act];
-  if (fn && (S || el.dataset.act === 'create')) fn(el, e);
+  if (fn && (S || el.dataset.act === 'create' || el.dataset.act === 'create-money')) fn(el, e);
 });
 document.addEventListener('change', e => {
   if (e.target.id === 't-how') {

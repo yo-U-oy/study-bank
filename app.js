@@ -1,6 +1,6 @@
 /* 抽卡银行：界面、计时、存储、GitHub 同步 */
 (function () {
-  const APP_VERSION = '2.0.0-beta26'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta27'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const APP_DATE = '2026-12-06';
   const L = window.Logic;
   const $ = s => document.querySelector(s);
@@ -359,13 +359,37 @@
     if (st) return tt('GitHub 返回了错误（') + st + tt('），稍后会再试。');
     return tt('现在连不上网络，联网后会自动再试。');
   }
+  // 设备名称（只用来在冲突窗口里告诉你是哪台改的）：从浏览器信息里猜，不用填
+  function deviceName() {
+    const ua = navigator.userAgent || '';
+    if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+    if (/iPhone/.test(ua)) return 'iPhone';
+    if (/Android/.test(ua)) return 'Android';
+    if (/Macintosh/.test(ua)) return 'Mac';
+    if (/Windows/.test(ua)) return 'Windows';
+    return tt('电脑');
+  }
+  // 流水里最新的一笔（冲突窗口里用来对比两边最后记了什么）
+  function lastEntry(logs) {
+    let best = null;
+    Object.keys(logs || {}).forEach(k =>
+      ((logs[k] && logs[k].entries) || []).forEach(e => {
+        if (!best || e.t > best.t) best = e;
+      })
+    );
+    return best;
+  }
   // 上传这台的数据。sha 是我们看到的远端版本；别人在中间改过的话 GitHub 会拒绝（409 / 422），返回 retry
   async function ghPut(c, sha, why) {
     const now = new Date(),
       stamp = L.dayKey(now.getTime()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
     const logs = localLogs(),
       hash = syncHash(S, logs); // 内容和指纹取自同一刻
-    const full = JSON.stringify({ app: 'study-gacha-bank', v: 1, exported: now.toISOString(), state: syncState(S), logs }, null, 1);
+    const full = JSON.stringify(
+      { app: 'study-gacha-bank', v: 1, exported: now.toISOString(), device: deviceName(), state: syncState(S), logs },
+      null,
+      1
+    );
     const r = await ghReq(
       c,
       'PUT',
@@ -519,6 +543,10 @@
       return ts && !isNaN(d) ? d.getMonth() + 1 + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) : '-';
     };
     const row = (a, b, c2) => '<tr><td>' + a + '</td><td class="n">' + b + '</td><td class="n">' + c2 + '</td></tr>';
+    const lastText = e =>
+      e
+        ? when(e.t) + '<span class="small muted" style="display:block;line-height:1.35;margin-top:2px">' + esc(ttLabel(e.label)) + '</span>'
+        : '-';
     return (
       tt(
         '<h3>这台设备和 GitHub 上的数据都有新记录</h3><p class="small muted" style="margin:0">我没有自动合并。请选保留哪一边，没选的那一边会先存一份备份，不会直接丢掉。</p>'
@@ -530,8 +558,13 @@
       '</th></tr></thead><tbody>' +
       row(tt('剩余游戏时间'), fmtMin(S.bank), fmtMin(rs.bank || 0)) +
       row(tt('抽奖券'), S.tickets, rs.tickets || 0) +
+      row(tt('设备'), esc(deviceName()), esc(g.rm.b.device || tt('不知道'))) +
       row(tt('上次同步 / 更新'), when(c.lastOk), when(Date.parse(g.rm.b.exported))) +
+      row(tt('最新一笔记录'), lastText(lastEntry(localLogs())), lastText(lastEntry(g.rm.b.logs))) +
       '</tbody></table></div>' +
+      '<p class="small muted" style="margin:0">' +
+      tt('一般来说，选你最近在用的那台。') +
+      '</p>' +
       '<div class="syncopt"><button class="btn" data-act="sync-remote">' +
       tt('用 GitHub 上的') +
       '</button><p class="small muted" style="margin:6px 0 0">' +
@@ -1396,6 +1429,23 @@
       '"></span></button>'
     );
   }
+  // 今天拿到了什么（只算拿到的，不写还差多少）
+  function todayGainHtml(d) {
+    let tix = 0,
+      min = 0,
+      yenN = 0;
+    (d ? d.entries : []).forEach(e => {
+      if (e.tix > 0) tix += e.tix;
+      if (e.min > 0) min += e.min;
+      if (e.yen > 0) yenN += e.yen;
+    });
+    if (!tix && !min && !yenN) return '';
+    const parts = [];
+    if (tix) parts.push(tix + tt(' 张券'));
+    if (min) parts.push(fmtMin(min));
+    if (yenN) parts.push(yen(yenN));
+    return '<p class="small" style="margin:0;color:var(--brass-hi)">' + tt('今天拿到：') + parts.join(tt('、')) + '</p>';
+  }
   function recentHtml() {
     const d = logCache[L.dayKey(Date.now())],
       list = d ? d.entries.slice(-8).reverse() : [];
@@ -1403,6 +1453,7 @@
       tt(
         '<section class="sec recent"><div class="row spread"><h2>今天的流水</h2><button class="btn sm" data-act="tab" data-tab="ledger" data-back="draw">全部流水</button></div>'
       ) +
+      todayGainHtml(d) +
       (list.length
         ? '<div>' +
           list
@@ -3796,7 +3847,8 @@
         h +
         tt(
           '<section class="sec"><p style="margin:0">还没有计时记录。完成第一次计时后，这里会显示你的累计时长、各任务的时间分布和每月的日历。</p></section>'
-        )
+        ) +
+        drawStatsHtml()
       );
     const firstDay = all.reduce((a, b) => (b.day < a ? b.day : a), T),
       days = Math.max(1, Math.round((kms(T) - kms(firstDay)) / 86400000) + 1);
@@ -3992,7 +4044,50 @@
         mins(maxH) +
         tt('。</p>');
     }
-    return h + '</section>';
+    return h + '</section>' + drawStatsHtml();
+  }
+  // 抽奖记录：从流水里数每个稀有度出了几次（只是好玩的数据，不显示保底进度）
+  function drawStatsHtml() {
+    const cnt = { S: 0, A: 0, B: 0, C: 0, D: 0 };
+    let total = 0,
+      crit = 0,
+      best = null;
+    const order = ['S', 'A', 'B', 'C', 'D'];
+    (ledgerKeys || []).forEach(k => {
+      const d = logCache[k];
+      (d ? d.entries : []).forEach(e => {
+        const m = /^抽奖 .*（([SABCD]) 赏）/.exec(e.label);
+        if (!m) return;
+        total++;
+        cnt[m[1]]++;
+        if (e.label.indexOf('（暴击）') >= 0) crit++;
+        if (!best || order.indexOf(m[1]) < order.indexOf(best.k)) best = { k: m[1], day: k };
+      });
+    });
+    if (!total) return '';
+    return (
+      tt('<section class="sec"><h2>抽奖记录</h2><div class="tiles">') +
+      tile(tt('一共抽了'), total) +
+      tile(tt('暴击次数'), crit) +
+      tile(tt('最好的一次'), rName(best.k)) +
+      '</div><div class="drawbars">' +
+      order
+        .map(
+          k =>
+            '<div class="row spread small"><b class="t' +
+            k +
+            '" style="font-family:var(--display)">' +
+            rName(k) +
+            '</b><span class="num">' +
+            cnt[k] +
+            tt(' 次') +
+            ' <span class="muted">' +
+            Math.round((cnt[k] / total) * 100) +
+            '%</span></span></div>'
+        )
+        .join('') +
+      '</div></section>'
+    );
   }
 
   /* ---------- 页面：设置 ---------- */

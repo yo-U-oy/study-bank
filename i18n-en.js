@@ -348,6 +348,10 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  '电脑': 'Computer', '设备': 'Device', '不知道': 'unknown', '最新一笔记录': 'Latest entry',
+  '一般来说，选你最近在用的那台。': 'Usually, pick the device you have been using most recently.',
+  '今天拿到：': 'Today: ',
+  '抽奖记录': 'Draw history', '一共抽了': 'Total draws', '暴击次数': 'Crits', '最好的一次': 'Best pull',
   '已专注 ': 'Focused ', '已专注': 'Focused', '今日经验 · 已专注': 'Today · focused',
   '填到一半离开也没关系，回来时还在。令牌只存在这台设备上，能读写你的数据仓库，不要在别人的设备或公用电脑上填。': 'You can leave halfway and your entries will still be here. The token is stored only on this device and can read and write your data repo. Do not enter it on someone else\'s device or a public computer.',
   '令牌只存在这台设备上，能读写你的数据仓库，不要在别人的设备或公用电脑上填。': 'The token is stored only on this device and can read and write your data repo. Do not enter it on someone else\'s device or a public computer.',

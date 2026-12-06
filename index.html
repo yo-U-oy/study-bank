@@ -163,7 +163,8 @@ nav.tabs button[aria-current="page"] svg{filter:drop-shadow(0 0 6px rgba(16,56,1
 
 /* 获得提示：像一张小卷轴 */
 #toasts{position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));z-index:40;display:flex;flex-direction:column-reverse;align-items:center;gap:8px;pointer-events:none;padding:0 16px}
-.toast{background:linear-gradient(180deg,#f0f5fc,#fafcff);border:1px solid var(--brass);border-left:3px solid var(--brass-hi);color:var(--brass-hi);padding:10px 16px;border-radius:4px;font-size:15px;max-width:520px;box-shadow:0 8px 24px rgba(0,0,0,.5);animation:drop .35s ease-out;font-family:var(--display)}
+body:has(#layer:not(:empty)) #toasts{bottom:auto;top:calc(12px + env(safe-area-inset-top));flex-direction:column} /* 有窗口开着时提示放到上面，不挡按钮 */
+.toast{background:linear-gradient(180deg,#f0f5fc,#fafcff);border:1px solid var(--brass);border-left:3px solid var(--brass-hi);color:var(--brass-hi);padding:10px 16px;border-radius:4px;font-size:15px;max-width:520px;box-shadow:0 6px 18px rgba(20,45,90,.18);animation:drop .35s ease-out;font-family:var(--display)}
 .toast b{font-family:var(--num)}
 @keyframes drop{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
 
@@ -201,7 +202,7 @@ nav.tabs button[aria-current="page"] svg{filter:drop-shadow(0 0 6px rgba(16,56,1
 @keyframes flash{from{opacity:1}to{opacity:0}}
 .crit{font-size:14px;letter-spacing:.3em;color:#712d14;font-family:var(--display)}
 .pulls{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;width:100%}
-.pulls div{border:1px solid var(--line);border-radius:4px;padding:6px 4px;font-size:13px;background:rgba(0,0,0,.3)}
+.pulls div{border:1px solid var(--line);border-radius:4px;padding:6px 4px;font-size:13px;background:var(--panel-2)}
 .pulls b{font-family:var(--display);font-size:16px;display:block}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
@@ -228,6 +229,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px}
 
 /* 统计 */
+.drawbars{display:flex;flex-direction:column;gap:4px}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
 .tiles.two{grid-template-columns:repeat(2,1fr)}
 .tiles span{display:block;font-size:13px;color:var(--muted)}

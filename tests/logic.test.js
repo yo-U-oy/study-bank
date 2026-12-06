@@ -224,3 +224,19 @@ test('导入：四种分组都能认出来，看不懂的行说明原因', () =>
   assert.equal(r.plans.length, 1, '带时间的安排只数一下');
   assert.equal(r.errors.length, 1);
 });
+
+test('第 8 版：去掉日历留下的 slots 和 today.plan，其他不变', () => {
+  const now = Date.now(),
+    s = L.initialState(now);
+  s.v = 7;
+  s.tasks[0].slots = [{ d: 1, at: '09:00', dur: 60 }];
+  s.today.plan = { t1: { at: '09:00', dur: 30 } };
+  L.schedule(s, '2099-01-01', 'task-edit', { id: 't1', fields: { name: 'x', slots: [] } }, now);
+  const bank = s.bank;
+  assert.equal(L.migrate(s), true);
+  assert.equal(s.v, 8);
+  assert.equal('slots' in s.tasks[0], false);
+  assert.equal('plan' in s.today, false);
+  assert.equal('slots' in s.scheduled[0].data.fields, false);
+  assert.equal(s.bank, bank);
+});

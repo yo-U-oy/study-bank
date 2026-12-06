@@ -62,7 +62,6 @@
         downMin: 25,
         target: 1,
         threshold: 10,
-        slots: [],
         manual: false,
         startDate: null,
         endDate: null,
@@ -73,7 +72,7 @@
   }
 
   function freshDay(key) {
-    return { key, totalSec: 0, segs: 0, start: false, taskSec: {}, manual: {}, rewarded: {}, allBonus: false, tempReward: false, plan: {} };
+    return { key, totalSec: 0, segs: 0, start: false, taskSec: {}, manual: {}, rewarded: {}, allBonus: false, tempReward: false };
   }
   function freshWeek(key) {
     return { key, taskSec: {}, manual: {}, bonus: false };
@@ -88,7 +87,7 @@
       ['非必要任务 A', 'extra'],
     ];
     const st = {
-      v: 7,
+      v: 8,
       specials: [],
       scheduled: [],
       created: dayKey(now),
@@ -273,7 +272,7 @@
   // ---------- 准备生效的修改（排队）----------
   // 每一条：{ id, at: 'YYYY-MM-DD'（那天 4:00 生效）, type, data, made }
   // type：settings / task-add / task-edit / task-del / sp-add / sp-edit / sp-del。可以排好几条，按日期先后执行
-  const TASK_FIELDS = ['name', 'mode', 'downMin', 'manual', 'threshold', 'target', 'startDate', 'endDate', 'slots'];
+  const TASK_FIELDS = ['name', 'mode', 'downMin', 'manual', 'threshold', 'target', 'startDate', 'endDate'];
   function schedule(state, at, type, data, now) {
     if (!Array.isArray(state.scheduled)) state.scheduled = [];
     state.seq = (state.seq || 0) + 1;
@@ -531,7 +530,19 @@
   // 旧数据升级到第 2 版规则：每 30 分钟只发 1 张券；每日任务全部完成才发 1 张券
   function migrate(state) {
     const v = state.v || 1;
-    if (v >= 7) return false;
+    if (v >= 8) return false;
+    if (v < 7) migrateTo7(state, v);
+    // 第 8 版：去掉日历（2.0.0-beta9 删掉的功能）留下的字段：任务的 slots、今天的 plan
+    (state.tasks || []).forEach(t => delete t.slots);
+    if (state.today) delete state.today.plan;
+    (state.scheduled || []).forEach(q => {
+      if (q.data && q.data.fields) delete q.data.fields.slots;
+      if (q.data && q.type === 'task-add') delete q.data.slots;
+    });
+    state.v = 8;
+    return true;
+  }
+  function migrateTo7(state, v) {
     if (v < 6) migrateTo6(state, v);
     // 第 7 版：所有延后生效的修改改成排队；任务有开始 / 结束日期
     const now = Date.now();
@@ -551,7 +562,6 @@
       delete t.activeFrom;
     });
     state.v = 7;
-    return true;
   }
   function migrateTo6(state, v) {
     if (!Array.isArray(state.specials)) state.specials = []; // 第 5 版：特别任务
@@ -1368,7 +1378,6 @@
           target: 1,
           startDate: null,
           endDate: null,
-          slots: [],
         };
         for (const o of parts.slice(2)) {
           const k = o.replace(/\s+/g, '');

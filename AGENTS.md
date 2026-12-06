@@ -106,7 +106,7 @@
 
 - 2.0.0-beta41：累积大奖。`settings.jackpot = { on, step, maxX }`（奖池规则，跟着「保存设置」和「什么时候生效」走；没有这个字段 = 关闭，所以老数据要自己在设置里打开；新用户默认打开 2 分钟 / 2 倍）。`state.jackpot` 是现在累积的数量（和第一档同一单位，会同步）。`L.draw`：抽中第一档（S）时拿「基础 + 累积」，累积清零；没中就加 `jackpotStep`（分钟档 step 分钟，日元档 step × 10 日元），最多加到基础 ×(maxX−1)。抽奖结果多一个 `jackpot`，流水标签多「（累积大奖 +N 分钟）」。抽奖页 `jackpotHtml()` 显示 S 赏现在是多少。作者 2026-12-06 决定：零花钱继续放在奖池里（没有做「彩蛋」），不显示换算。测试 `tests/ui_jackpot.py` 和 logic.test.js
 
-- 2.0.0-beta43：奖励方式三选一（设置「奖池」最上面，`modeHtml`）：只有游戏时间（time）/ 游戏时间 + 零花钱（mix，`moneyOn`）/ 只有零花钱（money，`settings.noGame = true`）。`L.rewardMode(settings)`、`L.withRewardMode(settings, mode)`（换方式时套用那种方式的推荐奖池：`RECOMMEND_MONEY_POOL` / `RECOMMEND_NO_GAME_POOL`；只有零花钱时 segReward / dailyAllMin / weeklyAllMin 设成 0）。`noGame` 时：`moneyCfg().on` 为真、`show` 固定 money；分钟档抽不到（`tierOk`）；底部第二个标签叫「抽奖」（`relabelTabs`）；设置里不显示和游戏有关的数值（`GAME_FIELDS`，照样保存）、银行显示、借着玩与信用、叫法里的「游戏」。开户页有两个按钮：`create`（55 分钟礼包）和 `create-money`（只有零花钱，送 3 张券）。特别任务里自己填的分钟奖励在只有零花钱时会进看不到的游戏余额（没处理）。测试 `tests/ui_money_only.py`
+- 2.0.0-beta43：奖励方式三选一（设置「奖池」最上面，`modeHtml`）：只有游戏时间（time）/ 游戏时间 + 零花钱（mix，`moneyOn`）/ 只有零花钱（money，`settings.noGame = true`）。`L.rewardMode(settings)`、`L.withRewardMode(settings, mode)`（换方式时套用那种方式的推荐奖池：`RECOMMEND_MONEY_POOL` / `RECOMMEND_NO_GAME_POOL`；只有零花钱时 segReward / dailyAllMin / weeklyAllMin 设成 0）。`noGame` 时：`moneyCfg().on` 为真、`show` 固定 money；分钟档抽不到（`tierOk`）；底部第二个标签叫「抽奖」（`relabelTabs`）；设置里不显示和游戏有关的数值（`GAME_FIELDS`，照样保存）、银行显示、借着玩与信用、叫法里的「游戏」。开户页有两个按钮：`create`（55 分钟礼包）和 `create-money`（只有零花钱，送 3 张券）。只有零花钱时，任务里写的奖励分钟在 `give()` 里按 `NO_GAME_YEN_PER_MIN`（1 分钟 = 5 日元）发成零花钱，`rewardText` 也这样显示。累积大奖记着单位（`state.jackpotU`），传说档换单位时从 0 开始。测试 `tests/ui_money_only.py`
 
 ## 3.4.2 特别任务的难度档位和步骤（1.22.0 起）
 - 档位只是新建、修改窗口里的快捷按钮（`L.TIERS`：小 1、中 2、大 3、BOSS 5 张券），不存进数据，存的还是 min / tix
@@ -171,7 +171,7 @@
 - 1.19.0 起网页会从 GitHub 下载更新的数据（见 5「同步」），所以 AI 可以直接改私有仓库里的 `data.json`：作者的设备在打开或切回前台时会发现远端变了，没有未上传的新记录就自动下载，有就弹窗让作者选。改的时候必须保持 `{app:'study-gacha-bank', v:1, exported, state, logs}` 的格式（`app` 字段不对，网页会拒绝同步），`exported` 写成当前时间；余额 `state.bank` 和流水要一起改；改之前先读到最新的 `data.json`，不要拿旧的覆盖。作者正在计时或刚记过账的话，可能会进入冲突弹窗，提前告诉作者。下面这条是 1.19.0 之前的做法，仍然可用：拿私有仓库里最新的 `data.json`（或请作者导出备份），在上面修改，发回一个新的备份 JSON，请作者在设置里"导入备份"。
 - 导入会覆盖整份数据：提醒作者先更新到最新版本，导入前不要再记新的东西。先看 `data.json` 的同步时间，确认它是最新的。
 - 修改时余额 `state.bank` 和流水 `logs[日期].entries` 要一起改，保持一致。新增特别任务时用 `logic.js` 的 `newSpecial()` 生成，格式才不会错。
-- **本地空间（2.0.0-beta38 起）**：`save()` / `writeLog()` 存不进去时不再悄悄失败，`saveFailed()` 提醒导出备份（每次打开只提醒一次）。设置「备份」里显示本 App 在这台设备上用了多少（`storeUsed()`，超过 `STORE_WARN` 3.5 MB 时提醒）。启动时调用 `navigator.storage.persist()`，请浏览器不要自动清掉数据。测试 `tests/ui_storage.py`
+- **本地空间（2.0.0-beta38 起）**：`save()` / `writeLog()` 存不进去时不再悄悄失败，`saveFailed()` 提醒导出备份（每次打开只提醒一次）。设置「备份」里显示本 App 在这台设备上用了多少（`storeUsed()`，按「字数 × 2」估，因为 Safari 按 UTF-16 算；超过 `STORE_WARN` 3.5 MB 时提醒）。启动时调用 `navigator.storage.persist()`，请浏览器不要自动清掉数据。测试 `tests/ui_storage.py`
 - **个人数据备份文件不要提交到仓库**（`.gitignore` 已排除）。
 
 ## 7. 测试

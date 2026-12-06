@@ -522,6 +522,7 @@ function logAppend(entries, session) {
       });
       if (session) d.sessions.push(Object.assign({ a: aid }, session));
       await writeLog(k);
+      Object.keys(weekData).forEach(w => delete weekData[w]); // 本周回顾卡片要重新判断有没有内容
       if (ledgerKeys && !ledgerKeys.includes(k)) ledgerKeys.unshift(k);
       if (logView()) renderMain();
       else renderSide();

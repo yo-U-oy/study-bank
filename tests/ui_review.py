@@ -41,6 +41,7 @@ async def main():
         await pg.add_init_script("localStorage.setItem('bank-lang','zh')")
         await pg.goto(BASE + '/index.html')
         await pg.click('[data-act=create]')
+        check(await pg.locator('.reviewcard').count() == 0, '刚开始用、这一周还什么都没做：不放卡片')
         await pg.evaluate(f"localStorage.setItem('bank-local-logs', JSON.stringify({json.dumps(LOGS)}))")
         await pg.reload()
         check(await pg.locator('.reviewcard [data-act=review]').count() == 1, '周日：今天页有回顾卡片')

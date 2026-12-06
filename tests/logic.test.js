@@ -240,3 +240,18 @@ test('第 8 版：去掉日历留下的 slots 和 today.plan，其他不变', ()
   assert.equal('slots' in s.scheduled[0].data.fields, false);
   assert.equal(s.bank, bank);
 });
+
+test('长期任务的进度记录：按天合计推进了多少', () => {
+  const s = L.initialState(Date.now());
+  const g = L.newSpecial(s, { kind: 'progress', mode: 'count', name: '读书', total: 300, step: 30, stepTix: 1 }, Date.now());
+  L.progressAdvance(s, g.id, 20, tokyo('2026-12-01T10:00'));
+  L.progressAdvance(s, g.id, 50, tokyo('2026-12-01T22:00'));
+  L.progressAdvance(s, g.id, 80, tokyo('2026-12-03T09:00'));
+  assert.deepEqual(L.progTimeline(g), [
+    { day: '2026-12-01', n: 50 },
+    { day: '2026-12-03', n: 30 },
+  ]);
+  const h = L.newSpecial(s, { kind: 'progress', mode: 'items', name: '课', items: [{ name: '1' }, { name: '2' }] }, Date.now());
+  L.progressTick(s, h.id, h.items[0].id, tokyo('2026-12-02T10:00'));
+  assert.deepEqual(L.progTimeline(h), [{ day: '2026-12-02', n: 1 }]);
+});

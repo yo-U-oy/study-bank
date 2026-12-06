@@ -757,6 +757,27 @@
     progFinish(state, g, ev, now);
     return ev;
   }
+  // 长期任务每天推进了多少：按数量的用 hist（每次记进度的 { t, to }），按条目的用每一项的 doneAt。返回 [{ day, n }]，日期从早到晚
+  function progTimeline(g) {
+    const by = {};
+    if (g.mode === 'count') {
+      let prev = 0;
+      (g.hist || [])
+        .slice()
+        .sort((a, b) => a.t - b.t)
+        .forEach(h => {
+          const n = h.to - prev;
+          prev = Math.max(prev, h.to);
+          if (n > 0) by[dayKey(h.t)] = (by[dayKey(h.t)] || 0) + n;
+        });
+    } else
+      (g.items || []).forEach(x => {
+        if (x.done && x.doneAt) by[dayKey(x.doneAt)] = (by[dayKey(x.doneAt)] || 0) + 1;
+      });
+    return Object.keys(by)
+      .sort()
+      .map(day => ({ day, n: by[day] }));
+  }
   function progFinish(state, g, ev, now) {
     if (!progDone(g) || g.doneAt) return;
     g.doneAt = now;
@@ -1513,6 +1534,7 @@
     progDone,
     progressAdvance,
     progressTick,
+    progTimeline,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Logic = api;

@@ -1,6 +1,6 @@
 /* 抽卡银行：界面、计时、存储、GitHub 同步 */
 (function () {
-  const APP_VERSION = '2.0.0-beta29'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta30'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const APP_DATE = '2026-12-06';
   const L = window.Logic;
   const $ = s => document.querySelector(s);
@@ -2094,6 +2094,39 @@
     );
   }
   const timeNote = sec => (sec >= 60 ? tt('已用 ') + fmtMin(Math.floor(sec / 60)) : '');
+  // 进度记录：每天推进了多少（最近 30 天有记录的日子，新的在上面）
+  function progTimelineHtml(g) {
+    const list = L.progTimeline(g);
+    if (!list.length) return '';
+    const max = Math.max(...list.map(x => x.n)),
+      unit = g.mode === 'count' ? esc(g.unit) : tt(' 项');
+    return (
+      '<details class="progtl"><summary class="small">' +
+      tt('进度记录') +
+      tt('（') +
+      list.length +
+      tt(' 天）') +
+      '</summary>' +
+      list
+        .slice(-30)
+        .reverse()
+        .map(
+          x =>
+            '<div class="tlrow small"><span class="num muted">' +
+            +x.day.slice(5, 7) +
+            '/' +
+            +x.day.slice(8, 10) +
+            '</span><span class="tlbar"><span style="width:' +
+            Math.max(4, Math.round((x.n / max) * 100)) +
+            '%"></span></span><span class="num">+' +
+            x.n +
+            unit +
+            '</span></div>'
+        )
+        .join('') +
+      '</details>'
+    );
+  }
   function progDetailHtml(m) {
     const g = (S.specials || []).find(x => x.id === m.gid);
     if (!g) return '';
@@ -2274,6 +2307,7 @@
         '</b>' +
         (g.bonusDone ? tt('　已领取') : '') +
         '</div>';
+    b += progTimelineHtml(g);
     return (
       b +
       '<div class="row"><button class="btn ghost" data-act="m-close">' +

@@ -71,6 +71,8 @@
 
 - 2.0.0-beta29：本周回顾（app.js 的 `weekStats / reviewHtml / reviewCardHtml`，modal type `review`，`off` 是相对本周的周数）。数据全部从流水算：`sessions` 是专注时长，`entries` 里拿到的券 / 分钟 / 日元、「抽奖 …（X 赏）」、「特别任务：」、「玩游戏 」。周日和周一今天页上有一张卡片，看过那一周就不再显示（localStorage 的 `bank-review-seen`，只存本机）。原则：只写做到的，和上一周比只在变多时写。测试 `tests/ui_review.py`
 
+- 2.0.0-beta30：长期任务详情里的「进度记录」（`progTimelineHtml`，折叠的 `<details>`）。数据来自 logic.js 的 `L.progTimeline(g)`：按数量的用 `g.hist`（每次记进度存的 `{ t, to }`），按条目的用每一项的 `doneAt`，按天合计。测试 `tests/ui_progress.py` 和 logic.test.js
+
 ## 3.4.2 特别任务的难度档位和步骤（1.22.0 起）
 - 档位只是新建、修改窗口里的快捷按钮（`L.TIERS`：小 1、中 2、大 3、BOSS 5 张券），不存进数据，存的还是 min / tix
 - 步骤存在任务项上：`item.steps = [{ name, done, doneDay }]`，没有步骤就没有这个字段。重复类（perDay）的步骤按 doneDay 记，所以每天自动重置。`L.toggleStep`、`L.stepsLeft`（`withSteps` 只在 logic.js 内部用）；`completeSpecial` 在步骤没勾完时直接不发奖

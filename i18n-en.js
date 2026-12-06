@@ -348,6 +348,7 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  '进度记录': 'Progress log', ' 天）': ' days)', ' 项': ' items',
   '这一周的回顾准备好了。': 'Your weekly review is ready.', '看看': 'Open',
   '专注': 'Focus', '抽奖': 'Draws', '本周回顾': 'This week', '回顾': 'Review', '这一周还没有记录。': 'Nothing recorded this week yet.',
   '专注的次数 / 天数': 'Sessions / days', '专注最多的': 'Most focused on', '完成的特别任务': 'Special tasks done', '拿到': 'Earned',

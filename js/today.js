@@ -6,6 +6,20 @@ function banners() {
   return h;
 }
 // 心愿单：只在打开零花钱时显示。做完的（买了的）只留最近 3 个
+// 打开了惩罚时，今天页上写一行规则（不写还剩几项），并给「今天休息」
+function penaltyTodayHtml() {
+  const c = L.penaltyCfg(S);
+  if (!c.on) return '';
+  const amt = n => (c.yen ? yen(n) : fmtMin(n));
+  if (S.today.rest) return String(html`<p class="small muted penaltyline" style="margin:0">${tt('今天休息，每日任务不扣。')}</p>`);
+  return String(
+    html`<div class="row spread penaltyline small"><span class="muted">${
+      !c.since
+        ? tt('惩罚从明天开始算。')
+        : tt('惩罚已打开：今天的每日任务没完成的，明天凌晨 4 点每项扣 ') + amt(c.perDaily) + tt('（最多 ') + amt(c.capDay) + tt('）。')
+    }</span>${!!c.since && L.restLeft(S) > 0 && html`<button class="btn sm ghost" data-act="take-rest">${tt('今天休息')}</button>`}</div>`
+  );
+}
 function wishHtml() {
   if (!L.moneyCfg(S).on) return '';
   const list = S.wishes || [],
@@ -209,6 +223,7 @@ function viewToday() {
   h += runningHtml();
   h += daylineHtml(now);
   h += reviewCardHtml(now);
+  h += penaltyTodayHtml();
 
   // 今天页分三页：日历、日常任务（每日、每周、非必要）、特别任务。点上方切换，或在任务区左右滑动
   const today0 = L.dayKey(now),

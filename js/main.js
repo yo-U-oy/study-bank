@@ -48,7 +48,7 @@ function notifyHtml() {
           : html`<div class="segctl">
             ${[
               ['0', '不用'],
-              ['1', '打开'],
+              ['1', '打开通知'],
             ].map(([k, l]) => html`<button data-act="notify" data-v="${k}" aria-pressed="${(k === '1') === notifyOn()}">${tt(l)}</button>`)}
           </div>`
       }
@@ -772,6 +772,18 @@ const ACT = {
   },
   'gh-save': ghSave,
   'save-credit': saveCredit,
+  'save-penalty': savePenalty,
+  'take-rest': () =>
+    confirmBox(
+      tt('今天休息？'),
+      tt('今天的每日任务没完成也不扣。本周还能休息 ') + L.restLeft(S) + tt(' 天（包括今天）。'),
+      tt('今天休息'),
+      () => {
+        act(tt('今天休息'), () => L.takeRest(S));
+        save();
+        render();
+      }
+    ),
   'cr-preset': el => {
     crFill(L.CREDIT_PRESETS[el.dataset.p]);
     $('#crerr').textContent = tt('已填好，点「保存信用规则」后才会生效。');

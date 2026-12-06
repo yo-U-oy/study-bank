@@ -49,3 +49,9 @@ test('app 的各个文件：顶层名字不重复（共用一个全局作用域�
       seen[n] = f;
     }
 });
+
+test('英文词典：同一个中文没有写两次（写两次时后面的会悄悄盖掉前面的）', () => {
+  const keys = [...read('i18n-en.js').matchAll(/('(?:[^'\\\n]|\\.)*')\s*:\s*['"]/g)].map(m => m[1]);
+  const dup = keys.filter((k, i) => keys.indexOf(k) !== i);
+  assert.deepEqual(dup, []);
+});

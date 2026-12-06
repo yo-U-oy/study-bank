@@ -221,6 +221,7 @@ function viewSettings() {
   h += termsHtml() + langHtml() + calmHtml() + notifyHtml();
   h += ghSettingsHtml();
   if (!L.moneyCfg(S).noGame) h += creditSectionHtml(); // 不玩游戏就没有借着玩
+  h += penaltySectionHtml();
   h +=
     tt('<section class="sec"><h2>关于</h2><p style="margin:0"><b class="num" style="color:var(--brass-hi)">版本 ') +
     APP_VERSION +
@@ -236,6 +237,7 @@ function viewSettings() {
     ['备份', 'backup'],
     ['同步到 GitHub', 'gh'],
     ['借着玩与信用', 'credit'],
+    ['惩罚（可选）', 'penalty'],
     ['关于', 'about'],
   ].forEach(([title, key]) => {
     h = foldSection(h, tt(title), key);
@@ -393,6 +395,65 @@ function creditSectionHtml() {
     tt('保存信用规则') +
     '</button></div></section>';
   return h;
+}
+// ---------- 可选的惩罚 ----------
+const PN_FIELDS = [
+  ['perDaily', '每日任务每少完成一项扣'],
+  ['capDay', '一天最多扣'],
+  ['perWeekly', '每周任务每少完成一项扣'],
+  ['restPerWeek', '每周可以「今天休息」几天'],
+];
+function penaltyNow() {
+  const p = S.settings.penalty,
+    d = L.moneyCfg(S).noGame ? Object.assign({}, L.PENALTY_DEFAULT, L.PENALTY_DEFAULT_YEN) : L.PENALTY_DEFAULT;
+  return Object.assign({}, d, p || {});
+}
+function penaltySectionHtml() {
+  const p = penaltyNow(),
+    yenMode = L.moneyCfg(S).noGame,
+    unit = k => (k === 'restPerWeek' ? tt('天数') : yenMode ? tt('日元') : tt('分钟'));
+  return String(html`<section class="sec"><h2>${tt('惩罚（可选）')}</h2>
+    <p class="small muted" style="margin:0">${tt('这个 App 本来只有奖励。如果你觉得有一点压力更能开始，可以打开它：每天凌晨 4 点换日时，前一天每少完成一项每日任务就扣一点；换周时按每周任务扣。默认关着，随时可以关掉。')}</p>
+    <ul class="small muted" style="margin:0;padding-left:18px">
+      <li>${yenMode ? tt('现在是「只有零花钱」：扣的是零花钱，最多扣到 0。') : tt('扣的是游戏时间，可以扣成欠账，之后的奖励会先还账。')}</li>
+      <li>${tt('打开的那一天不算，从第二天开始。好几天没打开 App 的话，中间那些天不会补扣。')}</li>
+      <li>${tt('不想做的那天，可以在今天页点「今天休息」，那天的每日任务不扣。')}</li>
+    </ul>
+    <label class="check"><input type="checkbox" id="pn-on"${raw(p.on ? ' checked' : '')}>${tt('打开惩罚')}</label>
+    <div class="grid2">${PN_FIELDS.map(
+      ([k, l]) =>
+        html`<label class="field">${tt(l)}（${unit(k)}）<input type="number" inputmode="numeric" min="0" id="pn-${k}" value="${p[k]}"></label>`
+    )}</div>
+    ${raw(whenHtml(null, null, 'pn'))}
+    <p class="small" id="pnerr" style="margin:0;color:var(--warn)"></p>
+    <div class="row"><button class="btn primary" data-act="save-penalty">${tt('保存惩罚规则')}</button></div></section>`);
+}
+function savePenalty() {
+  const err = $('#pnerr'),
+    cur = S.settings.penalty || {},
+    c = { on: $('#pn-on').checked };
+  PN_FIELDS.forEach(([k]) => {
+    const v = $('#pn-' + k).value;
+    c[k] = v === '' ? NaN : Math.round(Number(v));
+  });
+  if (cur.on && c.on && cur.since) c.since = cur.since; // 一直开着：起点不变；刚打开：下次换日时记起点
+  const e = L.settingsError(Object.assign({}, S.settings, { penalty: c }));
+  if (e) return void (err.textContent = tt(e));
+  const w = readWhen(err, 'pn');
+  if (!w) return;
+  if (!w.at && JSON.stringify(c) === JSON.stringify(Object.assign({ on: false }, cur)))
+    return void toast(tt('数值和现在一样，没有需要修改的。'));
+  const u = begin(c.on ? tt('修改惩罚规则') : tt('关掉惩罚'));
+  if (!w.at) {
+    S.settings = Object.assign({}, S.settings, { penalty: c });
+    toast(tt('设置已保存，立刻生效。'));
+  } else {
+    L.schedule(S, w.at, 'settings', { patch: { penalty: c } }, Date.now());
+    toast(queuedNote(w.at));
+  }
+  S.undo = u;
+  save();
+  renderMain();
 }
 function saveCredit() {
   const err = $('#crerr'),

@@ -1,7 +1,7 @@
 /* 抽卡银行 · base.js：基础：常量、全局状态、格式化、保存
    app 的各个文件按 index.html 里的顺序加载，共用同一个全局作用域（见 AGENTS.md「代码结构」）。 */
-const APP_VERSION = '2.0.0-beta37'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
-const APP_DATE = '2026-12-06';
+const APP_VERSION = '2.0.0-beta43'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+const APP_DATE = '2026-12-07';
 const L = window.Logic;
 const $ = s => document.querySelector(s);
 const main = $('#main'),
@@ -175,13 +175,38 @@ function amount(e) {
   return parts.join(' ');
 }
 
+// 自定义叫法：i18n.js 的 tt() 每次都来问（中文界面才用）
+window.currentTerms = () => (S && S.settings && S.settings.terms) || null;
 /* ---------- 保存 ---------- */
 function save() {
   try {
     localStorage.setItem('bank-local-state', JSON.stringify(S));
-  } catch (e) {}
+  } catch (e) {
+    saveFailed();
+  }
   ghSchedule();
 }
+// 存不进去（多半是这台设备给网页的空间满了）：每次打开页面只提醒一次，不再悄悄失败
+let saveFailShown = false;
+function saveFailed() {
+  if (saveFailShown) return;
+  saveFailShown = true;
+  setTimeout(() => toast(tt('没能保存到这台设备（存储空间可能满了）。请先到设置里导出备份。'), 15000), 0);
+}
+// 这台设备上本 App 用了多少本地空间（字符数，大约等于字节数；浏览器一般给每个网站约 5 MB）
+const STORE_LIMIT = 5 * 1024 * 1024,
+  STORE_WARN = 3.5 * 1024 * 1024;
+function storeUsed() {
+  let n = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      n += k.length + (localStorage.getItem(k) || '').length;
+    }
+  } catch (e) {}
+  return n;
+}
+const fmtSize = n => (n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(1) + ' MB');
 function localLogs() {
   try {
     return JSON.parse(localStorage.getItem('bank-local-logs')) || {};
@@ -204,6 +229,8 @@ async function writeLog(k) {
   all[k] = logCache[k];
   try {
     localStorage.setItem('bank-local-logs', JSON.stringify(all));
-  } catch (e) {}
+  } catch (e) {
+    saveFailed();
+  }
   ghSchedule();
 }

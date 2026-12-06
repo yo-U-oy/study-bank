@@ -779,7 +779,7 @@ function spNewHtml(m) {
       '</h3>' +
       kindSeg(m) +
       progFormHtml(d, typeSel) +
-      whenHtml(d.when, d.whenDate) +
+      whenHtml(d.when, d.whenDate, '', !!m.editId) +
       '<p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="sp-save">' +
       (m.editId ? tt('保存修改') : tt('建好了')) +
       '</button><button class="btn ghost" data-act="m-close">' +
@@ -906,7 +906,7 @@ function spNewHtml(m) {
       '"><input type="hidden" id="sp-btype" value="' +
       esc(d.bonusType || 'min') +
       '">';
-  b += whenHtml(d.when, d.whenDate);
+  b += whenHtml(d.when, d.whenDate, '', !!m.editId);
   b +=
     '<p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="sp-save">' +
     (m.editId ? tt('保存修改') : tt('建好了')) +
@@ -1170,9 +1170,13 @@ function card(x, g, now) {
     running = S.timer && S.timer.taskId === x.id;
   const sec = L.taskSec(S, x) + (running ? liveExtra(now) : 0);
   const done = g.period !== 'once' && cnt >= tgt;
+  const isCount = x.manual && x.goal > 0 && g.period !== 'once',
+    units = isCount ? L.countUnits(S, x) : 0;
   const modeLabel =
     x.manual && g.period !== 'once'
-      ? tt('手动勾选')
+      ? isCount
+        ? tt('计数')
+        : tt('手动勾选')
       : { up: tt('正计时'), down: tt('倒计时 ') + x.downMin + tt(' 分钟'), pomo: tt('番茄钟 25 分钟') }[x.mode] || tt('正计时');
   let tags = '';
   if (!active && x.startDate) tags += ' <span class="tag">' + tt('从#开始').replace('#', mdLabel(x.startDate)) + '</span>';
@@ -1188,12 +1192,23 @@ function card(x, g, now) {
     right = '';
   if (g.period === 'once') right = tt('已专注 <strong>') + Math.floor(sec / 60) + tt('</strong> 分钟');
   else {
-    const pct = x.manual ? cnt / tgt : Math.min(1, sec / (Math.max(1, x.threshold) * 60 * tgt));
+    const pct = isCount ? units / (x.goal * tgt) : x.manual ? cnt / tgt : Math.min(1, sec / (Math.max(1, x.threshold) * 60 * tgt));
     bar = '<div class="bar"><b style="width:' + Math.round(pct * 100) + '%"></b></div>';
-    right = (g.period === 'day' ? tt('今日 ') : tt('本周 ')) + '<strong>' + cnt + '/' + tgt + tt('</strong> 次');
+    right = isCount
+      ? (g.period === 'day' ? tt('今日 ') : tt('本周 ')) + '<strong>' + units + '/' + x.goal * tgt + '</strong> ' + esc(x.unit || '')
+      : (g.period === 'day' ? tt('今日 ') : tt('本周 ')) + '<strong>' + cnt + '/' + tgt + tt('</strong> 次');
   }
   let acts = '';
-  if (x.manual && g.period !== 'once')
+  if (isCount)
+    acts =
+      '<button class="btn" data-act="count-open" data-id="' +
+      x.id +
+      '"' +
+      (done ? ' disabled' : '') +
+      '>' +
+      (done ? tt('已完成') : tt('记录')) +
+      '</button>';
+  else if (x.manual && g.period !== 'once')
     acts =
       '<button class="btn" data-act="check" data-id="' +
       x.id +

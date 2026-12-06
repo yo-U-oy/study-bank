@@ -13,6 +13,8 @@ sh tests/run.sh
 | `ui_smoke.py` | 中英文 × 四种屏幕尺寸，把各页和窗口点一遍：没有报错、没有漏翻、没有横向溢出 | Python、Playwright |
 | `ui_*.py` | 某个功能的界面测试（同步、流水修正等），`run.sh` 会自动全部跑 | Python、Playwright |
 
+GitHub 上也会自动跑（`.github/workflows/test.yml`）：每次推到 main、每个 PR 都跑，PR 页面上显示绿勾或红叉。
+
 只跑规则测试：`node --test tests/*.test.js`
 
 第一次装 Playwright：`pip install playwright && playwright install chromium`

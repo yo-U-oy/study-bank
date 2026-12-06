@@ -123,11 +123,13 @@ function modalHtml() {
         '<div class="row"><button class="btn primary" data-act="m-copy">复制</button><button class="btn ghost" data-act="m-close">关闭</button></div>'
       );
   else if (m.type === 'import') b = importHtml();
+  else if (m.type === 'count') b = countHtml(m);
   else if (m.type === 'task') {
     const x = m.task,
       isNew = !m.id,
       g = L.GROUPS.find(q => q.id === x.group),
-      per = g.period;
+      per = g.period,
+      how = taskHow(x, per);
     const note = '';
     b =
       '<h3>' +
@@ -136,28 +138,33 @@ function modalHtml() {
       tt('<label class="field">名称<input type="text" id="t-name" maxlength="40" value="') +
       esc(x.name) +
       '"></label>' +
-      tt('<label class="field">计时方式<select id="t-mode"><option value="up"') +
-      (x.mode === 'up' ? ' selected' : '') +
-      tt('>正计时</option><option value="down"') +
-      (x.mode === 'down' ? ' selected' : '') +
-      tt('>倒计时</option><option value="pomo"') +
-      (x.mode === 'pomo' ? ' selected' : '') +
-      tt('>番茄钟（25 分钟）</option></select></label>') +
-      '<div id="t-down-wrap"' +
-      (x.mode === 'down' ? '' : ' style="display:none"') +
-      tt('><label class="field">倒计时分钟数<input type="number" inputmode="numeric" min="1" id="t-down" value="') +
-      x.downMin +
-      '"></label></div>';
+      (per !== 'once' ? howSelHtml(how) : '') +
+      (how === 'time'
+        ? tt('<label class="field">计时方式<select id="t-mode"><option value="up"') +
+          (x.mode === 'up' ? ' selected' : '') +
+          tt('>正计时</option><option value="down"') +
+          (x.mode === 'down' ? ' selected' : '') +
+          tt('>倒计时</option><option value="pomo"') +
+          (x.mode === 'pomo' ? ' selected' : '') +
+          tt('>番茄钟（25 分钟）</option></select></label>') +
+          '<div id="t-down-wrap"' +
+          (x.mode === 'down' ? '' : ' style="display:none"') +
+          tt('><label class="field">倒计时分钟数<input type="number" inputmode="numeric" min="1" id="t-down" value="') +
+          x.downMin +
+          '"></label></div>'
+        : '');
     if (per !== 'once')
       b +=
-        '<label class="check"><input type="checkbox" id="t-manual"' +
-        (x.manual ? ' checked' : '') +
-        tt('>手动勾选（用于上课这类没法计时的任务）</label>') +
-        tt(
-          '<div class="grid2"><label class="field">累计多少分钟算完成一次<input type="number" inputmode="numeric" min="1" id="t-th" value="'
-        ) +
-        x.threshold +
-        '"></label>' +
+        (how === 'count'
+          ? String(html`<div class="grid2"><label class="field">${tt('每次完成要多少')}<input type="number" inputmode="numeric" min="1" id="t-goal" value="${x.goal || 20}"></label>
+              <label class="field">${tt('单位')}<input type="text" id="t-unit" maxlength="4" placeholder="${tt('个、页、道')}" value="${x.unit || ''}"></label></div>`)
+          : '') +
+        '<div class="grid2">' +
+        (how === 'time'
+          ? tt('<label class="field">累计多少分钟算完成一次<input type="number" inputmode="numeric" min="1" id="t-th" value="') +
+            x.threshold +
+            '"></label>'
+          : '') +
         '<label class="field">' +
         (per === 'day' ? tt('每天') : tt('每周')) +
         tt('目标次数<input type="number" inputmode="numeric" min="1" id="t-tg" value="') +
@@ -176,7 +183,7 @@ function modalHtml() {
         '<p class="small muted" style="margin:-4px 0 0">' +
         tt('填了日期，任务只在这段时间里显示和计算奖励；不填就一直有效。') +
         '</p>';
-    b += whenHtml();
+    b += whenHtml(null, null, '', !isNew);
     b +=
       (note ? '<p class="small muted" style="margin:0">' + note + '</p>' : '') +
       '<p class="small" id="merr" style="margin:0;color:var(--warn)"></p>' +
@@ -190,6 +197,30 @@ function modalHtml() {
   }
   return '<div class="scrim" data-act="m-scrim"><div class="sheet" role="dialog" aria-modal="true">' + b + '</div></div>';
 }
+// 计数任务：记一下这次做了多少
+function countHtml(m) {
+  const x = S.tasks.find(q => q.id === m.id);
+  if (!x) return '';
+  const cap = Math.max(1, x.target) * x.goal,
+    left = Math.max(0, cap - L.countUnits(S, x)),
+    quick = [...new Set([1, 5, 10, left].filter(n => n > 0 && n <= left))].sort((a, b) => a - b);
+  return String(html`<h3>${x.name}</h3>
+    <p class="small muted" style="margin:0">${tt('已经记了 ') + L.countUnits(S, x) + ' / ' + cap + ' ' + (x.unit || '')}</p>
+    <label class="field">${tt('这次做了多少')}<input type="number" inputmode="numeric" min="1" id="cnt-n" value="${Math.min(left, x.goal) || 1}"></label>
+    <div class="row" style="flex-wrap:wrap;gap:6px">${quick.map(n => html`<button class="btn sm" data-act="cnt-quick" data-n="${n}">${n === left ? tt('剩下的 ') + n : n}${x.unit || ''}</button>`)}</div>
+    <p class="small" id="merr" style="margin:0;color:var(--warn)"></p>
+    <div class="row"><button class="btn primary" data-act="cnt-save">${tt('记上')}</button><button class="btn ghost" data-act="m-close">${tt('取消')}</button></div>`);
+}
+// 任务怎么记：计时（默认）、打勾（manual）、计数（manual + goal 个）
+const taskHow = (x, per) => (per === 'once' || !x.manual ? 'time' : x.goal > 0 ? 'count' : 'check');
+const howSelHtml = how =>
+  String(
+    html`<label class="field">${tt('怎么记')}<select id="t-how">${[
+      ['time', '计时'],
+      ['check', '打勾（上课这类没法计时的事）'],
+      ['count', '计数（背 20 个单词、做 3 道题）'],
+    ].map(([k, l]) => html`<option value="${k}"${raw(how === k ? ' selected' : '')}>${tt(l)}</option>`)}</select></label>`
+  );
 const IMPORT_PROMPT =
   '以后我发任务给你，你就整理成「抽卡银行」能导入的格式。只输出整理好的几行，放在一个代码块里，不要加别的说明。\n' +
   '每行一个任务：分组｜名称｜选项……，字段之间用「｜」隔开，选项可以没有。\n' +
@@ -199,14 +230,14 @@ const IMPORT_PROMPT =
   '日期写成「日期今天」「日期明天」「日期后天」，或者「日期12-05」。没有日期就不写。\n' +
   '长期任务的写法：长期｜名称｜共300页｜每30页1券｜截止12-31。只有「共多少」必须写（单位随便：页、章、题、个）；每几个算一格、每格几张券你按总量和难度估，大约分成 6 到 15 格，每格 1 到 2 张券；有死线才写「截止」。不要给长期任务写难度或步骤。\n' +
   '如果长期任务是一节节的课、一章章的内容，而且我给了每一节的标题，就用「分项」写法，不用写「共」：长期｜补课：宏观经济学｜分项第1节课：ガイダンス；第2节课：マクロ経済学とは；第3节课：国民所得の概念｜每格2券｜全部完成奖5券。每一项写成「名称：子标题」，项和项之间用「；」隔开，名称最多 30 个字，子标题最多 40 个字，最多 60 项。\n' +
-  '每日、每周、非必要任务，需要时才加选项：倒计时25、番茄钟、手动、每周3次、满10分钟。每日、每周各最多 6 个。\n' +
+  '每日、每周、非必要任务，需要时才加选项：倒计时25、番茄钟、打勾（没法计时的事，比如上课）、计数20个（按数量算，比如背 20 个单词、做 3 道题写成计数3道）、每周3次、满10分钟。每日、每周各最多 6 个。\n' +
   '特别任务也可以不写券数，改写难度：难度小（1券）、难度中（2券）、难度大（3券）、难度BOSS（5券）。一件事可以拆成几步，写成「步骤查资料、写初稿、改稿」（用「、」隔开，全部勾完才算完成）。\n' +
   '【限时】是当天要赶在几点前做完的事，会显示倒计时，准时完成多拿 1 张券：限时｜名称｜截止16:00｜难度中。必须写截止时间；日期不写就是今天。\n' +
   '更少用的（需要才写）：特别任务可以加「条件xxx」「每天」；几件特别任务放一组，写同一个「组名xxx」，并可以加「全部完成奖2券」。\n' +
   '如果我说的事比较大、而且我可能会拖着不开始（比如写报告、整理房间、复习一门课），除了完整的一项，再给一个「5 分钟版」，只要我肯开始就能拿奖励：同一个「组名」下写两行，例如：\n特别｜写报告（只做 5 分钟）｜1券｜组名写报告\n特别｜写报告（完整做完）｜3券｜组名写报告\n5 分钟版固定 1 张券，完整版按事情大小估。小事（15 分钟以内）不用拆。\n' +
   '我没说清楚的地方，用最常见的默认值，不要问我。\n' +
   '时间安排不用写，这个 App 不管几点做，只管做完了没有。\n' +
-  '例子：\n特别｜交报告｜3券｜日期明天\n特别｜复习笔记｜2券｜日期12-05\n长期｜看完统计学教材｜共300页｜每30页1券｜截止12-31\n每日｜背单词｜倒计时25\n每周｜网课｜手动｜每周3次\n';
+  '例子：\n特别｜交报告｜3券｜日期明天\n特别｜复习笔记｜2券｜日期12-05\n长期｜看完统计学教材｜共300页｜每30页1券｜截止12-31\n每日｜背单词｜计数20个\n每日｜晨读｜倒计时25\n每周｜网课｜手动｜每周3次\n';
 // 打开零花钱后，说明里多一段「奖励日元」的写法（没打开时写日元会被拒绝，所以不放进说明）
 const MONEY_PROMPT =
   '奖励也可以直接给钱（日元）：特别任务写「奖励200日元」或「200日元」；长期任务写「每30页200日元」，「分项」的长期任务写「每格200日元」，全部完成再给写「全部完成奖500日元」。一个任务的奖励只写一种：券、分钟或日元。钱按事情大小估，小事 50 到 100，半小时到一小时 200 到 300，大事 500 以上；我没提钱的时候，仍然用券。\n';
@@ -250,7 +281,9 @@ function importHtml() {
       gname = id => tt(L.GROUPS.find(g => g.id === id).name);
     const mode = t =>
       t.manual
-        ? tt('手动勾选')
+        ? t.goal > 0
+          ? tt('计数 ') + t.goal + esc(t.unit || '')
+          : tt('手动勾选')
         : t.mode === 'down'
           ? tt('倒计时 ') + t.downMin + tt(' 分钟')
           : t.mode === 'pomo'
@@ -456,7 +489,13 @@ function taskDraftRead() {
   if (v('t-name') !== null) t.name = v('t-name');
   if (v('t-mode') !== null) t.mode = v('t-mode');
   if (v('t-down') !== null) t.downMin = Number(v('t-down')) || t.downMin;
-  if ($('#t-manual')) t.manual = $('#t-manual').checked;
+  if (v('t-how') !== null) {
+    t.manual = v('t-how') !== 'time';
+    if (v('t-how') === 'count') t.goal = t.goal > 0 ? t.goal : 20;
+    else delete t.goal;
+  }
+  if (v('t-goal') !== null && v('t-how') === 'count') t.goal = Math.max(1, Math.round(Number(v('t-goal')) || t.goal || 20));
+  if (v('t-unit') !== null && v('t-how') === 'count') t.unit = v('t-unit').trim();
   if (v('t-th') !== null) t.threshold = Number(v('t-th')) || t.threshold;
   if (v('t-tg') !== null) t.target = Number(v('t-tg')) || t.target;
   if (v('t-start') !== null) t.startDate = v('t-start') || null;
@@ -470,8 +509,9 @@ function saveTask() {
     err.textContent = tt('请给任务起个名字。');
     return;
   }
-  const mode = $('#t-mode').value,
-    downMin = Math.max(1, Math.round(Number($('#t-down').value) || 25));
+  const how = ($('#t-how') || {}).value || 'time',
+    mode = ($('#t-mode') || {}).value || m.task.mode || 'up',
+    downMin = Math.max(1, Math.round(Number(($('#t-down') || {}).value) || m.task.downMin || 25));
   const g = L.GROUPS.find(q => q.id === m.task.group),
     now = Date.now();
   const startDate = ($('#t-start') || {}).value || null,
@@ -485,9 +525,11 @@ function saveTask() {
     name,
     mode,
     downMin,
-    manual: $('#t-manual').checked,
-    threshold: Math.max(1, Math.round(Number($('#t-th').value) || 10)),
-    target: Math.max(1, Math.round(Number($('#t-tg').value) || 1)),
+    manual: how !== 'time',
+    threshold: Math.max(1, Math.round(Number(($('#t-th') || {}).value) || m.task.threshold || 10)),
+    target: Math.max(1, Math.round(Number(($('#t-tg') || {}).value) || 1)),
+    goal: how === 'count' ? Math.max(1, Math.min(9999, Math.round(Number($('#t-goal').value) || 20))) : 0,
+    unit: how === 'count' ? $('#t-unit').value.trim().slice(0, 4) || '个' : '', // 单位是数据，不翻译
     startDate,
     endDate,
   };

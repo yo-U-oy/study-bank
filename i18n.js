@@ -32,8 +32,18 @@
     if (window.I18N_MISSING) window.I18N_MISSING.add(core);
     return m;
   }
+  // 自定义叫法（只在中文界面）：设置里把「游戏」「专注」换成自己的词，比如「看剧」「学习」。
+  // 只换经过 tt() 的界面文字；流水标签、任务名这些数据不经过 tt()，保持原样。
+  function terms(s) {
+    const t = window.currentTerms && window.currentTerms();
+    if (!t) return s;
+    if (t.play && t.play !== '游戏') s = s.replace(/玩游戏/g, t.play).replace(/游戏/g, t.play);
+    if (t.focus && t.focus !== '专注') s = s.replace(/专注/g, t.focus);
+    return s;
+  }
   window.tt = function (s) {
-    return lang === 'en' && typeof s === 'string' ? s.replace(SEG, seg) : s;
+    if (typeof s !== 'string') return s;
+    return lang === 'en' ? s.replace(SEG, seg) : terms(s);
   };
   // 流水标签等"数据里的文字"只在提示里显示时翻译（流水页本身保持原样）
   const LABELS = [

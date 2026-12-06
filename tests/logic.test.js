@@ -286,3 +286,115 @@ test('流水修正：按差值改余额；券和零花钱不能扣成负数', ()
   assert.match(L.applyFix(s, { min: 0, tix: 0, yen: 0 }), /一样/);
   assert.match(L.applyFix(s, { min: 1.5, tix: 0, yen: 0 }), /整数/);
 });
+
+test('计数任务：记数量，每满 goal 个算完成一次，最多记到目标', () => {
+  const now = tokyo('2026-12-06T10:00'),
+    s = L.initialState(now);
+  const t = s.tasks[0];
+  Object.assign(t, { manual: true, goal: 20, unit: '个', target: 1 });
+  L.manualCheck(s, t.id, 12);
+  assert.equal(L.countUnits(s, t), 12);
+  assert.equal(L.taskDone(s, t), false);
+  L.manualCheck(s, t.id, 15);
+  assert.equal(L.countUnits(s, t), 20, '最多记到 20');
+  assert.equal(L.taskDone(s, t), true);
+  assert.equal(s.today.rewarded[t.id], true, '算作完成，照常结算每日任务奖励');
+});
+
+test('打勾任务：每次 +1，不受数量影响', () => {
+  const s = L.initialState(Date.now()),
+    t = s.tasks[0];
+  Object.assign(t, { manual: true, target: 2 });
+  L.manualCheck(s, t.id, 50);
+  assert.equal(L.taskCount(s, t), 1);
+});
+
+test('导入：计数20个 / 打勾', () => {
+  const now = tokyo('2026-12-06T10:00'),
+    s = L.initialState(now);
+  const r = L.parseTaskImport('每日｜背单词｜计数20个\n每日｜上课｜打勾', s, now);
+  assert.equal(r.errors.length, 0);
+  assert.deepEqual([r.items[0].manual, r.items[0].goal, r.items[0].unit], [true, 20, '个']);
+  assert.equal(r.items[1].manual, true);
+});
+
+test('叫法：检查长度和符号；排队的整份设置生效时不会把叫法改回去', () => {
+  assert.equal(L.termsError({ play: '看剧', focus: '学习' }), null);
+  assert.match(L.termsError({ play: '看很多很多剧' }), /4 个字/);
+  assert.match(L.termsError({ play: '<b>' }), /符号/);
+  assert.match(L.termsError({ play: '学习', focus: '学习' }), /不能一样/);
+  const now = tokyo('2026-12-06T10:00'),
+    s = L.initialState(now);
+  L.schedule(s, '2026-12-08', 'settings', { settings: JSON.parse(JSON.stringify(s.settings)) }, now);
+  s.settings.terms = { play: '看剧' };
+  L.rollover(s, tokyo('2026-12-08T05:00'));
+  assert.deepEqual(s.settings.terms, { play: '看剧' });
+});
+
+test('累积大奖：没中 S 就涨，最多涨到 2 倍；抽中 S 拿到累积的部分后清零', () => {
+  const s = L.initialState(Date.now());
+  s.settings.bankCapMin = 0;
+  s.tickets = 200;
+  assert.equal(L.jackpotCfg(s).on, true, '新用户默认打开');
+  for (let i = 0; i < 5; i++) L.draw(s, seq([0.99, 0.99])); // D 档
+  assert.equal(L.jackpotNow(s), 10, '5 抽没中：+10 分钟');
+  const r = L.draw(s, seq([0.0, 0.99])); // S 档
+  assert.equal(r.k, 'S');
+  assert.equal(r.got, 130);
+  assert.equal(r.jackpot, 10);
+  assert.equal(L.jackpotNow(s), 0, '抽中后清零');
+  s.pity = -1000; // 不让保底干扰
+  for (let i = 0; i < 100; i++) L.draw(s, seq([0.99, 0.99]));
+  assert.equal(L.jackpotNow(s), 120, '最多涨到 2 倍（+120）');
+});
+
+test('累积大奖：老数据没有这项设置时是关着的；S 是日元档时按 10 倍日元涨', () => {
+  const s = L.initialState(Date.now());
+  delete s.settings.jackpot;
+  s.tickets = 10;
+  s.settings.bankCapMin = 0;
+  L.draw(s, seq([0.99, 0.99]));
+  assert.equal(L.jackpotNow(s), 0);
+  s.settings.jackpot = { on: true, step: 2, maxX: 2 };
+  s.settings.moneyOn = true;
+  s.settings.moneyCapMonth = 100000;
+  s.settings.pool[0] = { k: 'S', p: 2, m: 1000, u: 'y' };
+  L.draw(s, seq([0.99, 0.99]));
+  assert.equal(L.jackpotNow(s), 20, '日元档：每抽 +20 日元');
+  assert.match(L.settingsError(Object.assign({}, s.settings, { jackpot: { on: true, step: 99, maxX: 2 } })), /0 到 60/);
+});
+
+test('推荐的零花钱奖池：概率加起来 100%，只有传说是日元', () => {
+  const st = Object.assign(L.defaultSettings(), { pool: JSON.parse(JSON.stringify(L.RECOMMEND_MONEY_POOL)), moneyOn: true });
+  assert.equal(L.settingsError(st), null);
+  assert.deepEqual(
+    st.pool.filter(x => x.u === 'y').map(x => x.k),
+    ['S']
+  );
+});
+
+test('奖励方式：只有零花钱时奖池全是日元、游戏分钟奖励是 0；换回来会恢复', () => {
+  const s = L.initialState(Date.now());
+  assert.equal(L.rewardMode(s.settings), 'time');
+  s.settings = L.withRewardMode(s.settings, 'money');
+  assert.equal(L.rewardMode(s.settings), 'money');
+  assert.ok(s.settings.pool.every(x => x.u === 'y'));
+  assert.equal(s.settings.dailyAllMin, 0);
+  assert.equal(L.moneyCfg(s).show, 'money');
+  assert.equal(L.settingsError(s.settings), null);
+  s.tickets = 5;
+  s.settings.moneyCapMonth = 0;
+  const r = L.draw(s, seq([0.5, 0.99]));
+  assert.equal(r.unit, 'y');
+  // 分钟档在只有零花钱时抽不到
+  s.settings.pool[4] = { k: 'D', p: 40, m: 10 };
+  for (let i = 0; i < 4; i++) assert.equal(L.draw(s, seq([0.99, 0.99])).unit, 'y');
+  s.settings = L.withRewardMode(s.settings, 'mix');
+  assert.equal(L.rewardMode(s.settings), 'mix');
+  assert.deepEqual(
+    s.settings.pool.filter(x => x.u === 'y').map(x => x.k),
+    ['S']
+  );
+  s.settings = L.withRewardMode(s.settings, 'time');
+  assert.ok(s.settings.pool.every(x => x.u !== 'y'));
+});

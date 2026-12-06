@@ -42,6 +42,7 @@
       pityN: 10,
       critPct: 5,
       roundTo: 5,
+      jackpot: { on: true, step: 2, maxX: 2 },
       pool: [
         { k: 'S', p: 2, m: 120 },
         { k: 'A', p: 8, m: 60 },
@@ -133,7 +134,8 @@
     const per = periodOf(state, task);
     const target = Math.max(1, task.target || 1);
     if (!per) return 0;
-    if (task.manual) return Math.min(target, per.manual[task.id] || 0);
+    // 计数任务（有 goal）：记的是数量，每满 goal 个算完成一次；打勾任务：每勾一次算一次
+    if (task.manual) return Math.min(target, task.goal > 0 ? Math.floor((per.manual[task.id] || 0) / task.goal) : per.manual[task.id] || 0);
     return Math.min(target, Math.floor(taskSec(state, task) / (Math.max(1, task.threshold) * 60)));
   }
   function taskDone(state, task) {
@@ -272,7 +274,7 @@
   // ---------- 准备生效的修改（排队）----------
   // 每一条：{ id, at: 'YYYY-MM-DD'（那天 4:00 生效）, type, data, made }
   // type：settings / task-add / task-edit / task-del / sp-add / sp-edit / sp-del。可以排好几条，按日期先后执行
-  const TASK_FIELDS = ['name', 'mode', 'downMin', 'manual', 'threshold', 'target', 'startDate', 'endDate'];
+  const TASK_FIELDS = ['name', 'mode', 'downMin', 'manual', 'threshold', 'target', 'startDate', 'endDate', 'unit', 'goal'];
   function schedule(state, at, type, data, now) {
     if (!Array.isArray(state.scheduled)) state.scheduled = [];
     state.seq = (state.seq || 0) + 1;
@@ -288,7 +290,13 @@
     if (q.type === 'settings')
       state.settings = d.patch
         ? Object.assign({}, state.settings, JSON.parse(JSON.stringify(d.patch)))
-        : Object.assign({}, d.settings, state.settings.bankShow ? { bankShow: state.settings.bankShow } : {});
+        : Object.assign(
+            {},
+            d.settings,
+            state.settings.bankShow ? { bankShow: state.settings.bankShow } : {},
+            state.settings.terms ? { terms: state.settings.terms } : {}
+          );
+    // 显示偏好（余额显示方式、叫法）不跟着排队的整份设置回退
     else if (q.type === 'task-add') {
       state.seq = (state.seq || 0) + 1;
       state.tasks.push(newTask('t' + state.seq, d.name, d.group, pickFields(d)));
@@ -388,12 +396,31 @@
     return ev;
   }
 
-  function manualCheck(state, taskId) {
+  // 自定义叫法：settings.terms = { play: '看剧', focus: '学习' }（空的就用默认的「游戏」「专注」）。返回错误文字或 null
+  const TERM_DEFAULT = { play: '游戏', focus: '专注' };
+  function termsError(t) {
+    for (const k of Object.keys(TERM_DEFAULT)) {
+      const v = (t && t[k]) || '';
+      if (v.length > 4) return '叫法最多 4 个字。';
+      if (/[<>&"'\s|｜]/.test(v)) return '叫法里不能有空格和符号。';
+    }
+    if (t && t.play && t.focus && t.play === t.focus) return '两个叫法不能一样。';
+    return null;
+  }
+  // 打勾一次；计数任务一次记 n 个（最多记到「目标次数 × 每次多少」）
+  function manualCheck(state, taskId, n) {
     const t = state.tasks.find(x => x.id === taskId);
     const per = t && periodOf(state, t);
     if (!t || !per || !t.manual) return [];
-    per.manual[t.id] = Math.min(Math.max(1, t.target), (per.manual[t.id] || 0) + 1);
+    const cap = Math.max(1, t.target) * (t.goal > 0 ? t.goal : 1),
+      add = t.goal > 0 ? Math.max(1, Math.round(n || 1)) : 1;
+    per.manual[t.id] = Math.min(cap, (per.manual[t.id] || 0) + add);
     return settle(state);
+  }
+  // 计数任务这一天（或这一周）记了多少个
+  function countUnits(state, task) {
+    const per = periodOf(state, task);
+    return per ? per.manual[task.id] || 0 : 0;
   }
 
   function completeTemp(state, taskId) {
@@ -412,14 +439,56 @@
   /* ---------- 零花钱（2.0.0-beta15）----------
      奖池里的每一档可以是「分钟」（默认）或「日元」（tier.u === 'y'）。日元只在打开零花钱后才会抽到；
      每月发出去的钱有上限（0 为不限），到了上限就只抽分钟的奖。零花钱不会变成负数，没有欠账。 */
-  const RECOMMEND_YEN = { S: 1000, A: 300 }; // 打开零花钱时的推荐奖池：S 和 A 两档改成日元
+  // 打开零花钱时的推荐奖池（2026-12-06 定）：只有传说（S）是日元，平均约 30 抽一次；其余是游戏时间，
+  // 专注 1 小时平均约 50 分钟游戏 + 约 100 日元（算上暴击和保底；累积大奖打开时会再多一点）
+  const RECOMMEND_MONEY_POOL = [
+    { k: 'S', p: 3.5, m: 1000, u: 'y' },
+    { k: 'A', p: 8, m: 60 },
+    { k: 'B', p: 20, m: 30 },
+    { k: 'C', p: 30, m: 20 },
+    { k: 'D', p: 38.5, m: 12 },
+  ];
   function moneyCfg(state) {
     const s = state.settings || {};
     return {
-      on: !!s.moneyOn,
+      on: !!s.moneyOn || !!s.noGame,
+      noGame: !!s.noGame,
       cap: s.moneyCapMonth == null ? 3000 : Math.max(0, Math.round(Number(s.moneyCapMonth) || 0)),
-      show: s.bankShow === 'money' ? 'money' : 'both',
+      show: s.noGame || s.bankShow === 'money' ? 'money' : 'both',
     };
+  }
+  // ---------- 奖励方式：只有游戏时间 / 游戏时间 + 零花钱 / 只有零花钱（不玩游戏）----------
+  // 只有零花钱时 settings.noGame = true：奖池全是日元，奖励里的「游戏分钟」都设成 0，界面上不出现游戏时间
+  const RECOMMEND_NO_GAME_POOL = [
+    { k: 'S', p: 2, m: 1000, u: 'y' },
+    { k: 'A', p: 8, m: 300, u: 'y' },
+    { k: 'B', p: 20, m: 100, u: 'y' },
+    { k: 'C', p: 30, m: 50, u: 'y' },
+    { k: 'D', p: 40, m: 30, u: 'y' },
+  ];
+  const rewardMode = s => (s.noGame ? 'money' : s.moneyOn ? 'mix' : 'time');
+  // 换奖励方式：返回新的设置（不改传进来的）。方式没变就原样返回
+  function withRewardMode(settings, mode) {
+    const s = JSON.parse(JSON.stringify(settings));
+    if (rewardMode(s) === mode) return s;
+    const d = defaultSettings();
+    if (mode === 'time') {
+      s.moneyOn = false;
+      delete s.noGame;
+      s.pool = d.pool;
+    } else if (mode === 'mix') {
+      s.moneyOn = true;
+      delete s.noGame;
+      s.pool = JSON.parse(JSON.stringify(RECOMMEND_MONEY_POOL));
+    } else {
+      s.moneyOn = true;
+      s.noGame = true;
+      s.pool = JSON.parse(JSON.stringify(RECOMMEND_NO_GAME_POOL));
+      ['segReward', 'dailyAllMin', 'weeklyAllMin'].forEach(k => (s[k] = 0));
+    }
+    if (mode !== 'time' && s.moneyCapMonth == null) s.moneyCapMonth = 3000;
+    if (mode !== 'money' && rewardMode(settings) === 'money') ['dailyAllMin', 'weeklyAllMin', 'segReward'].forEach(k => (s[k] = d[k]));
+    return s;
   }
   const monthKeyOf = state => String((state.today && state.today.key) || '').slice(0, 7);
   function moneyPaid(state) {
@@ -433,6 +502,7 @@
     return c.cap > 0 ? Math.max(0, c.cap - moneyPaid(state)) : Infinity;
   }
   function tierOk(state, t) {
+    if (state.settings.noGame && t.u !== 'y') return false; // 不玩游戏：分钟档抽不到
     return t.u === 'y' ? moneyRoom(state) > 0 : bankRoom(state) > 0;
   }
   function canDraw(state) {
@@ -474,14 +544,44 @@
     const crit = rng() * 100 < s.critPct,
       yen = pool[idx].u === 'y';
     state.pity = idx <= 1 ? 0 : state.pity + 1;
-    const amt = pool[idx].m * (crit ? 2 : 1),
+    // 累积大奖：第一档（S）的数量 = 基础 + 累积；抽中 S 后累积清零，没抽中就涨一点
+    const jp = jackpotCfg(state),
+      bonus = idx === 0 ? jackpotNow(state) : 0;
+    if (jp.on) state.jackpot = idx === 0 ? 0 : jackpotNext(state);
+    const amt = (pool[idx].m + bonus) * (crit ? 2 : 1),
       got = Math.round(Math.min(amt, yen ? moneyRoom(state) : bankRoom(state)));
     state.tickets--;
     if (yen) {
       state.money = (state.money || 0) + got;
       state.moneyMonth = { key: monthKeyOf(state), paid: moneyPaid(state) + got };
     } else state.bank += got;
-    return { k: pool[idx].k, idx, min: amt, got, crit, pity, unit: yen ? 'y' : 'min' };
+    return { k: pool[idx].k, idx, min: amt, got, crit, pity, unit: yen ? 'y' : 'min', jackpot: bonus };
+  }
+  // ---------- 累积大奖 ----------
+  // settings.jackpot = { on, step, max }：每抽一次没中 S，S 赏多 step（S 是分钟档就是分钟，是日元档就按 step × 10 日元），最多加到 max 倍基础。
+  // 没有这个字段 = 关闭（老数据不变，要自己在设置里打开）。state.jackpot 是现在累积的数量（和 S 档同一单位）
+  const JACKPOT_DEFAULT = { on: true, step: 2, maxX: 2 };
+  function jackpotCfg(state) {
+    const j = state.settings.jackpot;
+    if (!j || !j.on) return { on: false, step: 0, maxX: 1 };
+    return { on: true, step: Math.max(0, Number(j.step) || 0), maxX: Math.max(1, Number(j.maxX) || 1) };
+  }
+  // S 档每次涨多少：分钟档按 step 分钟；日元档按 step × 10 日元
+  function jackpotStep(state) {
+    const j = jackpotCfg(state),
+      top = state.settings.pool[0];
+    return top && top.u === 'y' ? j.step * 10 : j.step;
+  }
+  function jackpotMaxAdd(state) {
+    const j = jackpotCfg(state),
+      top = state.settings.pool[0];
+    return top ? Math.round(top.m * (j.maxX - 1)) : 0;
+  }
+  function jackpotNow(state) {
+    return jackpotCfg(state).on ? Math.min(jackpotMaxAdd(state), Math.max(0, state.jackpot || 0)) : 0;
+  }
+  function jackpotNext(state) {
+    return Math.min(jackpotMaxAdd(state), jackpotNow(state) + jackpotStep(state));
   }
   function playCost(sec, roundTo) {
     return sec < 60 ? 0 : Math.ceil(sec / 60 / roundTo) * roundTo;
@@ -499,6 +599,12 @@
   function settingsError(s) {
     const sum = s.pool.reduce((a, b) => a + Number(b.p), 0);
     if (Math.abs(sum - 100) > 1e-9) return '各奖项概率加起来是 ' + sum + '%，需要正好 100%。';
+    if (s.noGame && !s.pool.some(t => t.u === 'y' && Number(t.p) > 0)) return '只有零花钱时，奖池里至少要有一档是日元。';
+    if (s.jackpot && s.jackpot.on) {
+      const j = s.jackpot;
+      if (!Number.isInteger(j.step) || j.step < 0 || j.step > 60) return '累积大奖每抽涨的数量要在 0 到 60 之间。';
+      if (!(j.maxX >= 1 && j.maxX <= 5)) return '累积大奖最多涨到原来的 1 到 5 倍。';
+    }
     const nums = [
       'segMin',
       'segReward',
@@ -1237,7 +1343,7 @@
           start = importDate(m[2], today);
           if (!start) return bad('日期不对：', m[2]);
         } else if (
-          /^(手动|手动勾选|manual|正计时|up|番茄钟?|pomo|倒计时(\d+)?(分钟|分|min)?|down|(满|累计|阈值)\d+(分钟|分)?|(每天|每周|目标)?\d+次)$/i.test(
+          /^(手动|手动勾选|打勾|计数\d+\S{0,4}|manual|正计时|up|番茄钟?|pomo|倒计时(\d+)?(分钟|分|min)?|down|(满|累计|阈值)\d+(分钟|分)?|(每天|每周|目标)?\d+次)$/i.test(
             k
           )
         )
@@ -1464,8 +1570,13 @@
             t.mode = 'down';
             if (m[2]) t.downMin = +m[2];
             if (t.downMin < 1 || t.downMin > 999) return bad('倒计时要在 1 到 999 分钟之间');
-          } else if (/^(手动|手动勾选|manual)$/i.test(k)) t.manual = true;
-          else if ((m = k.match(/^(满|累计|阈值)(\d+)(分钟|分)?$/))) {
+          } else if (/^(手动|手动勾选|打勾|manual)$/i.test(k)) t.manual = true;
+          else if ((m = k.match(/^计数(\d+)(\S{0,4})$/))) {
+            t.manual = true;
+            t.goal = +m[1];
+            t.unit = m[2] || '个';
+            if (t.goal < 1 || t.goal > 9999) return bad('计数要在 1 到 9999 之间');
+          } else if ((m = k.match(/^(满|累计|阈值)(\d+)(分钟|分)?$/))) {
             t.threshold = +m[2];
             if (t.threshold < 1 || t.threshold > 999) return bad('「满多少分钟」要在 1 到 999 之间');
           } else if ((m = k.match(/^(每天|每周|目标)?(\d+)次$/))) {
@@ -1511,7 +1622,10 @@
   }
 
   const api = {
-    RECOMMEND_YEN,
+    RECOMMEND_MONEY_POOL,
+    RECOMMEND_NO_GAME_POOL,
+    rewardMode,
+    withRewardMode,
     moneyCfg,
     moneyPaid,
     moneyRoom,
@@ -1544,6 +1658,15 @@
     addStudy,
     settle,
     manualCheck,
+    countUnits,
+    termsError,
+    jackpotCfg,
+    jackpotNow,
+    jackpotNext,
+    jackpotMaxAdd,
+    jackpotStep,
+    JACKPOT_DEFAULT,
+    TERM_DEFAULT,
     completeTemp,
     draw,
     playCost,

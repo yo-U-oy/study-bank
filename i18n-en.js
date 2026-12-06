@@ -348,6 +348,8 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  '填入推荐的零花钱奖池': 'Fill in the recommended pocket-money pool', '只有传说是日元，约 30 抽一次；填好后还要点「保存设置」': 'Only Legend pays yen, about once every 30 draws. Then tap "Save settings".',
+  '已经填好，确认后点「保存设置」。': 'Filled in. Check it, then tap "Save settings".',
   ' 现在是 ': ' is now ', '（已经涨到最高）': ' (at its maximum)', '（每抽没中涨 ': ' (grows ', '，最多 ': ' per miss, up to ', '现在 ': 'now ',
   '累积大奖：每抽一次没中': 'Growing jackpot: every draw that misses', '，它就涨一点；抽中后回到原来的数量': ' makes it grow a little; after a win it goes back to its base amount',
   '每抽涨多少分钟（日元档 ×10 日元）': 'Growth per draw in minutes (yen tier: ×10 yen)', '最多涨到原来的几倍': 'Up to how many times the base',
@@ -406,7 +408,7 @@ window.I18N_EN = {
   '已用 ': 'Time spent: ', '一共用了 ': 'Total time: ', '记下了 ': 'Logged ', '想记下用了多久，可以点计时。': 'Tap Timer if you want to log how long you spend.',
   '零花钱': 'Pocket money', '花掉': 'Spend', '花掉零花钱': 'Spend pocket money', '开启零花钱（奖池里可以有日元的奖）': 'Turn on pocket money (the prize pool can include yen prizes)',
   '每月最多发（日元，0 为不限）': 'Monthly limit (yen, 0 = no limit)', '这个月已经发出 ': 'Paid out this month: ', '。到了上限就只会抽到游戏时间的奖。': '. Once the limit is reached, only game-time prizes can be drawn.',
-  '打开后，奖池里的 S、A 两档会换成日元的奖（之后可以再改），每月有发放上限，防止花得太多。': 'When on, tiers S and A in the prize pool become yen prizes (you can change them later). There is a monthly limit so you do not overspend.',
+  '打开后，奖池换成推荐的零花钱奖池：只有传说是日元的奖，平均约 30 抽一次（之后可以再改）。每月有发放上限，防止花得太多。': 'When on, the prize pool switches to the recommended pocket-money pool: only the Legend tier pays yen, about once every 30 draws (you can change it later). A monthly cap keeps spending in check.',
   '数量': 'Amount', '单位': 'Unit', '日元': 'Yen', ' 赏数量': ' amount', ' 赏单位': ' unit',
   '银行显示': 'Bank display', '只想看零花钱的话，可以不显示游戏时间。这个设置马上生效。': 'If you only want to see pocket money, you can hide game time. This takes effect immediately.', '游戏时间和零花钱': 'Game time and pocket money', '只显示零花钱': 'Pocket money only',
   '本月还能抽到 ': 'Still available this month: ', '（上限 ': ' (limit ', '本月零花钱到上限了，有 ': 'Monthly pocket money limit reached, ', ' 没能发出来': ' could not be paid out',

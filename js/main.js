@@ -724,6 +724,18 @@ const ACT = {
     renderMain();
     if (on && Notification.permission !== 'granted') toast(tt('没有拿到通知权限。'));
   },
+  // 把推荐的零花钱奖池填进输入框（不直接保存：还要点「保存设置」，照常问什么时候生效）
+  'pool-recommend': () => {
+    L.RECOMMEND_MONEY_POOL.forEach((x, i) => {
+      const p = $('#pool-p-' + i),
+        m = $('#pool-m-' + i),
+        u = $('#pool-u-' + i);
+      if (p) p.value = x.p;
+      if (m) m.value = x.m;
+      if (u) u.value = x.u === 'y' ? 'y' : 'min';
+    });
+    toast(tt('已经填好，确认后点「保存设置」。'));
+  },
   'terms-save': () => {
     const t = { play: $('#term-play').value.trim(), focus: $('#term-focus').value.trim() },
       err = L.termsError(t);

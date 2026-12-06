@@ -363,3 +363,12 @@ test('累积大奖：老数据没有这项设置时是关着的；S 是日元档
   assert.equal(L.jackpotNow(s), 20, '日元档：每抽 +20 日元');
   assert.match(L.settingsError(Object.assign({}, s.settings, { jackpot: { on: true, step: 99, maxX: 2 } })), /0 到 60/);
 });
+
+test('推荐的零花钱奖池：概率加起来 100%，只有传说是日元', () => {
+  const st = Object.assign(L.defaultSettings(), { pool: JSON.parse(JSON.stringify(L.RECOMMEND_MONEY_POOL)), moneyOn: true });
+  assert.equal(L.settingsError(st), null);
+  assert.deepEqual(
+    st.pool.filter(x => x.u === 'y').map(x => x.k),
+    ['S']
+  );
+});

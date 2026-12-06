@@ -109,7 +109,7 @@ function viewSettings() {
         tt('。到了上限就只会抽到游戏时间的奖。') +
         '</p>'
       : tt(
-          '<p class="small muted" style="margin:0">打开后，奖池里的 S、A 两档会换成日元的奖（之后可以再改），每月有发放上限，防止花得太多。</p>'
+          '<p class="small muted" style="margin:0">打开后，奖池换成推荐的零花钱奖池：只有传说是日元的奖，平均约 30 抽一次（之后可以再改）。每月有发放上限，防止花得太多。</p>'
         )) +
     (mc.on
       ? '<div class="row"><button class="btn sm" data-act="pool-allmoney">' +
@@ -172,6 +172,10 @@ function viewSettings() {
           '</div>'
       )
       .join('') +
+    (mc.on
+      ? String(html`<div class="row"><button class="btn sm" data-act="pool-recommend">${tt('填入推荐的零花钱奖池')}</button>
+          <span class="small muted">${tt('只有传说是日元，约 30 抽一次；填好后还要点「保存设置」')}</span></div>`)
+      : '') +
     jackpotSetHtml(cur) +
     whenHtml() +
     tt(
@@ -444,13 +448,7 @@ function readSettings() {
   if (on || cur.moneyOn !== undefined) s.moneyOn = on;
   if ($('#set-moneyCap')) s.moneyCapMonth = $('#set-moneyCap').value === '' ? NaN : Math.round(Number($('#set-moneyCap').value));
   else if (on && s.moneyCapMonth == null) s.moneyCapMonth = 3000;
-  if (on && !cur.moneyOn && !s.pool.some(x => x.u === 'y'))
-    s.pool.forEach(x => {
-      if (L.RECOMMEND_YEN[x.k]) {
-        x.u = 'y';
-        x.m = L.RECOMMEND_YEN[x.k];
-      }
-    }); // 刚打开零花钱：套用推荐奖池
+  if (on && !cur.moneyOn && !s.pool.some(x => x.u === 'y')) s.pool = clone(L.RECOMMEND_MONEY_POOL); // 刚打开零花钱：套用推荐奖池
   return s;
 }
 function saveSettings() {

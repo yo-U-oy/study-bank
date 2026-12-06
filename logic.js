@@ -439,7 +439,15 @@
   /* ---------- 零花钱（2.0.0-beta15）----------
      奖池里的每一档可以是「分钟」（默认）或「日元」（tier.u === 'y'）。日元只在打开零花钱后才会抽到；
      每月发出去的钱有上限（0 为不限），到了上限就只抽分钟的奖。零花钱不会变成负数，没有欠账。 */
-  const RECOMMEND_YEN = { S: 1000, A: 300 }; // 打开零花钱时的推荐奖池：S 和 A 两档改成日元
+  // 打开零花钱时的推荐奖池（2026-12-06 定）：只有传说（S）是日元，平均约 30 抽一次；其余是游戏时间，
+  // 专注 1 小时平均约 50 分钟游戏 + 约 100 日元（算上暴击和保底；累积大奖打开时会再多一点）
+  const RECOMMEND_MONEY_POOL = [
+    { k: 'S', p: 3.5, m: 1000, u: 'y' },
+    { k: 'A', p: 8, m: 60 },
+    { k: 'B', p: 20, m: 30 },
+    { k: 'C', p: 30, m: 20 },
+    { k: 'D', p: 38.5, m: 12 },
+  ];
   function moneyCfg(state) {
     const s = state.settings || {};
     return {
@@ -1578,7 +1586,7 @@
   }
 
   const api = {
-    RECOMMEND_YEN,
+    RECOMMEND_MONEY_POOL,
     moneyCfg,
     moneyPaid,
     moneyRoom,

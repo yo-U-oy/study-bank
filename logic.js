@@ -88,7 +88,7 @@
       ['非必要任务 A', 'extra'],
     ];
     const st = {
-      v: 8,
+      v: STATE_V,
       specials: [],
       scheduled: [],
       created: dayKey(now),
@@ -717,9 +717,66 @@
   }
 
   // 旧数据升级到第 2 版规则：每 30 分钟只发 1 张券；每日任务全部完成才发 1 张券
+  // 数据结构的版本号（state.v）。改数据结构时加一，并在 migrate() 里加升级步骤
+  const STATE_V = 8;
+  // 数据自检：打开 App、导入备份、从 GitHub 下载之后调用。数字变成「不是数字」、券变成负数、缺了列表这类问题就地修好，
+  // 返回修了哪些（空数组 = 一切正常）。只修明显坏掉的值，不改正常的数据
+  function repairState(state, now) {
+    const fixed = [],
+      d = defaultSettings();
+    const num = (obj, k, def, min, label) => {
+      const v = obj[k];
+      if (typeof v !== 'number' || !Number.isFinite(v)) {
+        obj[k] = def;
+        fixed.push(label || k);
+      } else if (!Number.isInteger(v) || v < min) {
+        obj[k] = Math.max(min, Math.round(v));
+        fixed.push(label || k);
+      }
+    };
+    num(state, 'bank', 0, -Infinity);
+    num(state, 'tickets', 0, 0);
+    num(state, 'pity', 0, 0);
+    if ('money' in state) num(state, 'money', 0, 0);
+    if ('jackpot' in state) num(state, 'jackpot', 0, 0);
+    ['tasks', 'specials', 'scheduled'].forEach(k => {
+      if (!Array.isArray(state[k])) {
+        state[k] = [];
+        fixed.push(k);
+      }
+    });
+    if (!state.settings || typeof state.settings !== 'object') {
+      state.settings = d;
+      fixed.push('settings');
+    }
+    Object.keys(d).forEach(k => {
+      if (typeof d[k] === 'number' && (typeof state.settings[k] !== 'number' || !Number.isFinite(state.settings[k]))) {
+        state.settings[k] = d[k];
+        fixed.push('settings.' + k);
+      }
+    });
+    const pool = state.settings.pool;
+    if (
+      !Array.isArray(pool) ||
+      pool.length !== d.pool.length ||
+      pool.some(t => !t || !Number.isFinite(Number(t.p)) || !Number.isFinite(Number(t.m)))
+    ) {
+      state.settings.pool = d.pool;
+      fixed.push('settings.pool');
+    }
+    if (!state.today || typeof state.today.key !== 'string') {
+      state.today = freshDay(dayKey(now));
+      fixed.push('today');
+    }
+    if (!state.week || typeof state.week.key !== 'string') {
+      state.week = freshWeek(weekKey(now));
+      fixed.push('week');
+    }
+    return fixed;
+  }
   function migrate(state) {
     const v = state.v || 1;
-    if (v >= 8) return false;
+    if (v >= STATE_V) return false;
     if (v < 7) migrateTo7(state, v);
     // 第 8 版：去掉日历（2.0.0-beta9 删掉的功能）留下的字段：任务的 slots、今天的 plan
     (state.tasks || []).forEach(t => delete t.slots);
@@ -728,7 +785,7 @@
       if (q.data && q.data.fields) delete q.data.fields.slots;
       if (q.data && q.type === 'task-add') delete q.data.slots;
     });
-    state.v = 8;
+    state.v = STATE_V;
     return true;
   }
   function migrateTo7(state, v) {
@@ -1730,6 +1787,8 @@
     toggleStep,
     parseTaskImport,
     migrate,
+    repairState,
+    STATE_V,
     bankRoom,
     GROUPS,
     dayKey,

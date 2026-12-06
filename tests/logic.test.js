@@ -477,3 +477,29 @@ test('惩罚：换周时按每周任务扣', () => {
   assert.ok(w);
   assert.equal(w.min, -60, '两项每周任务 × 30');
 });
+
+test('数据自检：正常的数据不动；坏掉的数字修好并说明修了哪些', () => {
+  const now = Date.now(),
+    s = L.initialState(now);
+  const before = JSON.stringify(s);
+  assert.deepEqual(L.repairState(s, now), []);
+  assert.equal(JSON.stringify(s), before, '正常的数据一点都不改');
+  s.bank = null;
+  s.tickets = -3;
+  s.money = 12.6;
+  s.specials = undefined;
+  s.settings.segMin = null;
+  s.settings.pool = 'x';
+  const fixed = L.repairState(s, now);
+  assert.deepEqual(fixed.sort(), ['bank', 'money', 'settings.pool', 'settings.segMin', 'specials', 'tickets'].sort());
+  assert.equal(s.bank, 0);
+  assert.equal(s.tickets, 0);
+  assert.equal(s.money, 13);
+  assert.deepEqual(s.specials, []);
+  assert.equal(s.settings.segMin, 30);
+  assert.equal(s.settings.pool.length, 5);
+  assert.equal(s.bank > -Infinity, true);
+  const debt = L.initialState(now);
+  debt.bank = -40;
+  assert.deepEqual(L.repairState(debt, now), [], '欠账（负数余额）是正常的，不修');
+});

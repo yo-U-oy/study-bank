@@ -81,6 +81,20 @@ function modeHtml(cur) {
     )}
     <p class="small muted" style="margin:0">${tt('换了方式，点「保存设置」后奖池会换成那种方式的推荐数值，之后还能再改。')}</p></fieldset>`);
 }
+// 「关于」里：最近记下的错误（没有就不显示）。可以复制下来发给 AI 查原因
+const recentErrors = () => {
+  try {
+    return JSON.parse(localStorage.getItem('bank-errors') || '[]');
+  } catch (e) {
+    return [];
+  }
+};
+function errorsHtml() {
+  const list = recentErrors();
+  if (!list.length) return '';
+  return String(html`<p class="small muted" style="margin:0">${tt('最近出过 ') + list.length + tt(' 次问题。想查原因的话，可以复制下面的信息发给 AI。')}</p>
+    <div class="row"><button class="btn sm" data-act="err-copy">${tt('复制错误信息')}</button><button class="btn sm ghost" data-act="err-clear">${tt('清除')}</button></div>`);
+}
 function viewSettings() {
   const cur = S.settings,
     nq = (S.scheduled || []).filter(q => q.type === 'settings').length;
@@ -229,7 +243,9 @@ function viewSettings() {
     tt('独立版') +
     ' · ' +
     APP_DATE +
-    tt('</span></p></section>');
+    '</span></p>' +
+    errorsHtml() +
+    '</section>';
   // 比较大的板块做成可以折叠（默认收起，记住打开过的）
   [
     ['奖励数值', 'values'],
@@ -566,12 +582,17 @@ function importBackup(file) {
       toast(tt('这个文件不是本页导出的备份，没有导入。'));
       return;
     }
+    if ((b.state.v || 1) > L.STATE_V) {
+      // 更新版本的 App 导出的：这个旧版本看不懂新的数据格式，导入可能会弄坏。先更新 App
+      toast(tt('这个备份来自更新版本的 App。请先更新这里的 App（完全关掉再打开），再导入。'), 9000);
+      return;
+    }
     confirmBox(
       tt('用备份覆盖现在的数据？'),
       tt('备份时间：') +
         esc(b.exported || tt('未知')) +
         tt('<br>备份里的余额：') +
-        fmtMin(b.state.bank || 0) +
+        (b.state.settings.noGame ? yen(b.state.money || 0) : fmtMin(b.state.bank || 0)) +
         tt('，抽奖券 ') +
         (b.state.tickets || 0) +
         tt(' 张。<br><span class="small muted">现在的余额、任务和设置会被备份里的内容替换。</span>'),
@@ -582,7 +603,7 @@ function importBackup(file) {
         S.undo = null;
         S.hist = [];
         S.timerBase = null;
-        L.migrate(S);
+        prepareState(Date.now());
         checkRollover(Date.now());
         save();
         Object.keys(logCache).forEach(k => delete logCache[k]);

@@ -1,6 +1,6 @@
 /* 抽卡银行 · base.js：基础：常量、全局状态、格式化、保存
    app 的各个文件按 index.html 里的顺序加载，共用同一个全局作用域（见 AGENTS.md「代码结构」）。 */
-const APP_VERSION = '2.0.0-beta44'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+const APP_VERSION = '2.0.0-beta45'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
 const APP_DATE = '2026-12-07';
 const L = window.Logic;
 const $ = s => document.querySelector(s);
@@ -193,7 +193,7 @@ function saveFailed() {
   saveFailShown = true;
   setTimeout(() => toast(tt('没能保存到这台设备（存储空间可能满了）。请先到设置里导出备份。'), 15000), 0);
 }
-// 这台设备上本 App 用了多少本地空间（字符数，大约等于字节数；浏览器一般给每个网站约 5 MB）
+// 这台设备上本 App 用了多少本地空间。Safari 按 UTF-16 算（每个字 2 个字节），上限约 5 MB，所以按「字数 × 2」估，宁可估多一点
 const STORE_LIMIT = 5 * 1024 * 1024,
   STORE_WARN = 3.5 * 1024 * 1024;
 function storeUsed() {
@@ -204,7 +204,7 @@ function storeUsed() {
       n += k.length + (localStorage.getItem(k) || '').length;
     }
   } catch (e) {}
-  return n;
+  return n * 2;
 }
 const fmtSize = n => (n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(1) + ' MB');
 function localLogs() {

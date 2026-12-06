@@ -399,6 +399,31 @@ test('奖励方式：只有零花钱时奖池全是日元、游戏分钟奖励�
   assert.ok(s.settings.pool.every(x => x.u !== 'y'));
 });
 
+test('只有零花钱时：特别任务里的奖励分钟按 1 分钟 = 5 日元发成零花钱', () => {
+  const now = tokyo('2026-12-07T10:00'),
+    s = L.initialState(now);
+  s.settings = L.withRewardMode(s.settings, 'money');
+  s.settings.moneyCapMonth = 0;
+  const bank = s.bank;
+  const g = L.newSpecial(s, { items: [{ name: '寄信', min: 10, tix: 0 }] }, now);
+  const ev = L.completeSpecial(s, g.id, g.items[0].id, now);
+  assert.equal(s.bank, bank, '游戏余额不变');
+  assert.equal(s.money, 50);
+  assert.equal(ev[0].yen, 50);
+});
+
+test('累积大奖：传说档的单位换了，以前累积的从 0 开始', () => {
+  const s = L.initialState(Date.now());
+  s.settings.bankCapMin = 0;
+  s.tickets = 10;
+  for (let i = 0; i < 5; i++) L.draw(s, seq([0.99, 0.99]));
+  assert.equal(L.jackpotNow(s), 10);
+  s.settings = L.withRewardMode(s.settings, 'money');
+  assert.equal(L.jackpotNow(s), 0, '分钟换成日元：不把 10 分钟当成 10 日元');
+  L.draw(s, seq([0.99, 0.99]));
+  assert.equal(L.jackpotNow(s), 20, '之后按日元涨');
+});
+
 test('惩罚：默认关着；打开后第一次换日只记起点，之后每少完成一项每日任务扣分钟，一天有上限', () => {
   const d = k => tokyo(k + 'T05:00');
   const s = L.initialState(d('2026-12-07'));

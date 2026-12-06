@@ -466,8 +466,14 @@ function queueHtml() {
 const queuedNote = at => tt('已排好，#凌晨 4:00 生效。').replace('#', mdLabel(at));
 
 /* ---------- 特别任务 ---------- */
-const rewardText = (min, tix, yenN) =>
-  [min ? '+' + min + tt(' 分钟') : '', tix ? '+' + tix + tt(' 张券') : '', yenN ? '+' + yen(yenN) : ''].filter(Boolean).join(' ');
+// 只有零花钱时，奖励分钟按 L.NO_GAME_YEN_PER_MIN 显示成日元（发的时候也是这样换算）
+const rewardText = (min, tix, yenN) => {
+  if (min && S && L.moneyCfg(S).noGame) {
+    yenN = (yenN || 0) + min * L.NO_GAME_YEN_PER_MIN;
+    min = 0;
+  }
+  return [min ? '+' + min + tt(' 分钟') : '', tix ? '+' + tix + tt(' 张券') : '', yenN ? '+' + yen(yenN) : ''].filter(Boolean).join(' ');
+};
 /* ---------- 今日限时任务：当天要赶在几点前做完的事，放在今天页最上面的专区 ---------- */
 const limText = (ms, now) => {
   const left = Math.ceil((ms - now) / 1000);

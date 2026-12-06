@@ -271,7 +271,7 @@
     return changed;
   }
 
-  // ---------- 可选的惩罚（2.0.0-beta44 起，默认关闭）----------
+  // ---------- 可选的惩罚（2.0.0-beta45 起，默认关闭）----------
   // settings.penalty = { on, perDaily, perWeekly, capDay, restPerWeek, since }
   // 每天换日时：前一天每少完成一项每日任务扣 perDaily（一天最多 capDay）；换周时：上周每少完成一项每周任务扣 perWeekly。
   // 单位：有游戏时间时是分钟（可以扣成欠账，之后的奖励先还账）；只有零花钱时是日元（最多扣到 0）。
@@ -413,7 +413,13 @@
     const cap = state.settings.bankCapMin || 0;
     return cap > 0 ? Math.max(0, cap - state.bank) : Infinity;
   }
+  // 只有零花钱（不玩游戏）时，任务里写的「奖励分钟」按 1 分钟 = 5 日元发成零花钱（和奖池的平均价值差不多），不再进看不到的游戏余额
+  const NO_GAME_YEN_PER_MIN = 5;
   function give(state, events, label, min, tix, yen) {
+    if (state.settings.noGame && min > 0) {
+      yen = (yen || 0) + min * NO_GAME_YEN_PER_MIN;
+      min = 0;
+    }
     min = Math.min(min, bankRoom(state));
     yen = Math.round(Math.min(yen || 0, moneyRoom(state))); // 直接给的钱也受每月上限限制；没打开零花钱时是 0
     if (!min && !tix && !yen) return;
@@ -614,7 +620,10 @@
     // 累积大奖：第一档（S）的数量 = 基础 + 累积；抽中 S 后累积清零，没抽中就涨一点
     const jp = jackpotCfg(state),
       bonus = idx === 0 ? jackpotNow(state) : 0;
-    if (jp.on) state.jackpot = idx === 0 ? 0 : jackpotNext(state);
+    if (jp.on) {
+      state.jackpot = idx === 0 ? 0 : jackpotNext(state);
+      state.jackpotU = topUnit(state);
+    }
     const amt = (pool[idx].m + bonus) * (crit ? 2 : 1),
       got = Math.round(Math.min(amt, yen ? moneyRoom(state) : bankRoom(state)));
     state.tickets--;
@@ -644,8 +653,11 @@
       top = state.settings.pool[0];
     return top ? Math.round(top.m * (j.maxX - 1)) : 0;
   }
+  // 累积的数量记着单位（state.jackpotU：'min' 或 'y'）；传说档从分钟换成日元（或反过来）时，以前累积的不能直接拿来用，从 0 开始
+  const topUnit = state => (state.settings.pool[0] && state.settings.pool[0].u === 'y' ? 'y' : 'min');
   function jackpotNow(state) {
-    return jackpotCfg(state).on ? Math.min(jackpotMaxAdd(state), Math.max(0, state.jackpot || 0)) : 0;
+    if (!jackpotCfg(state).on || (state.jackpotU || 'min') !== topUnit(state)) return 0;
+    return Math.min(jackpotMaxAdd(state), Math.max(0, state.jackpot || 0));
   }
   function jackpotNext(state) {
     return Math.min(jackpotMaxAdd(state), jackpotNow(state) + jackpotStep(state));
@@ -1696,6 +1708,7 @@
     RECOMMEND_MONEY_POOL,
     RECOMMEND_NO_GAME_POOL,
     rewardMode,
+    NO_GAME_YEN_PER_MIN,
     penaltyCfg,
     applyPenalty,
     restLeft,

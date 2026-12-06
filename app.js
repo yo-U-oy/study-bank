@@ -1,6 +1,6 @@
-/* 抽卡银行：页面与云端保存 */
+/* 抽卡银行：界面、计时、存储、GitHub 同步 */
 (function () {
-  const APP_VERSION = '2.0.0-beta23', APP_DATE = '2026-12-02'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta24', APP_DATE = '2026-12-06'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -1083,7 +1083,7 @@
     act(tt('新建特别任务') + (spec.name ? tt('：') + spec.name : tt('：') + items[0].name), () => L.newSpecial(S, spec, Date.now()));
     collapsed.special = false; save(); closeModal(); toastUndo(tt('特别任务建好了。'));
   }
-  // 第二步确认：同伴来问一句，滑动到底才算完成
+  // 第二步确认：再问一句，滑动到底才算完成
   function spConfirmHtml(m) {
     const g = S.specials.find(x => x.id === m.gid), it = g && (m.prog ? progIt(g, m.prog) : g.items.find(x => x.id === m.iid));
     if (!it) return '';
@@ -1760,7 +1760,7 @@
     renderSide();
     updateClock(Date.now());
   }
-  // 大屏的常驻面板：同伴、余额和抽奖券、正在计时、今日进度、最近流水（竖屏时只显示前几项，CSS 控制）
+  // 大屏的常驻面板：余额和抽奖券、正在计时、今日进度、最近流水（竖屏时只显示前几项，CSS 控制）
   let sideLoading = false;
   function renderSide() {
     if (!side) return;

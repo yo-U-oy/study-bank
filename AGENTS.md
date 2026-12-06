@@ -38,13 +38,12 @@
 ## 2.0 的变化（2026-12-02）
 - 配色改成白底蓝色；去掉了所有同伴角色（学习页、营地、特别任务确认、传说弹窗、全屏计时），删除了 `sprites/`、`voices*.js`，旧版保留在 git 标记 `v1.25.4`。确认弹窗里只剩任务名和滑动步骤。设计原则里「同伴询问」现在指这个文字加滑动的确认
 - 计划中：把「学习」泛化为通用「目标」（名称、单位、达成量、奖励），文案不再写死学习；作者不想让 App 给人「自律、健身」的暗示
-- 2.0.0-beta9：去掉了 App 里的日历（作者的时间安排放在自己的 iCloud 日历里）：没有日历页、时间轴、问 AI 排今天、课表时间、安排时间；`PAGES = ['routine','special']`；限时任务显示在特别任务页（待办）。logic.js 里的日历函数（calendarItems 等）和 `slots`、`today.plan` 数据还在但没有界面，导入时带时间的部分被忽略。3.4.4 和 3.4.5 两节已过时。旧版本是 git 标记 `v2.0.0-beta8`
-- 下面章节里提到同伴、立绘、台词的部分已经过时
+- 2.0.0-beta9：去掉了 App 里的日历（作者的时间安排放在自己的 iCloud 日历里）：没有日历页、时间轴、问 AI 排今天、课表时间、安排时间；`PAGES = ['routine','special']`；限时任务显示在特别任务页（待办）。数据里的 `slots`、`today.plan` 字段还在但没有代码读它们，导入时带时间的部分被忽略。旧版本是 git 标记 `v2.0.0-beta8`
 
 ## 3.3 大屏排版（1.18.0 起）
 
 - 判断大屏：宽度 >= 700px 且高度 >= 600px（`index.html` 的媒体查询和 `app.js` 的 `bigMQ` 用同一个条件；手机横过来高度很小，不算大屏）。宽度 >= 1000px 是横屏排版：左边竖导航（`nav.tabs` 变成竖的），中间 `main`，右边常驻面板 `#side`；700–999px 是竖屏排版：顶部状态栏 `#side` + 底部导航。
-- `#side` 由 `renderSide()` 生成（同伴、`bankHtml`、`runningHtml('runS')`、`daylineHtml`、`recentHtml`），在 `renderMain()` 末尾、每分钟的计时刷新、写入流水后都会刷新。面板里已有的内容，主页面里用 CSS 隐藏（`main .buddy / .dayline / .running / .bank / .recent`），手机上不隐藏。
+- `#side` 由 `renderSide()` 生成（`bankHtml`、`runningHtml('runS')`、`daylineHtml`、`recentHtml`），在 `renderMain()` 末尾、每分钟的计时刷新、写入流水后都会刷新。面板里已有的内容，主页面里用 CSS 隐藏（`main .dayline / .running / .bank / .recent`），手机上不隐藏。
 - 面板里的计时时间用 `#runS`，主页面里的用 `#runT`，`updateClock()` 两个都更新；不要让同一个 id 在页面里出现两次。
 - 新加的主页面内容，如果面板里也有，要在大屏的 CSS 里隐藏其中一份；新加的全屏弹层要想一下大屏的尺寸（计时界面用 `--cs` 统一缩放）。
 - 屏幕大小跨过界线时 `bigMQ` 的 change 事件会重新 `render()`。
@@ -64,7 +63,7 @@
 - 2.0.0-beta12：长按拖动排序在 app.js 的 `initSort()`（卡片带 `data-sort data-id data-sg`，`sg` 是排序范围：`t-<分组>` 或 `sp-long`）。顺序就是 `S.tasks` / `S.specials` 数组的顺序，`applySort` 只重排这一组可见项占用的位置；长期任务页按数组顺序显示（其它类别仍按日期）。拖动期间不要重画页面（每分钟刷新已避开）。测试：test_sort.py（鼠标）、test_sort_touch.py（CDP 模拟手指）
 
 - 2.0.0-beta15 零花钱：奖池每一档可以带 `u: 'y'`（日元，没有 u 就是分钟）；`settings.moneyOn / moneyCapMonth / bankShow`（没有这些字段时按 moneyCfg 的默认值：关闭、3000、both）；状态里 `state.money`（整数日元，不会为负）和 `state.moneyMonth = { key: 'YYYY-MM', paid }`（本月已发，换月自动当 0）。规则在 logic.js 的 `draw`（只在能发的档里按概率重新归一；保底顺序 [1,0,2,3,4]）、`moneyRoom / canDraw / spendMoney / moneyCfg`；打开零花钱时 `readSettings` 套用 `L.RECOMMEND_YEN`。流水条目多一个可选字段 `yen`（正为抽到，负为花掉）。`bankShow` 是显示偏好，立即生效，不走「什么时候生效」，排队的整份设置覆盖时 `applyOne` 会保留它。测试：work/test_money.py。第二步（还没做）：任务直接给钱（「奖励200日元」）和导入格式、AI 提示词里「5 分钟版 / 完整版」
-- 2.0.0-beta14：删掉了 logic.js 里的 `calendarItems / layoutCal / calRange / setPlan / planOf / slotsToday / cleanSlots / nameRange / specialLeft` 等日历函数，以及 app.js 里的 `limitedHtml / limFormHtml / limSave / progNext / progAskText`、index.html 里的日历 CSS；3.4.4、3.4.5 两节描述的代码已不存在。数据里的 `slots` 字段和 `today.plan` 还保留（不动用户数据），只是没有代码读它们；导入时带时间的行只被数一下、提示「已忽略」。更新机制：index.html 末尾的脚本在新版 sw 接管后，`window.appBusy()`（app.js 提供：计时中、有窗口、正在输入）为假时自动 `location.reload()`，否则显示按钮并每 15 秒再试；回到前台时调用 `reg.update()`。测试：work/test_update.py
+- 2.0.0-beta14：删掉了 logic.js 里的 `calendarItems / layoutCal / calRange / setPlan / planOf / slotsToday / cleanSlots / nameRange / specialLeft` 等日历函数，以及 app.js 里的 `limitedHtml / limFormHtml / limSave / progNext / progAskText`、index.html 里的日历 CSS。数据里的 `slots` 字段和 `today.plan` 还保留（不动用户数据），只是没有代码读它们；导入时带时间的行只被数一下、提示「已忽略」。更新机制：index.html 末尾的脚本在新版 sw 接管后，`window.appBusy()`（app.js 提供：计时中、有窗口、正在输入）为假时自动 `location.reload()`，否则显示按钮并每 15 秒再试；回到前台时调用 `reg.update()`。测试：work/test_update.py
 - 2.0.0-beta13：长期任务计时只记录。点「计时」用的是普通学习计时（`startTimer('study', {rec:true, pg})`），`S.timer.rec` 为真时：`tryCheckpoint` 不发奖，`finishTimer` 走 `L.recordSec`（时间记在条目 `sec` 或按数量任务的 `g.sec`），不调用 `addStudy` / `settle`，所以不进今天的专注时间、不发专注券；结束后回到任务详情。`L.progSec(g)` 是一个任务总用时。`specialVisible` 对进度任务恒为真（做完也继续显示，只能自己删除）
 
 ## 3.4.2 特别任务的难度档位和步骤（1.22.0 起）
@@ -75,20 +74,8 @@
 ## 3.4.3 今日限时（1.23.0 起）
 - 限时任务就是普通特别任务加一个组上的 `dueTime: 'HH:MM'`（注意进度类特别任务本来就有 `due` 日期字段，别混用）。`L.isLimited(g)`、`L.dueMs(g)`（0:00 到 3:59 算第二天的凌晨，因为一天从 4 点开始）。不能和每天重复、按间隔天数同时用
 - `completeSpecial`：在 dueMs 之前完成，额外发 `ONTIME_TIX`（1 张）并记「准时奖：名字」；过了时间不发这一张，其余不变。任何情况下都不扣东西
-- 界面：`limitedHtml`（学习页日常任务页最上面的专区，今天的限时任务只在这里显示，特别任务页和徽标数字都排除它）、`limFormHtml`（快速添加）、`updateLimited`（每秒更新倒计时，刚过时就重画一次）。卡片复用 `spCard`
+- 界面（2.0.0-beta14 起）：限时任务和别的特别任务一样显示在特别任务页（待办），卡片 `spCard` 上用 `limTag` 显示「几点前、还剩多久」；`updateLimited` 每秒更新倒计时，刚过时就重画一次
 - 导入：分组「限时」（必须有截止时间）；特别任务行里写「16:00前」「截止16:00」也算
-
-## 3.4.4 日历模式（1.24.0 起）
-- 学习页 `todayPage` 现在有三页：`PAGES = ['cal','routine','special']`，左右滑动按这个顺序走。默认哪一页看 localStorage 的 `bank-cal-first`（只存本机，不同步）
-- 日历不是新的一类任务，只是一个视图。时间有两个来源：任务上的 `slots`（固定课表，`[{d:1..7, at:'HH:MM', dur}]`，`d` 1=周一）和 `state.today.plan[id]`（今天的临时安排 `{at,dur}` 或 `{off:1}`，跨天自动清空，因为 `freshDay` 重建）。两者都有时 plan 优先
-- 纯逻辑都在 logic.js：`calendarItems`（今天所有条目）、`layoutCal`（重叠的并排，算 lane/lanes）、`calRange`（时间轴画到几点）、`hmToMin`/`minToHm`（以 4:00 为 0 的分钟数，0:00–3:59 算当天深夜）、`nowMin`、`cleanSlots`、`setPlan`
-- 界面在 app.js：`calHtml` / `calGridHtml`（绝对定位，百分比高度；时间块放在 `.calcols` 里，否则会盖住左边的小时刻度）、`calItemHtml`（点一下的窗口）、`calPlanHtml`（安排今天）、`slotsHtml` + `taskDraftRead`（课表编辑，注意加行前要先把输入框读回草稿）
-- 日历页显示时每分钟整体重画一次（红线要走），见 setInterval 里的条件
-
-## 3.4.5 问 AI 排今天（1.25.0 起）
-- AI 读不到 App，所以 `todayContext()` 把今天的日期、现在几点、日历上已有的事打包成文字，和 `PLAN_PROMPT` 一起复制给 AI（`copyToday`）。AI 自己去读用户的日历，排完输出导入格式
-- 导入格式的时间部分：`安排｜任务名｜9:00-10:30`（只给已有任务排时间，按名字匹配今天日历上没完成的条目，找不到报错）；其他分组的行里写 `时间9:00-10:30` / `时间9:00` / `时长90分钟`。解析在 `parseTaskImport` 的 `timeOpt` 和 `plans`；应用在 `importApply`，最后调用 `L.setPlan`。时间只管今天（`state.today.plan`）
-- 改格式时同步：解析、`PLAN_PROMPT`、`IMPORT_PROMPT`、CHANGELOG
 
 ## 3.5 界面文字与翻译（1.9.0 起）
 
@@ -118,9 +105,9 @@
 - **流水备注（1.17.1 起）**：流水条目 `entries[i]` 可以多一个可选字段 `note`（最多 `NOTE_MAX` 字；没有备注时不要留空字段）。`logAppend` 的条目可以带 `note`；事后用 `note-edit` / `m-note` 修改（按 `t`、`a`、`label` 找条目，直接改 `logCache` 并写回），不动余额、不进撤回栈。备注是用户写的数据，不要用 `tt()` 翻译。
 - **长时间计时**：学习计时达到 `LONG_SEC`（5 小时）时 `checkLong()` 弹出调整窗口，`tryCheckpoint()` 在确认前不发奖；选继续后门槛加 `LONG_STEP`。改成的分钟数少于已结算的时间时，`finishAdjusted()` 先回到 `S.timerBase.prev` 再结算。
 - **任务分组**：每日、每周、非必要三组在 `logic.js` 的 `GROUPS`；特别任务单独存放在 `state.specials`。学习页分两页（1.11.0 起）：「日常任务」放三组任务，「特别任务」单独一页，可左右滑动切换；特别任务页有「全部 / 每天 / 待办 / 长期」筛选（1.16.1 起）。
-- **特别任务**：规则在 `logic.js` 的 `newSpecial / specialVisible / completeSpecial`；每天重复的特别任务用 `repeat: 'daily'`，完成状态按天记在 `doneDay`，`date` 表示开始日期。完成必须经过两步确认（点完成 → 同伴询问 + 滑动到底），这是作者特意要求的，不要简化成一键完成。
-- **进度型特别任务（1.16.0 起）**：`kind: 'progress'`，`mode` 为 `count`（按数量：`total / step / stepMin / stepTix / cur / paid`，章节在 `marks`）或 `items`（按条目，每条在 `items`）。规则在 `logic.js` 的 `newProgress / updateProgress / progressAdvance / progressTick`；进度只能往前，改错用撤销。`date` 是开始日期，`due` 是截止日期，只用来显示，过了不扣东西、不收起。记进度也要走同伴询问 + 滑动确认（`sp-confirm` 弹窗带 `prog`）。处理特别任务的代码要先用 `L.isProgress(g)` 分开。
-- **同人声明**：设置页"关于"、`index.html` 开头注释、`README.md` 里的非官方同人声明不要删。同伴角色来自《博德之门 3》，只能免费、非商业使用。
+- **特别任务**：规则在 `logic.js` 的 `newSpecial / specialVisible / completeSpecial`；每天重复的特别任务用 `repeat: 'daily'`，完成状态按天记在 `doneDay`，`date` 表示开始日期。完成必须经过两步确认（点完成 → 确认窗口 + 滑动到底），这是作者特意要求的，不要简化成一键完成。
+- **进度型特别任务（1.16.0 起）**：`kind: 'progress'`，`mode` 为 `count`（按数量：`total / step / stepMin / stepTix / cur / paid`，章节在 `marks`）或 `items`（按条目，每条在 `items`）。规则在 `logic.js` 的 `newProgress / updateProgress / progressAdvance / progressTick`；进度只能往前，改错用撤销。`date` 是开始日期，`due` 是截止日期，只用来显示，过了不扣东西、不收起。记进度也要走确认窗口 + 滑动确认（`sp-confirm` 弹窗带 `prog`）。处理特别任务的代码要先用 `L.isProgress(g)` 分开。
+- **同人声明**：设置页"关于"、`index.html` 开头注释、`README.md` 里的非官方同人声明不要删。2.0 起界面里已经没有《博德之门 3》的同伴角色，但 git 历史（标记 `v1.25.4` 及更早）里还有立绘和台词，只能免费、非商业使用。
 
 ## 6. 修改数据（不是功能）
 
@@ -139,7 +126,7 @@
 
 ## 8. 路线图（作者的计划）
 
-1. 自己用得非常顺手（基本完成）：还剩流水修正、多设备同步（考虑用 GitHub 私有仓库做双向同步）、备份提醒。
+1. 自己用得非常顺手（基本完成）：多设备同步已在 1.19.0 完成；还剩流水修正、备份提醒。
 2. 像 Anki 一样高度自定义 + 最基本的新 UI：奖励货币可自定义（分钟、小星星、奶茶等实物奖励），规则开关化，基础主题，iPad 与电脑的大屏排版。
 3. 新手引导 + 复杂精致的 UI：原创角色与动画、多档案（家长与孩子）、推送通知，之后作为作品集放到简历上。
 

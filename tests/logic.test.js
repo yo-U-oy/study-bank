@@ -272,3 +272,17 @@ test('心愿单：钱够才能买，买了从零花钱里扣', () => {
   L.removeWish(s, w.id);
   assert.equal(s.wishes.length, 0);
 });
+
+test('流水修正：按差值改余额；券和零花钱不能扣成负数', () => {
+  const s = L.initialState(Date.now());
+  s.bank = 30;
+  s.tickets = 1;
+  s.money = 0;
+  assert.equal(L.applyFix(s, { min: -45, tix: 0, yen: 0 }), null);
+  assert.equal(s.bank, -15, '游戏时间可以变成欠账');
+  assert.match(L.applyFix(s, { min: 0, tix: -2, yen: 0 }), /抽奖券/);
+  assert.equal(s.tickets, 1, '出错时什么都不改');
+  assert.match(L.applyFix(s, { min: 0, tix: 0, yen: -1 }), /零花钱/);
+  assert.match(L.applyFix(s, { min: 0, tix: 0, yen: 0 }), /一样/);
+  assert.match(L.applyFix(s, { min: 1.5, tix: 0, yen: 0 }), /整数/);
+});

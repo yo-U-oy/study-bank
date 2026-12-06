@@ -804,6 +804,23 @@
     w.doneAt = now;
     return a;
   }
+  // ---------- 流水修正：记错了的一笔，事后改成正确的数量 ----------
+  // 不改原来那一笔，而是另记一笔「修正：…」，数量是差值。d = { min, tix, yen }（差值）。返回错误文字或 null
+  function fixError(state, d) {
+    if (![d.min, d.tix, d.yen].every(x => Number.isInteger(x))) return '请填整数。';
+    if (!d.min && !d.tix && !d.yen) return '数量和原来一样，不用修正。';
+    if (state.tickets + d.tix < 0) return '抽奖券不够扣（可能已经用掉了）。';
+    if ((state.money || 0) + d.yen < 0) return '零花钱不够扣（可能已经花掉了）。';
+    return null;
+  }
+  function applyFix(state, d) {
+    const err = fixError(state, d);
+    if (err) return err;
+    state.bank += d.min;
+    state.tickets += d.tix;
+    if (d.yen) state.money = (state.money || 0) + d.yen;
+    return null;
+  }
   function progFinish(state, g, ev, now) {
     if (!progDone(g) || g.doneAt) return;
     g.doneAt = now;
@@ -1564,6 +1581,8 @@
     addWish,
     removeWish,
     buyWish,
+    fixError,
+    applyFix,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Logic = api;

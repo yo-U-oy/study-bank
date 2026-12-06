@@ -1,6 +1,6 @@
 /* 抽卡银行：界面、计时、存储、GitHub 同步 */
 (function () {
-  const APP_VERSION = '2.0.0-beta32'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta33'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const APP_DATE = '2026-12-06';
   const L = window.Logic;
   const $ = s => document.querySelector(s);
@@ -727,6 +727,7 @@
           const o = { t: now, a: aid, label: e.label, min: e.min || 0, tix: e.tix || 0 };
           if (e.yen) o.yen = e.yen;
           if (e.note) o.note = e.note;
+          if (e.fix) o.fix = e.fix;
           d.entries.push(o);
         });
         if (session) d.sessions.push(Object.assign({ a: aid }, session));
@@ -3704,6 +3705,7 @@
               '</span><span class="grow">' +
               esc(e.label) +
               (e.note ? '<span class="enote">' + esc(e.note) + '</span>' : '') +
+              (!e.fix && fixedSum(e).n ? '<span class="enote">' + tt('已修正') + '</span>' : '') +
               '</span><span class="amt">' +
               amount(e) +
               '</span><button class="notebtn" data-act="note-edit" data-k="' +
@@ -3711,9 +3713,9 @@
               '" data-i="' +
               i +
               '" aria-label="' +
-              (e.note ? tt('改备注') : tt('加备注')) +
+              tt('改备注或数量') +
               '">' +
-              (e.note ? tt('改') : tt('备注')) +
+              tt('改') +
               '</button></div>'
           )
           .join('') +
@@ -3721,6 +3723,50 @@
     });
     if (!any) h += tt('<p class="muted">还没有记录。完成第一次专注后，每一笔收入和支出都会出现在这里。</p>');
     return h + tt('<p class="small muted">这里显示最近 14 天。更早的记录仍然保存着，导出备份时会一起带上。</p>');
+  }
+  // 流水修正：一笔流水的「编号」用 时间:操作编号 表示；修正记录的 fix 字段指向它
+  const entryKey = e => e.t + ':' + (e.a || 0);
+  function fixedSum(e) {
+    const key = entryKey(e),
+      r = { min: 0, tix: 0, yen: 0, n: 0 };
+    Object.keys(logCache).forEach(k =>
+      ((logCache[k] && logCache[k].entries) || []).forEach(x => {
+        if (x.fix === key && !x.undone) {
+          r.min += x.min || 0;
+          r.tix += x.tix || 0;
+          r.yen += x.yen || 0;
+          r.n++;
+        }
+      })
+    );
+    return r;
+  }
+  // 抽奖（不能靠修正重抽）、修正记录本身、已撤销的不能修正
+  const canFix = e => !e.undone && !e.fix && !/^抽奖 /.test(e.label);
+  function fixFormHtml(m) {
+    const f = (id, label, v) =>
+      '<label class="field" style="flex:1;min-width:90px">' +
+      label +
+      '<input type="number" inputmode="numeric" step="1" id="' +
+      id +
+      '" value="' +
+      v +
+      '"></label>';
+    return (
+      '<details class="fixbox"' +
+      (m.openFix ? ' open' : '') +
+      '><summary class="small">' +
+      tt('数量记错了？修正') +
+      '</summary><p class="small muted" style="margin:6px 0 0">' +
+      tt('填上正确的数量（负数是扣掉）。原来那一笔不变，会另记一笔「修正」，余额按差值改。可以撤销。') +
+      '</p><div class="row" style="flex-wrap:wrap">' +
+      f('fix-min', tt('游戏时间（分钟）'), m.cur.min) +
+      f('fix-tix', tt('抽奖券'), m.cur.tix) +
+      (m.hasYen ? f('fix-yen', tt('日元'), m.cur.yen) : '') +
+      '</div><p class="small" id="fixerr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn" data-act="m-fix">' +
+      tt('保存修正') +
+      '</button></div></details>'
+    );
   }
   /* ---------- 页面：统计 ---------- */
   const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0ca30c', '#9085e9', '#e66767'],
@@ -4904,7 +4950,7 @@
     else if (m.type === 'syncc') b = syncConflictHtml();
     else if (m.type === 'note')
       b =
-        tt('<h3>这一笔的备注</h3>') +
+        tt('<h3>这一笔</h3>') +
         '<p class="muted small" style="margin:0">' +
         esc(m.label) +
         '</p>' +
@@ -4912,7 +4958,8 @@
         esc(m.note) +
         tt(
           '"></label><p class="small muted" style="margin:0">留空再保存，就是删掉备注。</p><div class="row"><button class="btn primary" data-act="m-note">保存</button><button class="btn ghost" data-act="m-close">取消</button></div>'
-        );
+        ) +
+        (m.fixable ? fixFormHtml(m) : '');
     else if (m.type === 'review') b = reviewHtml(m.off || 0);
     else if (m.type === 'wish')
       b =
@@ -6160,7 +6207,19 @@
       const k = el.dataset.k,
         e = logCache[k] && logCache[k].entries[Number(el.dataset.i)];
       if (!e) return;
-      modal = { type: 'note', k, t: e.t, a: e.a || 0, label: e.label, raw: e.label, note: e.note || '' };
+      const f = fixedSum(e);
+      modal = {
+        type: 'note',
+        k,
+        t: e.t,
+        a: e.a || 0,
+        label: e.label,
+        raw: e.label,
+        note: e.note || '',
+        fixable: canFix(e),
+        cur: { min: (e.min || 0) + f.min, tix: (e.tix || 0) + f.tix, yen: (e.yen || 0) + f.yen },
+        hasYen: !!(e.yen || f.yen || L.moneyCfg(S).on),
+      };
       renderLayer();
       setTimeout(() => {
         const i = $('#note-in');
@@ -6189,6 +6248,23 @@
           toast(note ? tt('备注已保存。') : tt('备注已删除。'));
         })
         .catch(() => toast(tt('备注没能保存。')));
+    },
+    'm-fix': () => {
+      const m = modal,
+        num = id => ($(id) ? Math.round(Number($(id).value)) : m.cur[id.slice(5)]),
+        want = { min: num('#fix-min'), tix: num('#fix-tix'), yen: num('#fix-yen') };
+      if (![want.min, want.tix, want.yen].every(Number.isFinite)) return void ($('#fixerr').textContent = tt('请填整数。'));
+      const d = { min: want.min - m.cur.min, tix: want.tix - m.cur.tix, yen: want.yen - m.cur.yen },
+        err = L.fixError(S, d);
+      if (err) return void ($('#fixerr').textContent = tt(err));
+      act(tt('修正：') + m.raw, () => {
+        L.applyFix(S, d);
+        logAppend([{ label: '修正：' + m.raw, min: d.min, tix: d.tix, yen: d.yen, fix: m.t + ':' + m.a }]);
+      });
+      save();
+      closeModal();
+      render();
+      toastUndo(tt('已修正：') + ttLabel(m.raw));
     },
     'hist-pick': el => pickHist(Number(el.dataset.i)),
     'm-deduct': () => {

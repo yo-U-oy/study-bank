@@ -1,0 +1,525 @@
+/* 抽卡银行 · settings.js：设置页
+   app 的各个文件按 index.html 里的顺序加载，共用同一个全局作用域（见 AGENTS.md「代码结构」）。 */
+/* ---------- 页面：设置 ---------- */
+const FIELDS = [
+  ['segMin', tt('每段专注分钟数')],
+  ['segReward', tt('每段直接奖励游戏分钟')],
+  ['segTickets', tt('每段奖励券数')],
+  ['segCap', tt('每天时长券上限（0 为不限）')],
+  ['bankCapMin', tt('余额上限分钟（0 为不限）')],
+  ['startMin', tt('启动奖所需分钟')],
+  ['startTickets', tt('启动奖券数（0 为关闭）')],
+  ['dailyTaskTickets', tt('每日任务每项券数')],
+  ['dailyAllMin', tt('每日全清奖励分钟')],
+  ['dailyAllTickets', tt('每日全清券数')],
+  ['weeklyAllMin', tt('每周全清奖励分钟')],
+  ['weeklyAllTickets', tt('每周全清券数')],
+  ['pityN', tt('保底抽数')],
+  ['critPct', tt('暴击概率 %')],
+  ['roundTo', tt('游戏扣时取整分钟')],
+];
+// 设置页按用途分组显示，每项一行：左边说明，右边输入框
+const FIELD_GROUPS = [
+  [tt('专注时长'), ['segMin', 'segReward', 'segTickets', 'segCap']],
+  [tt('启动奖'), ['startMin', 'startTickets']],
+  [tt('任务完成'), ['dailyTaskTickets', 'dailyAllMin', 'dailyAllTickets', 'weeklyAllMin', 'weeklyAllTickets']],
+  [tt('余额与抽奖'), ['bankCapMin', 'pityN', 'critPct', 'roundTo']],
+];
+const fieldsHtml = cur =>
+  FIELD_GROUPS.map(
+    ([title, keys]) =>
+      '<div class="setgroup"><h3>' +
+      title +
+      '</h3>' +
+      keys
+        .map(k => {
+          const f = FIELDS.find(x => x[0] === k);
+          return (
+            '<label class="setrow"><span>' +
+            f[1] +
+            '</span><input type="number" inputmode="decimal" min="0" step="any" id="set-' +
+            k +
+            '" value="' +
+            cur[k] +
+            '"></label>'
+          );
+        })
+        .join('') +
+      '</div>'
+  ).join('');
+function viewSettings() {
+  const cur = S.settings,
+    nq = (S.scheduled || []).filter(q => q.type === 'settings').length;
+  let h =
+    pageHead(tt('设置')) +
+    // "上一步 / 撤销"放在设置页最上面（今天页不再显示）；做完操作时的提示气泡里也能撤销
+    (S.undo
+      ? '<section class="sec"><h2>' +
+        tt('上一步') +
+        '</h2><div class="row spread"><span class="grow">' +
+        esc(S.undo.label) +
+        '</span>' +
+        (S.hist && S.hist.length ? '<button class="btn sm ghost" data-act="hist">' + tt('更早') + '</button>' : '') +
+        '<button class="btn sm" data-act="undo">' +
+        tt('撤销') +
+        '</button></div></section>'
+      : '') +
+    tt(
+      '<section class="sec"><h2>记录</h2><div class="row"><button class="btn" data-act="tab" data-tab="stats" data-back="settings">冒险记录（统计）</button><button class="btn" data-act="tab" data-tab="ledger" data-back="settings">全部流水</button></div></section>'
+    );
+  h += queueHtml();
+  h +=
+    tt('<section class="sec"><h2>奖励数值</h2><p class="small muted" style="margin:0">') +
+    tt('下面是现在正在用的数值。保存时可以选择立即生效，或者排到以后的日子。') +
+    (nq ? ' ' + tt('有 # 个数值修改在排队，见上面「准备生效的修改」。').replace('#', nq) : '') +
+    '</p>' +
+    fieldsHtml(cur) +
+    '</section>';
+  const mc = L.moneyCfg(S),
+    mrow = mc.on ? ' y' : '';
+  h +=
+    tt('<section class="sec"><h2>奖池</h2>') +
+    '<label class="check"><input type="checkbox" id="set-moneyOn"' +
+    (mc.on ? ' checked' : '') +
+    '>' +
+    tt('开启零花钱（奖池里可以有日元的奖）') +
+    '</label>' +
+    (mc.on
+      ? '<label class="setrow"><span>' +
+        tt('每月最多发（日元，0 为不限）') +
+        '</span><input type="number" inputmode="numeric" min="0" id="set-moneyCap" value="' +
+        mc.cap +
+        '"></label><p class="small muted" style="margin:0">' +
+        tt('这个月已经发出 ') +
+        yen(L.moneyPaid(S)) +
+        tt('。到了上限就只会抽到游戏时间的奖。') +
+        '</p>'
+      : tt(
+          '<p class="small muted" style="margin:0">打开后，奖池里的 S、A 两档会换成日元的奖（之后可以再改），每月有发放上限，防止花得太多。</p>'
+        )) +
+    (mc.on
+      ? '<div class="row"><button class="btn sm" data-act="pool-allmoney">' +
+        tt('全部换成零花钱（不玩游戏）') +
+        '</button></div><p class="small muted" style="margin:0">' +
+        tt(
+          '不玩游戏的话，可以把五档都换成日元：D 30、C 50、B 100、A 300、S 1000，之后每档还能再改。想让银行只显示零花钱，在下面「银行显示」里选。'
+        ) +
+        '</p>'
+      : '') +
+    '<div class="inline' +
+    mrow +
+    ' small muted"><span>' +
+    tt('稀有度') +
+    '</span><span>' +
+    tt('概率 %') +
+    '</span><span>' +
+    tt('数量') +
+    '</span>' +
+    (mc.on ? '<span>' + tt('单位') + '</span>' : '') +
+    '</div>' +
+    cur.pool
+      .map(
+        (p, i) =>
+          '<div class="inline' +
+          mrow +
+          '"><b class="t' +
+          p.k +
+          '" style="font-family:var(--display)">' +
+          rName(p.k) +
+          '</b><input type="number" inputmode="decimal" min="0" step="any" id="pool-p-' +
+          i +
+          '" value="' +
+          p.p +
+          '" aria-label="' +
+          p.k +
+          tt(' 赏概率"><input type="number" inputmode="decimal" min="0" step="any" id="pool-m-') +
+          i +
+          '" value="' +
+          p.m +
+          '" aria-label="' +
+          p.k +
+          tt(' 赏数量">') +
+          (mc.on
+            ? '<select id="pool-u-' +
+              i +
+              '" aria-label="' +
+              p.k +
+              tt(' 赏单位') +
+              '"><option value="min"' +
+              (p.u === 'y' ? '' : ' selected') +
+              '>' +
+              tt('分钟') +
+              '</option><option value="y"' +
+              (p.u === 'y' ? ' selected' : '') +
+              '>' +
+              tt('日元') +
+              '</option></select>'
+            : '') +
+          '</div>'
+      )
+      .join('') +
+    whenHtml() +
+    tt(
+      '<p class="small" id="seterr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="save-settings">保存设置</button><button class="btn ghost" data-act="reset-settings">填回默认值</button></div></section>'
+    );
+  if (mc.on)
+    h +=
+      '<section class="sec"><h2>' +
+      tt('银行显示') +
+      '</h2><p class="small muted" style="margin:0">' +
+      tt('只想看零花钱的话，可以不显示游戏时间。这个设置马上生效。') +
+      '</p><div class="segctl">' +
+      [
+        ['both', '游戏时间和零花钱'],
+        ['money', '只显示零花钱'],
+      ]
+        .map(([k, l]) => '<button data-act="bank-show" data-v="' + k + '" aria-pressed="' + (mc.show === k) + '">' + tt(l) + '</button>')
+        .join('') +
+      '</div></section>';
+  h += tt(
+    '<section class="sec"><h2>导入任务</h2><p class="small muted" style="margin:0">让 AI 写好一段文字，粘贴进来，任务就自动加好了。</p><div class="row"><button class="btn" data-act="imp-open">导入任务</button><button class="btn" data-act="imp-copy">复制给 AI 的说明</button></div></section>'
+  );
+  h +=
+    tt('<section class="sec"><h2>备份</h2>') +
+    (backupDue()
+      ? '<p class="small" style="margin:0;color:var(--brass-hi)">' +
+        tt('已经一周多没有备份了。有空的时候导出一份，或者打开「同步到 GitHub」。') +
+        '</p>'
+      : '') +
+    tt('<p class="small muted" style="margin:0">') +
+    tt('数据只保存在这台设备的这个浏览器里，换设备或清除 Safari 数据会丢失。') +
+    tt('建议每周导出一次备份，存到“文件”App 或 iCloud，需要时再导入恢复。</p><div class="row">') +
+    tt(
+      '<button class="btn" data-act="export">导出备份</button><label class="btn" for="importfile" tabindex="0">导入备份</label><input type="file" id="importfile" accept=".json,application/json" hidden></div></section>'
+    );
+  h += langHtml() + calmHtml() + notifyHtml();
+  h += ghSettingsHtml();
+  h += creditSectionHtml();
+  h +=
+    tt('<section class="sec"><h2>关于</h2><p style="margin:0"><b class="num" style="color:var(--brass-hi)">版本 ') +
+    APP_VERSION +
+    '</b> <span class="small muted">· ' +
+    tt('独立版') +
+    ' · ' +
+    APP_DATE +
+    tt('</span></p></section>');
+  // 比较大的板块做成可以折叠（默认收起，记住打开过的）
+  [
+    ['奖励数值', 'values'],
+    ['奖池', 'pool'],
+    ['备份', 'backup'],
+    ['同步到 GitHub', 'gh'],
+    ['借着玩与信用', 'credit'],
+    ['关于', 'about'],
+  ].forEach(([title, key]) => {
+    h = foldSection(h, tt(title), key);
+  });
+  return h;
+}
+const foldOpen = {};
+document.addEventListener(
+  'toggle',
+  e => {
+    const d = e.target;
+    if (d && d.dataset && d.dataset.fold) foldOpen[d.dataset.fold] = d.open;
+  },
+  true
+);
+function foldSection(h, title, key) {
+  const head = '<section class="sec"><h2>' + title + '</h2>',
+    i = h.indexOf(head);
+  if (i < 0) return h;
+  const j = h.indexOf('</section>', i);
+  if (j < 0) return h;
+  return (
+    h.slice(0, i) +
+    '<details class="sec fold" data-fold="' +
+    key +
+    '"' +
+    (foldOpen[key] ? ' open' : '') +
+    '><summary><h2>' +
+    title +
+    '</h2></summary><div class="foldbody">' +
+    h.slice(i + head.length, j) +
+    '</div></details>' +
+    h.slice(j + '</section>'.length)
+  );
+}
+// 借着玩与信用：只写现在的等级和规则，不显示分数（看到分数会紧张）
+const CR_FIELDS = [
+  ['plusClear', '前一天没有欠账：加几分'],
+  ['plusRepay', '欠着，但比前一天少了：加几分'],
+  ['minusStuck', '欠着，而且没有变少：扣几分'],
+  ['deepMin', '欠超过多少分钟算「欠得深」'],
+  ['minusDeep', '欠得深时再扣几分'],
+  ['clearBonus', '把欠账全部还清的那天：再加几分'],
+  ['watchBelow', '低于多少分进入「注意」'],
+  ['pauseBelow', '低于多少分「暂停借款」'],
+  ['watchLimit', '「注意」时最多能欠多少分钟'],
+  ['remindMin', '借着玩时每隔多少分钟提醒一次'],
+];
+function crFill(c) {
+  CR_FIELDS.forEach(([k]) => {
+    const e = $('#cr-' + k);
+    if (e) e.value = c[k];
+  });
+  const b = $('#cr-borrow'),
+    u = $('#cr-use');
+  if (b) b.checked = !!c.borrow;
+  if (u) u.checked = !!c.useCredit;
+}
+// 借着玩与信用：只写现在的等级和规则，不显示分数（看到分数会紧张）；规则可以修改
+function creditSectionHtml() {
+  const k = L.creditCfg(S),
+    tier = L.creditTier(L.ensureCredit(S).score, k);
+  const desc = !k.borrow
+    ? tt('现在不能借着玩：余额用完时不能开始游戏。')
+    : !k.useCredit
+      ? tt('现在不用信用限制，余额用完也能随时借着玩。')
+      : tt('现在：') +
+        '<b>' +
+        creditName(S.credit.score) +
+        '</b>' +
+        tt('。') +
+        {
+          great: tt('还款记录很好，可以随时借着玩。'),
+          good: tt('可以随时借着玩。'),
+          watch: tt('还能借，但最多欠到 #。').replace('#', fmtMin(k.watchLimit)),
+          paused: tt('欠着的时候暂时不能借，先还一部分就好。'),
+        }[tier];
+  const li = (zh, n) => '<li>' + tt(zh).replace('#', n) + '</li>';
+  let h =
+    '<section class="sec"><h2>' +
+    tt('借着玩与信用') +
+    '</h2><p style="margin:0">' +
+    desc +
+    '</p>' +
+    '<p class="small muted" style="margin:0">' +
+    tt('信用只看最近的还款情况：偶尔玩多了没关系，一直欠着、越欠越多才会变低。它只影响能不能借，不会扣你已经拿到的东西。') +
+    '</p>';
+  if (k.borrow && k.useCredit)
+    h +=
+      '<h3 style="font-size:15px;margin:4px 0 0">' +
+      tt('每天凌晨 4:00 按前一天结束时的余额计算') +
+      '</h3><ul class="small credlist">' +
+      li('没有欠账：+#', k.plusClear) +
+      li('欠着，但比前一天少了：+#', k.plusRepay) +
+      li('欠着，而且没有变少：−#', k.minusStuck) +
+      '<li>' +
+      tt('欠超过 #：再 −').replace('#', fmtMin(k.deepMin)) +
+      k.minusDeep +
+      '</li>' +
+      li('把欠账全部还清的那天：再 +#', k.clearBonus) +
+      '</ul>' +
+      '<h3 style="font-size:15px;margin:4px 0 0">' +
+      tt('等级') +
+      '</h3><ul class="small credlist">' +
+      '<li>' +
+      tt('80 分以上：优秀，随时可以借') +
+      '</li><li>' +
+      tt('# 分以上：良好，随时可以借').replace('#', k.watchBelow) +
+      '</li>' +
+      '<li>' +
+      tt('# 分以上：注意，最多欠到 ').replace('#', k.pauseBelow) +
+      fmtMin(k.watchLimit) +
+      '</li><li>' +
+      tt('# 分以下：暂停借款，欠着时不能开始游戏，有余额时照常玩').replace('#', k.pauseBelow) +
+      '</li></ul>';
+  h +=
+    '<h3 style="font-size:15px;margin:8px 0 0">' +
+    tt('修改规则') +
+    '</h3><p class="small muted" style="margin:-6px 0 0">' +
+    tt('想更严或更松，可以先点一个预设，再微调。') +
+    '</p>' +
+    '<div class="row">' +
+    [
+      ['loose', '宽松'],
+      ['normal', '默认'],
+      ['strict', '严格'],
+    ]
+      .map(([p, l]) => '<button class="btn sm" data-act="cr-preset" data-p="' + p + '">' + tt(l) + '</button>')
+      .join('') +
+    '</div>' +
+    '<label class="check"><input type="checkbox" id="cr-borrow"' +
+    (k.borrow ? ' checked' : '') +
+    '>' +
+    tt('允许借着玩（余额用完也能开始游戏）') +
+    '</label>' +
+    '<label class="check"><input type="checkbox" id="cr-use"' +
+    (k.useCredit ? ' checked' : '') +
+    '>' +
+    tt('用信用限制借款（关掉就是随时都能借）') +
+    '</label>' +
+    '<div class="setgroup">' +
+    CR_FIELDS.map(
+      ([f, l]) =>
+        '<label class="setrow"><span>' +
+        tt(l) +
+        '</span><input type="number" inputmode="numeric" min="0" id="cr-' +
+        f +
+        '" value="' +
+        k[f] +
+        '"></label>'
+    ).join('') +
+    '</div>' +
+    whenHtml(null, null, 'cr') +
+    '<p class="small" id="crerr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="save-credit">' +
+    tt('保存信用规则') +
+    '</button></div></section>';
+  return h;
+}
+function saveCredit() {
+  const err = $('#crerr'),
+    c = { borrow: $('#cr-borrow').checked, useCredit: $('#cr-use').checked };
+  CR_FIELDS.forEach(([k]) => {
+    const v = $('#cr-' + k).value;
+    c[k] = v === '' ? NaN : Math.round(Number(v));
+  });
+  const e = L.creditError(c);
+  if (e) {
+    err.textContent = tt(e);
+    return;
+  }
+  const w = readWhen(err, 'cr');
+  if (!w) return;
+  if (!w.at && JSON.stringify(c) === JSON.stringify(L.creditCfg(S))) {
+    toast(tt('数值和现在一样，没有需要修改的。'));
+    return;
+  }
+  const u = begin(tt('修改借着玩与信用的规则'));
+  if (!w.at) {
+    S.settings = Object.assign({}, S.settings, { credit: c });
+    toast(tt('设置已保存，立刻生效。'));
+  } else {
+    L.schedule(S, w.at, 'settings', { patch: { credit: c } }, Date.now());
+    toast(queuedNote(w.at));
+  }
+  S.undo = u;
+  save();
+  renderMain();
+}
+function readSettings() {
+  const s = clone(S.settings);
+  FIELDS.forEach(f => {
+    s[f[0]] = Number($('#set-' + f[0]).value);
+    if ($('#set-' + f[0]).value === '') s[f[0]] = NaN;
+  });
+  s.pool = s.pool.map((p, i) => {
+    const o = { k: p.k, p: Number($('#pool-p-' + i).value), m: Number($('#pool-m-' + i).value) },
+      u = $('#pool-u-' + i);
+    if (u ? u.value === 'y' : p.u === 'y') o.u = 'y';
+    return o;
+  });
+  const cur = S.settings,
+    on = $('#set-moneyOn') ? $('#set-moneyOn').checked : !!cur.moneyOn;
+  if (!on) {
+    // 零花钱关着时奖池里不该留日元档：没改过数量的换回默认的分钟数，改过的就当成分钟
+    const dp = L.defaultSettings().pool;
+    s.pool.forEach((x, i) => {
+      if (cur.pool[i] && cur.pool[i].u === 'y') {
+        delete x.u;
+        if (x.m === cur.pool[i].m) x.m = dp[i] ? dp[i].m : x.m;
+      }
+    });
+  }
+  if (on || cur.moneyOn !== undefined) s.moneyOn = on;
+  if ($('#set-moneyCap')) s.moneyCapMonth = $('#set-moneyCap').value === '' ? NaN : Math.round(Number($('#set-moneyCap').value));
+  else if (on && s.moneyCapMonth == null) s.moneyCapMonth = 3000;
+  if (on && !cur.moneyOn && !s.pool.some(x => x.u === 'y'))
+    s.pool.forEach(x => {
+      if (L.RECOMMEND_YEN[x.k]) {
+        x.u = 'y';
+        x.m = L.RECOMMEND_YEN[x.k];
+      }
+    }); // 刚打开零花钱：套用推荐奖池
+  return s;
+}
+function saveSettings() {
+  const s = readSettings(),
+    err = L.settingsError(s);
+  if (err) {
+    $('#seterr').textContent = ttLabel(err);
+    return;
+  }
+  const w = readWhen($('#seterr'));
+  if (!w) return;
+  if (!w.at && JSON.stringify(s) === JSON.stringify(S.settings)) {
+    toast(tt('数值和现在一样，没有需要修改的。'));
+    return;
+  }
+  const u = begin(tt('修改设置'));
+  if (!w.at) {
+    S.settings = s;
+    toast(tt('设置已保存，立刻生效。'));
+  } else {
+    L.schedule(S, w.at, 'settings', { settings: s }, Date.now());
+    toast(queuedNote(w.at));
+  }
+  S.undo = u;
+  save();
+  renderMain();
+}
+async function exportBackup() {
+  let logs = {};
+  try {
+    logs = localLogs();
+  } catch (e) {
+    toast(tt('读取流水失败，备份里只包含当前余额和任务。'));
+  }
+  const data = JSON.stringify({ app: 'study-gacha-bank', v: 1, exported: new Date().toISOString(), state: plainState(S), logs }, null, 1);
+  try {
+    localStorage.setItem(LAST_EXPORT, String(Date.now()));
+  } catch (e) {}
+  modal = { type: 'copy', data };
+  renderLayer();
+}
+function importBackup(file) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    let b = null;
+    try {
+      b = JSON.parse(fr.result);
+    } catch (e) {}
+    if (!b || !b.state || !Array.isArray(b.state.tasks) || !b.state.settings || !b.state.today || !b.state.week) {
+      toast(tt('这个文件不是本页导出的备份，没有导入。'));
+      return;
+    }
+    confirmBox(
+      tt('用备份覆盖现在的数据？'),
+      tt('备份时间：') +
+        esc(b.exported || tt('未知')) +
+        tt('<br>备份里的余额：') +
+        fmtMin(b.state.bank || 0) +
+        tt('，抽奖券 ') +
+        (b.state.tickets || 0) +
+        tt(' 张。<br><span class="small muted">现在的余额、任务和设置会被备份里的内容替换。</span>'),
+      tt('覆盖并导入'),
+      () => {
+        S = b.state;
+        S.timer = null;
+        S.undo = null;
+        S.hist = [];
+        S.timerBase = null;
+        L.migrate(S);
+        checkRollover(Date.now());
+        save();
+        Object.keys(logCache).forEach(k => delete logCache[k]);
+        ledgerKeys = null;
+        const logs = b.logs || {};
+        logChain = logChain
+          .then(async () => {
+            for (const k of Object.keys(logs)) {
+              logCache[k] = logs[k];
+              await writeLog(k);
+            }
+          })
+          .catch(() => {
+            toast(tt('有一部分流水没能导入。'));
+          });
+        toast(tt('已导入备份。'));
+        render();
+      }
+    );
+  };
+  fr.readAsText(file);
+}

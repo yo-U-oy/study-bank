@@ -35,3 +35,33 @@ jobs:
           if [ "$changed" -gt 0 ] && [ "$old" = "$new" ]; then echo "改了 App 的文件，但 sw.js 的 VERSION 没变"; exit 1; fi
       - name: 跑全部测试
         run: sh tests/run.sh
+
+  # iPhone / iPad 上的 Safari 用的是 WebKit 内核，和 Chrome 不一样。主要的界面测试在 WebKit 上再跑一遍
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 安装 Playwright 的 WebKit
+        run: |
+          pip install playwright
+          playwright install --with-deps webkit
+      - name: 在 WebKit 上跑界面测试
+        env:
+          BROWSER: webkit
+        run: |
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          sleep 1
+          bad=0
+          for t in tests/ui_*.py; do
+            case "$t" in
+              tests/ui_offline.py|tests/ui_perf.py|tests/ui_errors.py) continue ;;  # 这几个依赖 Chrome 的特性或者只看速度
+            esac
+            echo "== $t"
+            python3 "$t" http://localhost:8765 || bad=$((bad+1))
+          done
+          echo "WebKit 上没通过的测试：$bad 个"
+          [ "$bad" -eq 0 ]

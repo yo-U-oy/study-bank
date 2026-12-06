@@ -1,7 +1,7 @@
 """可选的惩罚：设置里打开；第二天开始算；没完成每日任务时第二天早上扣游戏时间、写进流水、弹提示；「今天休息」那天不扣；关掉后不再扣。
 用法：python3 tests/ui_penalty.py http://localhost:8000
 """
-import asyncio, sys
+import os, asyncio, sys
 from datetime import datetime, timezone, timedelta
 from playwright.async_api import async_playwright
 
@@ -15,7 +15,7 @@ async def main():
         print(('ok  ' if c else 'FAIL'), w)
         if not c: fails.append(w)
     async with async_playwright() as p:
-        b = await p.chromium.launch()
+        b = await getattr(p, os.environ.get('BROWSER', 'chromium')).launch()  # BROWSER=webkit 时用 Safari 的内核
         ctx = await b.new_context(locale='zh-CN', viewport={'width': 390, 'height': 844}, service_workers='block')
         await ctx.route('**/fonts.*/**', lambda r: r.fulfill(status=200, content_type='text/css', body=''))
         pg = await ctx.new_page()

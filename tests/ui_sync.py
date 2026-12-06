@@ -4,7 +4,7 @@
 
 用法：python3 tests/ui_sync.py http://localhost:8000
 """
-import asyncio, base64, json, sys
+import os, asyncio, base64, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8000'
@@ -102,7 +102,7 @@ async def sync_now(pg):
 async def main():
     gh = FakeGitHub()
     async with async_playwright() as p:
-        b = await p.chromium.launch()
+        b = await getattr(p, os.environ.get('BROWSER', 'chromium')).launch()  # BROWSER=webkit 时用 Safari 的内核
         A = await device(b, gh, 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148')
         await A.click('[data-act=create]')
         await connect(A)

@@ -772,6 +772,18 @@ const ACT = {
   },
   'gh-save': ghSave,
   'save-credit': saveCredit,
+  'err-copy': () => {
+    const text = recentErrors()
+      .map(e => [e.t, e.v, e.where, e.msg].join(' | '))
+      .join('\n');
+    copyText('学习抽卡银行 ' + APP_VERSION + ' 最近的错误：\n' + text);
+  },
+  'err-clear': () => {
+    try {
+      localStorage.removeItem('bank-errors');
+    } catch (e) {}
+    renderMain();
+  },
   'cr-preset': el => {
     crFill(L.CREDIT_PRESETS[el.dataset.p]);
     $('#crerr').textContent = tt('已填好，点「保存信用规则」后才会生效。');

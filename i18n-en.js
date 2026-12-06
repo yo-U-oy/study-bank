@@ -347,6 +347,12 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  '这个备份来自更新版本的 App。请先更新这里的 App（完全关掉再打开），再导入。': 'This backup comes from a newer version of the app. Please update the app here first (fully close and reopen it), then import.',
+  '数据里有 ': 'Found ', ' 处数字不对（可能是以前的问题留下的），已经自动修好。': ' broken number(s) in your data (probably left over from an earlier problem) and fixed them.',
+  '已复制。': 'Copied.', '没能自动复制，请截图发给 AI。': 'Could not copy automatically. Please take a screenshot and send it to an AI.',
+  '出了点问题（已经记下来了）。你的数据没有丢，刷新一下页面就好。': 'Something went wrong (it has been noted). Your data is safe; just refresh the page.',
+  '最近出过 ': 'Problems recorded recently: ', ' 次问题。想查原因的话，可以复制下面的信息发给 AI。': '. To look into them, copy the details below and send them to an AI.',
+  '复制错误信息': 'Copy error details', '清除': 'Clear',
   '奖励方式': 'Reward type', '只有游戏时间': 'Game time only', '抽到的都是游戏时间。': 'Every prize is game time.',
   '游戏时间 + 零花钱': 'Game time + pocket money', '大部分是游戏时间，传说是日元，约 30 抽一次。': 'Mostly game time; Legend pays yen, about once every 30 draws.',
   '只有零花钱（不玩游戏）': 'Pocket money only (no games)', '抽到的全是日元，界面上不出现游戏时间。': 'Every prize is yen, and game time does not appear anywhere.',

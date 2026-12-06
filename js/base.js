@@ -177,6 +177,37 @@ function amount(e) {
 
 // 自定义叫法：i18n.js 的 tt() 每次都来问（中文界面才用）
 window.currentTerms = () => (S && S.settings && S.settings.terms) || null;
+// 复制一段文字（先用系统剪贴板，不行就用临时输入框），成功、失败都提示
+function copyText(text) {
+  const done = () => toast(tt('已复制。')),
+    fallback = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (e) {}
+      ta.remove();
+      toast(ok ? tt('已复制。') : tt('没能自动复制，请截图发给 AI。'));
+    };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(fallback);
+  else fallback();
+}
+// 读进来的数据（打开、导入、下载后）：先升级旧格式，再自检。修过东西就记一条（不弹「出错」提示），并告诉作者修了什么
+function prepareState(now) {
+  const up = L.migrate(S),
+    fixed = L.repairState(S, now);
+  if (fixed.length) {
+    if (window.reportError) window.reportError('数据自检修好了：' + fixed.join(', '), 'repairState', true);
+    setTimeout(() => toast(tt('数据里有 ') + fixed.length + tt(' 处数字不对（可能是以前的问题留下的），已经自动修好。'), 9000), 0);
+  }
+  return up || fixed.length > 0;
+}
 /* ---------- 保存 ---------- */
 function save() {
   try {

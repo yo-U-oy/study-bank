@@ -20,7 +20,7 @@ function startLocal() {
   }
   phase = S ? 'ready' : 'onboard';
   if (S) {
-    if (L.migrate(S)) save();
+    if (prepareState(Date.now())) save();
     if (S.timer) overlayOpen = true;
     checkRollover(Date.now());
     ghSchedule(1500);

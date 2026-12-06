@@ -217,7 +217,7 @@ function ghApply(c, rm, kind) {
   lastCheckMin = -1;
   Object.assign(c, { baseSha: rm.sha, baseHash: rm.hash });
   ghSetCfg(c); // 指纹记的是远端原样的内容；下面升级、换日造成的改动之后会被当作新记录上传
-  L.migrate(S);
+  prepareState(Date.now());
   checkRollover(Date.now());
   try {
     localStorage.setItem('bank-local-state', JSON.stringify(S));

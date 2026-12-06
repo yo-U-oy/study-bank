@@ -1,6 +1,6 @@
 /* 抽卡银行：界面、计时、存储、GitHub 同步 */
 (function () {
-  const APP_VERSION = '2.0.0-beta31'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta32'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const APP_DATE = '2026-12-06';
   const L = window.Logic;
   const $ = s => document.querySelector(s);
@@ -379,17 +379,24 @@
     );
     return best;
   }
+  // 上传到 GitHub 的内容（data.json 和每周快照共用）
+  function syncPayload(now, logs) {
+    return {
+      app: 'study-gacha-bank',
+      v: 1,
+      exported: (now || new Date()).toISOString(),
+      device: deviceName(),
+      state: syncState(S),
+      logs: logs || localLogs(),
+    };
+  }
   // 上传这台的数据。sha 是我们看到的远端版本；别人在中间改过的话 GitHub 会拒绝（409 / 422），返回 retry
   async function ghPut(c, sha, why) {
     const now = new Date(),
       stamp = L.dayKey(now.getTime()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
     const logs = localLogs(),
       hash = syncHash(S, logs); // 内容和指纹取自同一刻
-    const full = JSON.stringify(
-      { app: 'study-gacha-bank', v: 1, exported: now.toISOString(), device: deviceName(), state: syncState(S), logs },
-      null,
-      1
-    );
+    const full = JSON.stringify(syncPayload(now, logs), null, 1);
     const r = await ghReq(
       c,
       'PUT',
@@ -492,6 +499,7 @@
         const f = ghCfg();
         if (f) ghSetCfg(Object.assign(f, { baseSha: c.baseSha, baseHash: c.baseHash, lastOk: Date.now(), lastErr: '' }));
         if (view === 'settings' && !modal) renderMain();
+        if (['pushed', 'same', 'pulled'].includes(out.state)) ghSnapshot().catch(() => {});
       }
     } catch (e) {
       if (!cfgOverride) {
@@ -505,6 +513,21 @@
       ghSchedule(2000);
     }
     return out;
+  }
+  // 每周快照：两边一致之后，如果这一周还没有存过，就把同样的内容另存一份 snapshots/<周一的日期>.json。
+  // 只新建、从不覆盖（文件已经在了 GitHub 会拒绝，当作已经存过）。存过的周记在 bank-gh-sync 的 snapWeek 里，避免每次都去问
+  async function ghSnapshot() {
+    const c = ghCfg();
+    if (!c || !S) return;
+    const wk = L.weekKey(Date.now());
+    if (c.snapWeek === wk) return;
+    const r = await ghReq(
+      c,
+      'PUT',
+      { message: '每周快照 ' + wk, content: ghB64(JSON.stringify(syncPayload(), null, 1)) },
+      '/contents/snapshots/' + wk + '.json'
+    );
+    if (r.ok || r.status === 422) ghNote({ snapWeek: wk });
   }
   // 冲突时选「用这台的」：覆盖 GitHub 上的（GitHub 会保留以前的版本）
   async function ghForceLocal() {

@@ -15,6 +15,18 @@ CFG = json.dumps({'repo': 'me/data', 'token': 'x'})
 class FakeGitHub:
     def __init__(self):
         self.sha, self.text, self.n, self.fail_next_put = None, None, 0, False
+        self.snaps, self.snap_puts = {}, 0
+
+    async def snapshot(self, route):  # 每周快照：只新建，已经有了就 422
+        req = route.request
+        name = req.url.rsplit('/', 1)[-1]
+        if req.method != 'PUT':
+            return await route.fulfill(status=405, body='{}')
+        self.snap_puts += 1
+        if name in self.snaps:
+            return await route.fulfill(status=422, body='{}')
+        self.snaps[name] = base64.b64decode(json.loads(req.post_data)['content']).decode()
+        await route.fulfill(status=201, content_type='application/json', body='{"content":{"sha":"x"}}')
 
     def data(self):
         return json.loads(self.text) if self.text else None
@@ -52,6 +64,7 @@ async def device(b, gh, ua):
     ctx = await b.new_context(locale='zh-CN', viewport={'width': 390, 'height': 844}, service_workers='block', user_agent=ua)
     await ctx.route('**/fonts.*/**', lambda r: r.fulfill(status=200, content_type='text/css', body=''))
     await ctx.route(API, gh.handle)
+    await ctx.route('https://api.github.com/repos/me/data/contents/snapshots/*', gh.snapshot)
     pg = await ctx.new_page()
     await pg.add_init_script("localStorage.setItem('bank-lang','zh')")
     await pg.goto(BASE + '/index.html')
@@ -95,6 +108,8 @@ async def main():
         await connect(A)
         check(gh.data() is not None and gh.data()['state']['bank'] == 55, '第一次连接：上传这台的数据')
         check(gh.data().get('device') == 'iPhone', '上传的数据里带设备名')
+        await A.wait_for_timeout(300)
+        check(len(gh.snaps) == 1 and 'study-gacha-bank' in list(gh.snaps.values())[0], '同步后存了这一周的快照')
 
         B = await device(b, gh, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36')
         await B.click('[data-act=create]')
@@ -132,6 +147,7 @@ async def main():
         await B.wait_for_timeout(500)
         check(gh.data()['state']['bank'] == 33, '选「用这台的」：GitHub 换成 B 的数据')
 
+        check(len(gh.snaps) == 1 and gh.snap_puts <= 2, f'一周只存一份快照（A、B 各试过一次，共 {gh.snap_puts} 次）')
         n0 = gh.n
         gh.set('{"hello": "not ours"}')
         await deduct(A, 1)

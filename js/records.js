@@ -103,27 +103,23 @@ function fixedSum(e) {
 const canFix = e => !e.undone && !e.fix && !/^抽奖 /.test(e.label);
 function fixFormHtml(m) {
   const f = (id, label, v) =>
-    '<label class="field" style="flex:1;min-width:90px">' +
-    label +
-    '<input type="number" inputmode="numeric" step="1" id="' +
-    id +
-    '" value="' +
-    v +
-    '"></label>';
-  return (
-    '<details class="fixbox"' +
-    (m.openFix ? ' open' : '') +
-    '><summary class="small">' +
-    tt('数量记错了？修正') +
-    '</summary><p class="small muted" style="margin:6px 0 0">' +
-    tt('填上正确的数量（负数是扣掉）。原来那一笔不变，会另记一笔「修正」，余额按差值改。可以撤销。') +
-    '</p><div class="row" style="flex-wrap:wrap">' +
-    f('fix-min', tt('游戏时间（分钟）'), m.cur.min) +
-    f('fix-tix', tt('抽奖券'), m.cur.tix) +
-    (m.hasYen ? f('fix-yen', tt('日元'), m.cur.yen) : '') +
-    '</div><p class="small" id="fixerr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn" data-act="m-fix">' +
-    tt('保存修正') +
-    '</button></div></details>'
+    html`<label class="field" style="flex:1;min-width:90px"
+      >${label}<input type="number" inputmode="numeric" step="1" id="${id}" value="${v}"
+    /></label>`;
+  return String(
+    html`<details class="fixbox" ${raw(m.openFix ? ' open' : '')}>
+      <summary class="small">${tt('数量记错了？修正')}</summary>
+      <p class="small muted" style="margin:6px 0 0">
+        ${tt('填上正确的数量（负数是扣掉）。原来那一笔不变，会另记一笔「修正」，余额按差值改。可以撤销。')}
+      </p>
+      <div class="row" style="flex-wrap:wrap">
+        ${f('fix-min', tt('游戏时间（分钟）'), m.cur.min)}${f('fix-tix', tt('抽奖券'), m.cur.tix)}${
+          m.hasYen && f('fix-yen', tt('日元'), m.cur.yen)
+        }
+      </div>
+      <p class="small" id="fixerr" style="margin:0;color:var(--warn)"></p>
+      <div class="row"><button class="btn" data-act="m-fix">${tt('保存修正')}</button></div>
+    </details>`
   );
 }
 /* ---------- 页面：统计 ---------- */
@@ -145,14 +141,13 @@ function reviewCardHtml(now) {
     seen = localStorage.getItem('bank-review-seen') || '';
   } catch (e) {}
   if (!wk || seen === wk) return '';
-  return (
-    '<section class="sec reviewcard"><div class="row spread"><span>' +
-    tt('这一周的回顾准备好了。') +
-    '</span><button class="btn sm" data-act="review" data-off="' +
-    (wk === L.weekKey(now) ? 0 : -1) +
-    '">' +
-    tt('看看') +
-    '</button></div></section>'
+  return String(
+    html`<section class="sec reviewcard">
+      <div class="row spread">
+        <span>${tt('这一周的回顾准备好了。')}</span>
+        <button class="btn sm" data-act="review" data-off="${wk === L.weekKey(now) ? 0 : -1}">${tt('看看')}</button>
+      </div>
+    </section>`
   );
 }
 function weekStats(wk) {
@@ -190,50 +185,48 @@ function weekStats(wk) {
   return r;
 }
 function reviewHtml(off) {
-  if (!ledgerKeys) return '<h3>' + tt('本周回顾') + '</h3><p class="muted">' + tt('正在读取') + '</p>';
+  if (!ledgerKeys)
+    return String(
+      html`<h3>${tt('本周回顾')}</h3>
+        <p class="muted">${tt('正在读取')}</p>`
+    );
   const wk = kadd(L.weekKey(Date.now()), off * 7),
     r = weekStats(wk),
     prev = weekStats(kadd(wk, -7)),
-    md = k => +k.slice(5, 7) + '/' + +k.slice(8, 10);
-  const line = (label, value) => '<div class="row spread"><span class="muted">' + label + '</span><b>' + value + '</b></div>';
-  let h =
-    '<h3>' +
-    (off === 0 ? tt('本周回顾') : tt('回顾')) +
-    ' <span class="small muted num">' +
-    md(wk) +
-    ' – ' +
-    md(kadd(wk, 6)) +
-    '</span></h3>';
-  if (!r.n && !r.tix && !r.draws) h += '<p class="muted" style="margin:0">' + tt('这一周还没有记录。') + '</p>';
-  else {
-    h += '<div class="review">';
-    if (r.n)
-      h +=
-        line(tt('专注'), fmtMin(Math.floor(r.sec / 60))) +
-        line(tt('专注的次数 / 天数'), r.n + ' / ' + r.days) +
-        (r.top ? line(tt('专注最多的'), esc(r.top)) : '');
-    if (r.specials) h += line(tt('完成的特别任务'), r.specials);
-    const got = [r.tix ? r.tix + tt(' 张券') : '', r.min ? fmtMin(r.min) : '', r.yen ? yen(r.yen) : ''].filter(Boolean).join(tt('、'));
-    if (got) h += line(tt('拿到'), got);
-    if (r.draws) h += line(tt('抽奖'), r.draws + tt(' 次') + (r.best ? tt('，最好的是') + rName(r.best) : ''));
-    if (r.play) h += line(tt('玩了'), fmtMin(r.play));
-    h += '</div>';
-    const more = Math.floor((r.sec - prev.sec) / 60);
-    if (prev.n && more > 0)
-      h += '<p class="small" style="margin:0;color:var(--brass-hi)">' + tt('比上一周多专注了 ') + fmtMin(more) + tt('。') + '</p>';
-    h += '<p class="small muted" style="margin:0">' + tt('这一周辛苦了。') + '</p>';
-  }
-  return (
-    h +
-    '<div class="row"><button class="btn sm ghost" data-act="review" data-off="' +
-    (off - 1) +
-    '">' +
-    tt('上一周') +
-    '</button>' +
-    (off < 0 ? '<button class="btn sm ghost" data-act="review" data-off="' + (off + 1) + '">' + tt('下一周') + '</button>' : '') +
-    '<span class="grow"></span><button class="btn" data-act="m-close">' +
-    tt('关闭') +
-    '</button></div>'
+    md = k => +k.slice(5, 7) + '/' + +k.slice(8, 10),
+    line = (label, value) => html`<div class="row spread"><span class="muted">${label}</span><b>${value}</b></div>`,
+    got = [r.tix ? r.tix + tt(' 张券') : '', r.min ? fmtMin(r.min) : '', r.yen ? yen(r.yen) : ''].filter(Boolean).join(tt('、')),
+    more = Math.floor((r.sec - prev.sec) / 60),
+    empty = !r.n && !r.tix && !r.draws;
+  return String(
+    html`<h3>${off === 0 ? tt('本周回顾') : tt('回顾')} <span class="small muted num">${md(wk)} – ${md(kadd(wk, 6))}</span></h3>
+      ${
+        empty
+          ? html`<p class="muted" style="margin:0">${tt('这一周还没有记录。')}</p>`
+          : html`<div class="review">
+              ${
+                !!r.n && [
+                  line(tt('专注'), fmtMin(Math.floor(r.sec / 60))),
+                  line(tt('专注的次数 / 天数'), r.n + ' / ' + r.days),
+                  r.top && line(tt('专注最多的'), r.top),
+                ]
+              }
+              ${!!r.specials && line(tt('完成的特别任务'), r.specials)} ${got && line(tt('拿到'), got)}
+              ${!!r.draws && line(tt('抽奖'), r.draws + tt(' 次') + (r.best ? tt('，最好的是') + rName(r.best) : ''))}
+              ${!!r.play && line(tt('玩了'), fmtMin(r.play))}
+            </div>
+            ${
+              !!prev.n &&
+              more > 0 &&
+              html`<p class="small" style="margin:0;color:var(--brass-hi)">${tt('比上一周多专注了 ') + fmtMin(more) + tt('。')}</p>`
+            }
+            <p class="small muted" style="margin:0">${tt('这一周辛苦了。')}</p>`
+      }
+      <div class="row">
+        <button class="btn sm ghost" data-act="review" data-off="${off - 1}">${tt('上一周')}</button>
+        ${off < 0 && html`<button class="btn sm ghost" data-act="review" data-off="${off + 1}">${tt('下一周')}</button>`}
+        <span class="grow"></span><button class="btn" data-act="m-close">${tt('关闭')}</button>
+      </div>`
   );
 }
 function allSessions() {
@@ -667,11 +660,11 @@ function viewStats() {
 }
 // 抽奖记录：从流水里数每个稀有度出了几次（只是好玩的数据，不显示保底进度）
 function drawStatsHtml() {
-  const cnt = { S: 0, A: 0, B: 0, C: 0, D: 0 };
+  const cnt = { S: 0, A: 0, B: 0, C: 0, D: 0 },
+    order = ['S', 'A', 'B', 'C', 'D'];
   let total = 0,
     crit = 0,
     best = null;
-  const order = ['S', 'A', 'B', 'C', 'D'];
   (ledgerKeys || []).forEach(k => {
     const d = logCache[k];
     (d ? d.entries : []).forEach(e => {
@@ -680,31 +673,23 @@ function drawStatsHtml() {
       total++;
       cnt[m[1]]++;
       if (e.label.indexOf('（暴击）') >= 0) crit++;
-      if (!best || order.indexOf(m[1]) < order.indexOf(best.k)) best = { k: m[1], day: k };
+      if (!best || order.indexOf(m[1]) < order.indexOf(best)) best = m[1];
     });
   });
   if (!total) return '';
-  return (
-    tt('<section class="sec"><h2>抽奖记录</h2><div class="tiles">') +
-    tile(tt('一共抽了'), total) +
-    tile(tt('暴击次数'), crit) +
-    tile(tt('最好的一次'), rName(best.k)) +
-    '</div><div class="drawbars">' +
-    order
-      .map(
-        k =>
-          '<div class="row spread small"><b class="t' +
-          k +
-          '" style="font-family:var(--display)">' +
-          rName(k) +
-          '</b><span class="num">' +
-          cnt[k] +
-          tt(' 次') +
-          ' <span class="muted">' +
-          Math.round((cnt[k] / total) * 100) +
-          '%</span></span></div>'
-      )
-      .join('') +
-    '</div></section>'
+  return String(
+    html`<section class="sec">
+      <h2>${tt('抽奖记录')}</h2>
+      <div class="tiles">${raw(tile(tt('一共抽了'), total) + tile(tt('暴击次数'), crit) + tile(tt('最好的一次'), rName(best)))}</div>
+      <div class="drawbars">
+        ${order.map(
+          k =>
+            html`<div class="row spread small">
+              <b class="t${k}" style="font-family:var(--display)">${rName(k)}</b>
+              <span class="num">${cnt[k]}${tt(' 次')} <span class="muted">${Math.round((cnt[k] / total) * 100)}%</span></span>
+            </div>`
+        )}
+      </div>
+    </section>`
   );
 }

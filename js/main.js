@@ -18,45 +18,41 @@ function backupDue() {
 // 少一点动画：只存在这台设备上（localStorage 的 bank-calm），html 上加 calm 类，CSS 里关掉所有动画和过渡
 const calmOn = () => document.documentElement.classList.contains('calm');
 const calmHtml = () =>
-  '<section class="sec"><h2>' +
-  tt('动画') +
-  '</h2><p class="small muted" style="margin:0">' +
-  tt('累的时候可以关掉动画，抽奖、滑动确认都会直接显示结果。只影响这台设备。') +
-  '</p><div class="segctl">' +
-  [
-    ['0', '正常'],
-    ['1', '少一点动画'],
-  ]
-    .map(([k, l]) => '<button data-act="calm" data-v="' + k + '" aria-pressed="' + ((k === '1') === calmOn()) + '">' + tt(l) + '</button>')
-    .join('') +
-  '</div></section>';
+  String(
+    html`<section class="sec">
+      <h2>${tt('动画')}</h2>
+      <p class="small muted" style="margin:0">${tt('累的时候可以关掉动画，抽奖、滑动确认都会直接显示结果。只影响这台设备。')}</p>
+      <div class="segctl">
+        ${[
+          ['0', '正常'],
+          ['1', '少一点动画'],
+        ].map(([k, l]) => html`<button data-act="calm" data-v="${k}" aria-pressed="${(k === '1') === calmOn()}">${tt(l)}</button>`)}
+      </div>
+    </section>`
+  );
 function notifyHtml() {
   if (!('Notification' in window)) return '';
   const denied = Notification.permission === 'denied';
-  return (
-    '<section class="sec"><h2>' +
-    tt('系统通知') +
-    '</h2><p class="small muted" style="margin:0">' +
-    tt('倒计时到点、游戏时间快用完、借着玩的提醒，在 App 切到后台时也弹系统通知。') +
-    '</p><p class="small muted" style="margin:0">' +
-    tt('限制：只有 App 还开着（切到后台不久）时才有用，完全关掉就收不到；iPhone、iPad 要先「添加到主屏幕」，从主屏幕打开才能用。') +
-    '</p>' +
-    (denied
-      ? '<p class="small" style="margin:0;color:var(--warn)">' +
-        tt('通知被系统关掉了。要用的话，请在手机的「设置」里允许这个 App 发通知。') +
-        '</p>'
-      : '<div class="segctl">' +
-        [
-          ['0', '不用'],
-          ['1', '打开'],
-        ]
-          .map(
-            ([k, l]) =>
-              '<button data-act="notify" data-v="' + k + '" aria-pressed="' + ((k === '1') === notifyOn()) + '">' + tt(l) + '</button>'
-          )
-          .join('') +
-        '</div>') +
-    '</section>'
+  return String(
+    html`<section class="sec">
+      <h2>${tt('系统通知')}</h2>
+      <p class="small muted" style="margin:0">${tt('倒计时到点、游戏时间快用完、借着玩的提醒，在 App 切到后台时也弹系统通知。')}</p>
+      <p class="small muted" style="margin:0">
+        ${tt('限制：只有 App 还开着（切到后台不久）时才有用，完全关掉就收不到；iPhone、iPad 要先「添加到主屏幕」，从主屏幕打开才能用。')}
+      </p>
+      ${
+        denied
+          ? html`<p class="small" style="margin:0;color:var(--warn)">
+            ${tt('通知被系统关掉了。要用的话，请在手机的「设置」里允许这个 App 发通知。')}
+          </p>`
+          : html`<div class="segctl">
+            ${[
+              ['0', '不用'],
+              ['1', '打开'],
+            ].map(([k, l]) => html`<button data-act="notify" data-v="${k}" aria-pressed="${(k === '1') === notifyOn()}">${tt(l)}</button>`)}
+          </div>`
+      }
+    </section>`
   );
 }
 const langHtml = () =>

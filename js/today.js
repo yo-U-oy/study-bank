@@ -15,38 +15,36 @@ function wishHtml() {
       .slice(-3)
       .reverse(),
     have = S.money || 0;
-  let h =
-    '<section class="sec wishes"><div class="row spread"><h2>' +
-    tt('心愿单') +
-    '</h2><button class="btn sm" data-act="wish-open">' +
-    tt('+ 加一个') +
-    '</button></div>';
-  if (!open.length && !done.length)
-    h += '<p class="small muted" style="margin:0">' + tt('写下想买的东西和价格，零花钱攒够了会告诉你。') + '</p>';
-  open.forEach(w => {
+  const row = w => {
     const pct = Math.min(100, Math.floor((have / w.price) * 100)),
       ok = have >= w.price;
-    h +=
-      '<div class="wish' +
-      (ok ? ' ok' : '') +
-      '"><div class="row spread"><b>' +
-      esc(w.name) +
-      '</b><span class="num small">' +
-      yen(w.price) +
-      '</span></div><div class="progbar"><span style="width:' +
-      pct +
-      '%"></span></div><div class="row spread small"><span class="muted">' +
-      (ok ? tt('攒够了') : tt('已经攒了 ') + pct + '%') +
-      '</span><span class="row" style="gap:6px">' +
-      (ok ? '<button class="btn sm primary" data-act="wish-buy" data-id="' + w.id + '">' + tt('买了') + '</button>' : '') +
-      '<button class="btn sm ghost" data-act="wish-del" data-id="' +
-      w.id +
-      '">' +
-      tt('删除') +
-      '</button></span></div></div>';
-  });
-  if (done.length) h += '<p class="small muted" style="margin:0">' + tt('已经买了：') + done.map(w => esc(w.name)).join(tt('、')) + '</p>';
-  return h + '</section>';
+    return html`<div class="wish${ok ? ' ok' : ''}">
+      <div class="row spread"><b>${w.name}</b><span class="num small">${yen(w.price)}</span></div>
+      <div class="progbar"><span style="width:${pct}%"></span></div>
+      <div class="row spread small">
+        <span class="muted">${ok ? tt('攒够了') : tt('已经攒了 ') + pct + '%'}</span>
+        <span class="row" style="gap:6px">
+          ${ok && html`<button class="btn sm primary" data-act="wish-buy" data-id="${w.id}">${tt('买了')}</button>`}
+          <button class="btn sm ghost" data-act="wish-del" data-id="${w.id}">${tt('删除')}</button>
+        </span>
+      </div>
+    </div>`;
+  };
+  return String(
+    html`<section class="sec wishes">
+      <div class="row spread">
+        <h2>${tt('心愿单')}</h2>
+        <button class="btn sm" data-act="wish-open">${tt('+ 加一个')}</button>
+      </div>
+      ${
+        !open.length &&
+        !done.length &&
+        html`<p class="small muted" style="margin:0">${tt('写下想买的东西和价格，零花钱攒够了会告诉你。')}</p>`
+      }
+      ${open.map(row)}
+      ${!!done.length && html`<p class="small muted" style="margin:0">${tt('已经买了：')}${done.map(w => w.name).join(tt('、'))}</p>`}
+    </section>`
+  );
 }
 function bankHtml() {
   const t = S.timer,
@@ -136,11 +134,8 @@ function todayGainHtml(d) {
     if (e.yen > 0) yenN += e.yen;
   });
   if (!tix && !min && !yenN) return '';
-  const parts = [];
-  if (tix) parts.push(tix + tt(' 张券'));
-  if (min) parts.push(fmtMin(min));
-  if (yenN) parts.push(yen(yenN));
-  return '<p class="small" style="margin:0;color:var(--brass-hi)">' + tt('今天拿到：') + parts.join(tt('、')) + '</p>';
+  const parts = [tix ? tix + tt(' 张券') : '', min ? fmtMin(min) : '', yenN ? yen(yenN) : ''].filter(Boolean);
+  return String(html`<p class="small" style="margin:0;color:var(--brass-hi)">${tt('今天拿到：')}${parts.join(tt('、'))}</p>`);
 }
 function recentHtml() {
   const d = logCache[L.dayKey(Date.now())],

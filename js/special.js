@@ -89,32 +89,22 @@ function progTimelineHtml(g) {
   const list = L.progTimeline(g);
   if (!list.length) return '';
   const max = Math.max(...list.map(x => x.n)),
-    unit = g.mode === 'count' ? esc(g.unit) : tt(' 项');
-  return (
-    '<details class="progtl"><summary class="small">' +
-    tt('进度记录') +
-    tt('（') +
-    list.length +
-    tt(' 天）') +
-    '</summary>' +
-    list
-      .slice(-30)
-      .reverse()
-      .map(
-        x =>
-          '<div class="tlrow small"><span class="num muted">' +
-          +x.day.slice(5, 7) +
-          '/' +
-          +x.day.slice(8, 10) +
-          '</span><span class="tlbar"><span style="width:' +
-          Math.max(4, Math.round((x.n / max) * 100)) +
-          '%"></span></span><span class="num">+' +
-          x.n +
-          unit +
-          '</span></div>'
-      )
-      .join('') +
-    '</details>'
+    unit = g.mode === 'count' ? g.unit : tt(' 项');
+  return String(
+    html`<details class="progtl">
+      <summary class="small">${tt('进度记录') + tt('（') + list.length + tt(' 天）')}</summary>
+      ${list
+        .slice(-30)
+        .reverse()
+        .map(
+          x =>
+            html`<div class="tlrow small">
+              <span class="num muted">${+x.day.slice(5, 7)}/${+x.day.slice(8, 10)}</span>
+              <span class="tlbar"><span style="width:${Math.max(4, Math.round((x.n / max) * 100))}%"></span></span>
+              <span class="num">+${x.n}${unit}</span>
+            </div>`
+        )}
+    </details>`
   );
 }
 function progDetailHtml(m) {

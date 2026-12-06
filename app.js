@@ -1,6 +1,6 @@
 /* 抽卡银行：界面、计时、存储、GitHub 同步 */
 (function () {
-  const APP_VERSION = '2.0.0-beta27'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta28'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const APP_DATE = '2026-12-06';
   const L = window.Logic;
   const $ = s => document.querySelector(s);
@@ -4833,6 +4833,18 @@
     } catch (e) {}
     ok ? done() : fail();
   }
+  // 任务模板：就是现成的导入文字（格式见 IMPORT_PROMPT），点一下加进输入框，照常预览再添加
+  const TEMPLATES = [
+    ['读一本书', ['长期｜书名（改成你的书）｜共300页｜每30页1券｜全部完成奖3券']],
+    ['上一门课', ['长期｜课程名（改成你的课）｜分项第1节；第2节；第3节；第4节；第5节；第6节；第7节；第8节｜每格1券｜全部完成奖3券']],
+    [
+      '写报告（先 5 分钟）',
+      ['特别｜报告：先写 5 分钟｜组名：写报告｜1券', '特别｜报告：写完整版｜组名：写报告｜3券｜步骤：列提纲；写正文；检查一遍'],
+    ],
+    ['每天出门走走', ['特别｜出门走 10 分钟｜每天｜1券']],
+    ['整理房间', ['特别｜整理房间｜2券｜步骤：桌面；地板；衣服']],
+    ['每天背单词', ['每日｜背单词｜倒计时15｜满10分钟']],
+  ];
   function importHtml() {
     const m = modal;
     if (m.step === 'preview') {
@@ -4972,6 +4984,11 @@
       tt(
         '<h3>导入任务</h3><p class="muted small" style="margin:0">让 AI 按固定格式写好任务，复制后粘贴到下面。每行一个任务，添加前会先给你看一遍。</p>'
       ) +
+      '<div class="tpls"><span class="small muted">' +
+      tt('模板（点一下加进下面，名字和数字可以改）：') +
+      '</span><div class="row" style="flex-wrap:wrap;gap:6px">' +
+      TEMPLATES.map((t, i) => '<button class="btn sm" data-act="imp-tpl" data-i="' + i + '">' + tt(t[0]) + '</button>').join('') +
+      '</div></div>' +
       tt('<label class="field">任务文字') +
       '<textarea id="imp-text" rows="8" placeholder="每日｜背单词｜倒计时25｜满20分钟&#10;每周｜网课｜手动｜每周3次&#10;非必要｜整理书桌｜正计时" style="width:100%;resize:vertical">' +
       esc(m.text || '') +
@@ -5938,6 +5955,15 @@
       renderLayer();
       const n = $('#imp-text');
       if (n) n.focus();
+    },
+    'imp-tpl': el => {
+      const t = TEMPLATES[+el.dataset.i],
+        box = $('#imp-text');
+      if (!t || !box) return;
+      const cur = box.value.replace(/\s+$/, '');
+      box.value = (cur ? cur + '\n' : '') + t[1].join('\n');
+      modal.text = box.value;
+      box.focus();
     },
     'imp-preview': () => {
       const n = $('#imp-text');

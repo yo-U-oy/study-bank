@@ -331,6 +331,20 @@ test('叫法：检查长度和符号；排队的整份设置生效时不会把�
   assert.deepEqual(s.settings.terms, { play: '看剧' });
 });
 
+test('排队的整份设置生效时，不会把之后单独打开的惩罚、改过的借着玩规则改回去', () => {
+  const now = tokyo('2026-12-06T10:00'),
+    s = L.initialState(now);
+  const queued = Object.assign(JSON.parse(JSON.stringify(s.settings)), { segMin: 50 });
+  L.schedule(s, '2026-12-08', 'settings', { settings: queued }, now);
+  s.settings.penalty = Object.assign({}, L.PENALTY_DEFAULT, { on: true, since: '2026-12-07' });
+  s.settings.credit = Object.assign({}, L.CREDIT_PRESETS.strict);
+  L.rollover(s, tokyo('2026-12-08T05:00'));
+  assert.equal(s.settings.segMin, 50, '排队的修改照常生效');
+  assert.equal(s.settings.penalty.on, true, '惩罚还开着');
+  assert.equal(s.settings.penalty.since, '2026-12-07');
+  assert.deepEqual(s.settings.credit, L.CREDIT_PRESETS.strict);
+});
+
 test('累积大奖：没中 S 就涨，最多涨到 2 倍；抽中 S 拿到累积的部分后清零', () => {
   const s = L.initialState(Date.now());
   s.settings.bankCapMin = 0;

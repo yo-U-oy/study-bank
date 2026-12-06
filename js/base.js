@@ -1,6 +1,6 @@
 /* 抽卡银行 · base.js：基础：常量、全局状态、格式化、保存
    app 的各个文件按 index.html 里的顺序加载，共用同一个全局作用域（见 AGENTS.md「代码结构」）。 */
-const APP_VERSION = '2.0.0-beta46'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+const APP_VERSION = '2.0.0-beta47'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
 const APP_DATE = '2026-12-07';
 const L = window.Logic;
 const $ = s => document.querySelector(s);

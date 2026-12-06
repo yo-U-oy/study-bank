@@ -357,13 +357,9 @@
     if (q.type === 'settings')
       state.settings = d.patch
         ? Object.assign({}, state.settings, JSON.parse(JSON.stringify(d.patch)))
-        : Object.assign(
-            {},
-            d.settings,
-            state.settings.bankShow ? { bankShow: state.settings.bankShow } : {},
-            state.settings.terms ? { terms: state.settings.terms } : {}
-          );
-    // 显示偏好（余额显示方式、叫法）不跟着排队的整份设置回退
+        : Object.assign({}, d.settings, keepOwn(state.settings));
+    // 整份设置只来自设置页的「保存设置」：显示偏好（余额显示方式、叫法）和自己单独保存的板块（惩罚、借着玩与信用）
+    // 不归它管，生效时保留现在的，不然排队以后再改的会被悄悄改回去
     else if (q.type === 'task-add') {
       state.seq = (state.seq || 0) + 1;
       state.tasks.push(newTask('t' + state.seq, d.name, d.group, pickFields(d)));
@@ -381,6 +377,14 @@
       if (o[f] !== undefined) r[f] = o[f];
     });
     return r;
+  }
+  const OWN_KEYS = ['bankShow', 'terms', 'penalty', 'credit'];
+  function keepOwn(cur) {
+    const o = {};
+    OWN_KEYS.forEach(k => {
+      if (cur[k] !== undefined) o[k] = cur[k];
+    });
+    return o;
   }
   function applyScheduled(state, now) {
     const today = dayKey(now),

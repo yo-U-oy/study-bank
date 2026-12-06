@@ -138,11 +138,14 @@ async function ghRemote(c) {
     b = JSON.parse(raw);
   } catch (e) {}
   if (!b || b.app !== 'study-gacha-bank' || !b.state || !b.logs) throw { bad: true }; // 读不懂的文件，绝对不去覆盖它
+  if ((b.state.v || 1) > L.STATE_V) throw { newer: true }; // 更新版本的 App 写的：这台看不懂新格式，不下载也不上传，等这台更新
   return { sha: j.sha, b, hash: syncHash(b.state, b.logs) };
 }
 function ghErrText(e) {
   const st = e && e.status;
   if (e && e.bad) return tt('GitHub 上的 data.json 不是这个 App 的数据格式。为了不覆盖它，没有同步。');
+  if (e && e.newer)
+    return tt('GitHub 上的数据来自更新版本的 App。请先更新这里的 App（完全关掉再打开），再同步。为了不覆盖新数据，这台先不上传。');
   if (st === 401) return tt('令牌无效或已经过期。请在 GitHub 上重新生成令牌，再填进来。');
   if (st === 403) return tt('这个令牌没有写入权限。生成令牌时 Contents 要选 Read and write。');
   if (st === 404) return tt('找不到这个仓库。检查仓库名，以及生成令牌时是不是选了这个仓库。');

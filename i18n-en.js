@@ -347,6 +347,7 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  'GitHub 上的数据来自更新版本的 App。请先更新这里的 App（完全关掉再打开），再同步。为了不覆盖新数据，这台先不上传。': 'The data on GitHub comes from a newer version of the app. Please update the app here first (fully close and reopen it), then sync. To avoid overwriting newer data, this device will not upload for now.',
   '惩罚（可选）': 'Penalty (optional)', '每日任务每少完成一项扣': 'Per daily task not done, take', '一天最多扣': 'At most per day', '每周任务每少完成一项扣': 'Per weekly task not done, take', '每周可以「今天休息」几天': 'Rest days allowed per week',
   '天数': 'days', '这个 App 本来只有奖励。如果你觉得有一点压力更能开始，可以打开它：每天凌晨 4 点换日时，前一天每少完成一项每日任务就扣一点；换周时按每周任务扣。默认关着，随时可以关掉。': 'This app is reward-only by default. If a little pressure helps you start, you can turn this on: at the 4 AM day change, a bit is taken for each daily task not done the day before, and at the week change for each weekly task. It is off by default and you can turn it off any time.',
   '现在是「只有零花钱」：扣的是零花钱，最多扣到 0。': 'You are on "pocket money only": pocket money is taken, never below 0.',

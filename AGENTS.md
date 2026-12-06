@@ -141,7 +141,7 @@
 ## 6. 不能破坏的地方
 
 - **不要用旧数据覆盖新数据**：以前因为旧缓存覆盖新数据丢过一次余额。以后做多设备同步时，写入前要先确认远端没有更新的版本（比如 GitHub 的 `sha`）。
-- **同步（1.19.0 起）**：核心是**永远不去覆盖更新的数据**。`ghSync()` 每次先读远端 `data.json`（`ghRemote`，超过 1MB 时改读 blob），再按这个顺序判断（`ghSyncOnce`）：远端没有文件 → 上传；内容和这台一样 → 什么都不做；远端 sha 等于上次同步的 `baseSha` → 这台有新记录就上传，上传一定带上 sha，被别人抢先改过 GitHub 会返回 409/422，这时重新判断，不能硬写；远端变了且这台没有新记录 → 下载并替换（`ghApply`，替换前存 `bank-gh-undo`）；远端变了且这台也有新记录 → 冲突，弹窗让用户选，**不自动合并**。比较用 `syncHash`（键排序后算指纹，忽略 `timer / undo / hist / timerBase / act`）。计时只留在开始它的那台：不上传 `timer`，下载时丢掉远端的 `timer`，这台正在计时就先不下载、也不弹冲突窗。检查的时机：打开 App、从后台切回前台、记账后约 30 秒。远端文件读不懂（`app` 字段不对或不是 JSON）一律不覆盖。新增 state 字段如果是只属于这台设备的（像计时），要加进 `GH_LOCAL_ONLY`。改同步代码后要跑模拟两台设备的测试 `tests/ui_sync.py`（假 GitHub，覆盖首次连接、下载、上传、三种冲突选择、409 抢先写、计时中、大文件、读不懂的文件、旧设置升级）。
+- **同步（1.19.0 起）**：核心是**永远不去覆盖更新的数据**。`ghSync()` 每次先读远端 `data.json`（`ghRemote`，超过 1MB 时改读 blob），再按这个顺序判断（`ghSyncOnce`）：远端没有文件 → 上传；内容和这台一样 → 什么都不做；远端 sha 等于上次同步的 `baseSha` → 这台有新记录就上传，上传一定带上 sha，被别人抢先改过 GitHub 会返回 409/422，这时重新判断，不能硬写；远端变了且这台没有新记录 → 下载并替换（`ghApply`，替换前存 `bank-gh-undo`）；远端变了且这台也有新记录 → 冲突，弹窗让用户选，**不自动合并**。比较用 `syncHash`（键排序后算指纹，忽略 `timer / undo / hist / timerBase / act`）。计时只留在开始它的那台：不上传 `timer`，下载时丢掉远端的 `timer`，这台正在计时就先不下载、也不弹冲突窗。检查的时机：打开 App、从后台切回前台、记账后约 30 秒。远端文件读不懂（`app` 字段不对或不是 JSON）一律不覆盖；远端是更新版本的 App 写的（`state.v` 大于 `L.STATE_V`），既不下载也不上传，提示先更新这台的 App。新增 state 字段如果是只属于这台设备的（像计时），要加进 `GH_LOCAL_ONLY`。改同步代码后要跑模拟两台设备的测试 `tests/ui_sync.py`（假 GitHub，覆盖首次连接、下载、上传、三种冲突选择、409 抢先写、计时中、大文件、读不懂的文件、旧设置升级）。
 - **每周快照**：同步结果是 pushed / same / pulled（两边一致）之后调用 `ghSnapshot()`：这一周（`L.weekKey`，周一的日期）还没存过，就把同样的内容（`syncPayload()`）PUT 到 `snapshots/<周一>.json`，不带 sha，所以只会新建，文件已存在时 GitHub 返回 422，当作已经存过。存过的周记在 `bank-gh-sync` 的 `snapWeek`。快照格式和导出备份一样，可以直接「导入备份」。
 - **数据结构向后兼容**：state 有版本号 `v`（`L.STATE_V`，当前 8；第 8 版去掉日历留下的任务 `slots` 和 `today.plan`；第 5 版加入特别任务 `state.specials`，第 6 版把临时任务并入特别任务，第 7 版加入修改排队 `state.scheduled` 和任务的 `startDate / endDate`，去掉了 `pendingSettings`、任务的 `pending / activeFrom / endAt`）。改数据结构时把 `STATE_V` 加一，并在 `logic.js` 的 `migrate()` 里加升级步骤，不要让旧数据读不出来。读进来的数据（打开、导入、从 GitHub 下载）一律走 `prepareState(now)`：先 `migrate`，再 `L.repairState`（数字变成「不是数字」、券或零花钱变负数、缺了列表这类明显坏掉的值就地修好，正常的数据一点不改；修过会提示作者并记进 `bank-errors`）。导入的备份如果 `v` 比 `STATE_V` 大（更新版本的 App 导出的），不导入，提醒先更新 App。
 - **日界线**：东京时间凌晨 4:00 算新的一天，每周从周一开始（`dayKey` / `weekKey`）。
@@ -163,6 +163,7 @@
 - `release.test.js` 会检查两处版本号一致、CHANGELOG 第一条是这一版、`sw.js` 的 `SHELL` 里的文件都存在、js/ 顶层名字不重复、英文词典没有用不到的词条（删了界面文字，词典也要删）、也没有重复的中文。
 - 手动测试：Playwright 的 `page.clock` 可以快进时间测试计时、闹铃和换日。新用户的界面语言按系统语言决定：测试中文界面时把浏览器 locale 设成 `zh-CN`。特别任务在学习页第二页（`[data-act=tpage][data-p=special]`）；设置页的板块默认收起。
 - 测试 Service Worker 需要用 `python3 -m http.server` 在 localhost 打开（`tests/ui_offline.py` 自己会开）。
+- 浏览器：界面测试默认用 Chromium；环境变量 `BROWSER=webkit` 时用 WebKit（iPhone / iPad 上 Safari 的内核）。GitHub 的自动检查里有单独的 `webkit` 任务，把大部分界面测试在 WebKit 上再跑一遍（`ui_offline / ui_perf / ui_errors` 依赖 Chrome 的特性或只看速度，不在 WebKit 上跑）。这台开发用的电脑可能下载不了 WebKit，那就看 PR 上的结果。新写的界面测试要用 `getattr(p, os.environ.get('BROWSER', 'chromium')).launch()`。
 - PR 上的自动检查还会看：改了 App 的文件（index.html、js/、logic.js、i18n、manifest、icons）却没改 `sw.js` 的 `VERSION`，就报错。
 - 速度：`tests/ui_perf.py` 放进两年的流水，检查打开 App、打开全部流水、记一笔的时间。
 

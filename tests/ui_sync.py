@@ -148,6 +148,15 @@ async def main():
         check(gh.data()['state']['bank'] == 33, '选「用这台的」：GitHub 换成 B 的数据')
 
         check(len(gh.snaps) == 1 and gh.snap_puts <= 2, f'一周只存一份快照（A、B 各试过一次，共 {gh.snap_puts} 次）')
+        # GitHub 上是更新版本的 App 写的数据：不下载、不覆盖，提示先更新
+        newer = gh.data(); newer['state']['v'] = 99; newer_text = json.dumps(newer)
+        gh.set(newer_text)
+        await deduct(A, 1)
+        await sync_now(A)
+        check(gh.text == newer_text, '更新版本的数据：不覆盖')
+        cfg = await A.evaluate("JSON.parse(localStorage.getItem('bank-gh-sync'))")
+        check('更新版本的 App' in (cfg.get('lastErr') or ''), '提示先更新这里的 App')
+
         n0 = gh.n
         gh.set('{"hello": "not ours"}')
         await deduct(A, 1)

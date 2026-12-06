@@ -54,6 +54,13 @@ function storeHtml() {
   return String(html`<p class="small${full ? '' : ' muted'}" style="margin:0${raw(full ? ';color:var(--brass-hi)' : '')}">
     ${tt('这台设备上的数据：') + fmtSize(n) + tt('（浏览器一般允许约 5 MB）')}${full ? tt('。快满了，请导出一份备份，再告诉 AI 帮你把旧流水另存起来。') : ''}</p>`);
 }
+// 累积大奖的设置（属于奖池规则，跟着「保存设置」和「什么时候生效」走）
+function jackpotSetHtml(cur) {
+  const j = cur.jackpot || { on: false, step: L.JACKPOT_DEFAULT.step, maxX: L.JACKPOT_DEFAULT.maxX };
+  return String(html`<label class="check"><input type="checkbox" id="set-jp-on"${raw(j.on ? ' checked' : '')}>${tt('累积大奖：每抽一次没中')} ${rName('S')}${tt('，它就涨一点；抽中后回到原来的数量')}</label>
+    <div class="grid2"><label class="field">${tt('每抽涨多少分钟（日元档 ×10 日元）')}<input type="number" inputmode="numeric" min="0" max="60" id="set-jp-step" value="${j.step}"></label>
+    <label class="field">${tt('最多涨到原来的几倍')}<input type="number" inputmode="decimal" min="1" max="5" step="0.5" id="set-jp-max" value="${j.maxX}"></label></div>`);
+}
 function viewSettings() {
   const cur = S.settings,
     nq = (S.scheduled || []).filter(q => q.type === 'settings').length;
@@ -165,6 +172,7 @@ function viewSettings() {
           '</div>'
       )
       .join('') +
+    jackpotSetHtml(cur) +
     whenHtml() +
     tt(
       '<p class="small" id="seterr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="save-settings">保存设置</button><button class="btn ghost" data-act="reset-settings">填回默认值</button></div></section>'
@@ -431,6 +439,8 @@ function readSettings() {
       }
     });
   }
+  if ($('#set-jp-on'))
+    s.jackpot = { on: $('#set-jp-on').checked, step: Math.round(Number($('#set-jp-step').value)), maxX: Number($('#set-jp-max').value) };
   if (on || cur.moneyOn !== undefined) s.moneyOn = on;
   if ($('#set-moneyCap')) s.moneyCapMonth = $('#set-moneyCap').value === '' ? NaN : Math.round(Number($('#set-moneyCap').value));
   else if (on && s.moneyCapMonth == null) s.moneyCapMonth = 3000;

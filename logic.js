@@ -42,6 +42,7 @@
       pityN: 10,
       critPct: 5,
       roundTo: 5,
+      jackpot: { on: true, step: 2, maxX: 2 },
       pool: [
         { k: 'S', p: 2, m: 120 },
         { k: 'A', p: 8, m: 60 },
@@ -500,14 +501,44 @@
     const crit = rng() * 100 < s.critPct,
       yen = pool[idx].u === 'y';
     state.pity = idx <= 1 ? 0 : state.pity + 1;
-    const amt = pool[idx].m * (crit ? 2 : 1),
+    // 累积大奖：第一档（S）的数量 = 基础 + 累积；抽中 S 后累积清零，没抽中就涨一点
+    const jp = jackpotCfg(state),
+      bonus = idx === 0 ? jackpotNow(state) : 0;
+    if (jp.on) state.jackpot = idx === 0 ? 0 : jackpotNext(state);
+    const amt = (pool[idx].m + bonus) * (crit ? 2 : 1),
       got = Math.round(Math.min(amt, yen ? moneyRoom(state) : bankRoom(state)));
     state.tickets--;
     if (yen) {
       state.money = (state.money || 0) + got;
       state.moneyMonth = { key: monthKeyOf(state), paid: moneyPaid(state) + got };
     } else state.bank += got;
-    return { k: pool[idx].k, idx, min: amt, got, crit, pity, unit: yen ? 'y' : 'min' };
+    return { k: pool[idx].k, idx, min: amt, got, crit, pity, unit: yen ? 'y' : 'min', jackpot: bonus };
+  }
+  // ---------- 累积大奖 ----------
+  // settings.jackpot = { on, step, max }：每抽一次没中 S，S 赏多 step（S 是分钟档就是分钟，是日元档就按 step × 10 日元），最多加到 max 倍基础。
+  // 没有这个字段 = 关闭（老数据不变，要自己在设置里打开）。state.jackpot 是现在累积的数量（和 S 档同一单位）
+  const JACKPOT_DEFAULT = { on: true, step: 2, maxX: 2 };
+  function jackpotCfg(state) {
+    const j = state.settings.jackpot;
+    if (!j || !j.on) return { on: false, step: 0, maxX: 1 };
+    return { on: true, step: Math.max(0, Number(j.step) || 0), maxX: Math.max(1, Number(j.maxX) || 1) };
+  }
+  // S 档每次涨多少：分钟档按 step 分钟；日元档按 step × 10 日元
+  function jackpotStep(state) {
+    const j = jackpotCfg(state),
+      top = state.settings.pool[0];
+    return top && top.u === 'y' ? j.step * 10 : j.step;
+  }
+  function jackpotMaxAdd(state) {
+    const j = jackpotCfg(state),
+      top = state.settings.pool[0];
+    return top ? Math.round(top.m * (j.maxX - 1)) : 0;
+  }
+  function jackpotNow(state) {
+    return jackpotCfg(state).on ? Math.min(jackpotMaxAdd(state), Math.max(0, state.jackpot || 0)) : 0;
+  }
+  function jackpotNext(state) {
+    return Math.min(jackpotMaxAdd(state), jackpotNow(state) + jackpotStep(state));
   }
   function playCost(sec, roundTo) {
     return sec < 60 ? 0 : Math.ceil(sec / 60 / roundTo) * roundTo;
@@ -525,6 +556,11 @@
   function settingsError(s) {
     const sum = s.pool.reduce((a, b) => a + Number(b.p), 0);
     if (Math.abs(sum - 100) > 1e-9) return '各奖项概率加起来是 ' + sum + '%，需要正好 100%。';
+    if (s.jackpot && s.jackpot.on) {
+      const j = s.jackpot;
+      if (!Number.isInteger(j.step) || j.step < 0 || j.step > 60) return '累积大奖每抽涨的数量要在 0 到 60 之间。';
+      if (!(j.maxX >= 1 && j.maxX <= 5)) return '累积大奖最多涨到原来的 1 到 5 倍。';
+    }
     const nums = [
       'segMin',
       'segReward',
@@ -1577,6 +1613,12 @@
     manualCheck,
     countUnits,
     termsError,
+    jackpotCfg,
+    jackpotNow,
+    jackpotNext,
+    jackpotMaxAdd,
+    jackpotStep,
+    JACKPOT_DEFAULT,
     TERM_DEFAULT,
     completeTemp,
     draw,

@@ -196,6 +196,7 @@ function viewDraw() {
     prize +
     '</div>' +
     pulls +
+    jackpotHtml() +
     '<div class="row" style="justify-content:center"><button class="btn primary" data-act="draw1"' +
     (S.tickets && !rolling && !full ? '' : ' disabled') +
     tt('>直接掷骰</button>') +
@@ -244,6 +245,9 @@ function viewDraw() {
           pr +
           '%</td><td class="n">' +
           (p.u === 'y' ? yen(p.m) + (mc.on ? '' : tt('（零花钱未开启，抽不到）')) : p.m + tt(' 分钟')) +
+          (p === s.pool[0] && L.jackpotNow(S) > 0
+            ? '<br><span class="small muted">' + tt('现在 ') + jackpotAmount(p, L.jackpotNow(S)) + '</span>'
+            : '') +
           '</td></tr>'
         );
       })
@@ -252,6 +256,18 @@ function viewDraw() {
     s.critPct +
     tt('% 概率暴击，奖励翻倍。骰面点数只是表现，结果按上表的概率决定。</p></details>');
   return h;
+}
+// 累积大奖：S 赏现在是多少（打开时才显示）
+const jackpotAmount = (top, add) => (top.u === 'y' ? yen(top.m + add) : fmtMin(top.m + add));
+function jackpotHtml() {
+  if (!L.jackpotCfg(S).on) return '';
+  const top = S.settings.pool[0],
+    add = L.jackpotNow(S),
+    step = L.jackpotStep(S),
+    max = L.jackpotMaxAdd(S);
+  if (!top || !(max > 0)) return '';
+  return String(html`<p class="jackpot small" style="margin:0">${raw(tt('<b class="tS">' + rName('S') + '</b> 现在是 '))}<b class="num">${jackpotAmount(top, add)}</b>
+    <span class="muted">${add >= max ? tt('（已经涨到最高）') : tt('（每抽没中涨 ') + (top.u === 'y' ? yen(step) : fmtMin(step)) + tt('，最多 ') + jackpotAmount(top, max) + tt('）')}</span></p>`);
 }
 function doDraw(n) {
   const results = [],
@@ -262,7 +278,15 @@ function doDraw(n) {
     r.n = dieNum(r.k);
     results.push(r);
     ev.push({
-      label: '抽奖 ' + (RAR[r.k] || r.k) + '（' + r.k + ' 赏）' + (r.crit ? '（暴击）' : '') + (r.pity ? '（保底）' : ''),
+      label:
+        '抽奖 ' +
+        (RAR[r.k] || r.k) +
+        '（' +
+        r.k +
+        ' 赏）' +
+        (r.jackpot ? '（累积大奖 +' + r.jackpot + (r.unit === 'y' ? ' 日元' : ' 分钟') + '）' : '') +
+        (r.crit ? '（暴击）' : '') +
+        (r.pity ? '（保底）' : ''),
       min: r.unit === 'y' ? 0 : r.got,
       yen: r.unit === 'y' ? r.got : 0,
       tix: -1,

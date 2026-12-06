@@ -348,6 +348,9 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  ' 现在是 ': ' is now ', '（已经涨到最高）': ' (at its maximum)', '（每抽没中涨 ': ' (grows ', '，最多 ': ' per miss, up to ', '现在 ': 'now ',
+  '累积大奖：每抽一次没中': 'Growing jackpot: every draw that misses', '，它就涨一点；抽中后回到原来的数量': ' makes it grow a little; after a win it goes back to its base amount',
+  '每抽涨多少分钟（日元档 ×10 日元）': 'Growth per draw in minutes (yen tier: ×10 yen)', '最多涨到原来的几倍': 'Up to how many times the base',
   '计数 ': 'Count ',
   '怎么记': 'How to track', '计时': 'Timed', '打勾（上课这类没法计时的事）': 'Check off (for things you cannot time, like classes)', '计数（背 20 个单词、做 3 道题）': 'Count (20 words, 3 problems)',
   '每次完成要多少': 'Amount per completion', '单位': 'Unit', '个、页、道': 'e.g. words, pages', '计数': 'Count', '记录': 'Log',

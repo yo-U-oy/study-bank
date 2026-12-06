@@ -330,3 +330,36 @@ test('叫法：检查长度和符号；排队的整份设置生效时不会把�
   L.rollover(s, tokyo('2026-12-08T05:00'));
   assert.deepEqual(s.settings.terms, { play: '看剧' });
 });
+
+test('累积大奖：没中 S 就涨，最多涨到 2 倍；抽中 S 拿到累积的部分后清零', () => {
+  const s = L.initialState(Date.now());
+  s.settings.bankCapMin = 0;
+  s.tickets = 200;
+  assert.equal(L.jackpotCfg(s).on, true, '新用户默认打开');
+  for (let i = 0; i < 5; i++) L.draw(s, seq([0.99, 0.99])); // D 档
+  assert.equal(L.jackpotNow(s), 10, '5 抽没中：+10 分钟');
+  const r = L.draw(s, seq([0.0, 0.99])); // S 档
+  assert.equal(r.k, 'S');
+  assert.equal(r.got, 130);
+  assert.equal(r.jackpot, 10);
+  assert.equal(L.jackpotNow(s), 0, '抽中后清零');
+  s.pity = -1000; // 不让保底干扰
+  for (let i = 0; i < 100; i++) L.draw(s, seq([0.99, 0.99]));
+  assert.equal(L.jackpotNow(s), 120, '最多涨到 2 倍（+120）');
+});
+
+test('累积大奖：老数据没有这项设置时是关着的；S 是日元档时按 10 倍日元涨', () => {
+  const s = L.initialState(Date.now());
+  delete s.settings.jackpot;
+  s.tickets = 10;
+  s.settings.bankCapMin = 0;
+  L.draw(s, seq([0.99, 0.99]));
+  assert.equal(L.jackpotNow(s), 0);
+  s.settings.jackpot = { on: true, step: 2, maxX: 2 };
+  s.settings.moneyOn = true;
+  s.settings.moneyCapMonth = 100000;
+  s.settings.pool[0] = { k: 'S', p: 2, m: 1000, u: 'y' };
+  L.draw(s, seq([0.99, 0.99]));
+  assert.equal(L.jackpotNow(s), 20, '日元档：每抽 +20 日元');
+  assert.match(L.settingsError(Object.assign({}, s.settings, { jackpot: { on: true, step: 99, maxX: 2 } })), /0 到 60/);
+});

@@ -104,6 +104,8 @@
 
 - 2.0.0-beta39：打勾任务和计数任务。任务修改窗口里「怎么记」（`t-how`：time / check / count，`taskHow()`）。打勾就是原来的 `manual: true`；计数是 `manual: true` 再加 `goal`（每完成一次要多少）和 `unit`（单位，是数据，不翻译）。数量记在原来的 `per.manual[id]`：`L.manualCheck(state, id, n)` 一次加 n 个，最多到 `target × goal`；`L.taskCount` 按 `floor(数量 / goal)` 算完成次数，`L.countUnits` 取数量。卡片上的「记录」打开 modal type `count`。导入格式：`计数20个`、`打勾`（`手动` 也还认）。测试 `tests/ui_count.py`、logic.test.js
 
+- 2.0.0-beta41：累积大奖。`settings.jackpot = { on, step, maxX }`（奖池规则，跟着「保存设置」和「什么时候生效」走；没有这个字段 = 关闭，所以老数据要自己在设置里打开；新用户默认打开 2 分钟 / 2 倍）。`state.jackpot` 是现在累积的数量（和第一档同一单位，会同步）。`L.draw`：抽中第一档（S）时拿「基础 + 累积」，累积清零；没中就加 `jackpotStep`（分钟档 step 分钟，日元档 step × 10 日元），最多加到基础 ×(maxX−1)。抽奖结果多一个 `jackpot`，流水标签多「（累积大奖 +N 分钟）」。抽奖页 `jackpotHtml()` 显示 S 赏现在是多少。作者 2026-12-06 决定：零花钱继续放在奖池里（没有做「彩蛋」），不显示换算。测试 `tests/ui_jackpot.py` 和 logic.test.js
+
 ## 3.4.2 特别任务的难度档位和步骤（1.22.0 起）
 - 档位只是新建、修改窗口里的快捷按钮（`L.TIERS`：小 1、中 2、大 3、BOSS 5 张券），不存进数据，存的还是 min / tix
 - 步骤存在任务项上：`item.steps = [{ name, done, doneDay }]`，没有步骤就没有这个字段。重复类（perDay）的步骤按 doneDay 记，所以每天自动重置。`L.toggleStep`、`L.stepsLeft`（`withSteps` 只在 logic.js 内部用）；`completeSpecial` 在步骤没勾完时直接不发奖

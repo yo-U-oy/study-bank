@@ -1,6 +1,6 @@
 /* 抽卡银行：界面、计时、存储、GitHub 同步 */
 (function () {
-  const APP_VERSION = '2.0.0-beta28'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta29'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const APP_DATE = '2026-12-06';
   const L = window.Logic;
   const $ = s => document.querySelector(s);
@@ -1517,6 +1517,7 @@
     let h = banners();
     h += runningHtml();
     h += daylineHtml(now);
+    h += reviewCardHtml(now);
 
     // 今天页分三页：日历、日常任务（每日、每周、非必要）、特别任务。点上方切换，或在任务区左右滑动
     const today0 = L.dayKey(now),
@@ -3620,6 +3621,110 @@
   const HEAT = ['#104281', '#1c5cab', '#3987e5', '#86b6ef'];
   const kms = k => Date.parse(k + 'T00:00:00Z'),
     kadd = (k, n) => new Date(kms(k) + n * 86400000).toISOString().slice(0, 10);
+  /* ---------- 本周回顾：只写做到了什么，不和计划比，不写「少了」 ---------- */
+  // 周日、周一在今天页上放一张小卡片；看过这一周的就不再显示（bank-review-seen 记周一的日期，只存本机）
+  function reviewWeek(now) {
+    const dow = (new Date(kms(L.dayKey(now))).getUTCDay() + 6) % 7; // 0 = 周一
+    return dow === 6 ? L.weekKey(now) : dow === 0 ? kadd(L.weekKey(now), -7) : null;
+  }
+  function reviewCardHtml(now) {
+    const wk = reviewWeek(now);
+    let seen = '';
+    try {
+      seen = localStorage.getItem('bank-review-seen') || '';
+    } catch (e) {}
+    if (!wk || seen === wk) return '';
+    return (
+      '<section class="sec reviewcard"><div class="row spread"><span>' +
+      tt('这一周的回顾准备好了。') +
+      '</span><button class="btn sm" data-act="review" data-off="' +
+      (wk === L.weekKey(now) ? 0 : -1) +
+      '">' +
+      tt('看看') +
+      '</button></div></section>'
+    );
+  }
+  function weekStats(wk) {
+    const r = { sec: 0, n: 0, days: 0, tix: 0, min: 0, yen: 0, draws: 0, best: null, specials: 0, top: null, play: 0 };
+    const by = {},
+      order = ['S', 'A', 'B', 'C', 'D'];
+    for (let i = 0; i < 7; i++) {
+      const d = logCache[kadd(wk, i)];
+      if (!d) continue;
+      let daySec = 0;
+      d.sessions.forEach(x => {
+        r.sec += x.sec || 0;
+        r.n++;
+        daySec += x.sec || 0;
+        const name = nm(x.name || '自由计时');
+        by[name] = (by[name] || 0) + (x.sec || 0);
+      });
+      if (daySec >= 60) r.days++;
+      d.entries.forEach(e => {
+        if (e.tix > 0) r.tix += e.tix;
+        if (e.min > 0) r.min += e.min;
+        if (e.yen > 0) r.yen += e.yen;
+        if (/^玩游戏 /.test(e.label)) r.play += -e.min || 0;
+        if (/^特别任务：/.test(e.label)) r.specials++;
+        const m = /^抽奖 .*（([SABCD]) 赏）/.exec(e.label);
+        if (m) {
+          r.draws++;
+          if (!r.best || order.indexOf(m[1]) < order.indexOf(r.best)) r.best = m[1];
+        }
+      });
+    }
+    Object.keys(by).forEach(k => {
+      if (!r.top || by[k] > by[r.top]) r.top = k;
+    });
+    return r;
+  }
+  function reviewHtml(off) {
+    if (!ledgerKeys) return '<h3>' + tt('本周回顾') + '</h3><p class="muted">' + tt('正在读取') + '</p>';
+    const wk = kadd(L.weekKey(Date.now()), off * 7),
+      r = weekStats(wk),
+      prev = weekStats(kadd(wk, -7)),
+      md = k => +k.slice(5, 7) + '/' + +k.slice(8, 10);
+    const line = (label, value) => '<div class="row spread"><span class="muted">' + label + '</span><b>' + value + '</b></div>';
+    let h =
+      '<h3>' +
+      (off === 0 ? tt('本周回顾') : tt('回顾')) +
+      ' <span class="small muted num">' +
+      md(wk) +
+      ' – ' +
+      md(kadd(wk, 6)) +
+      '</span></h3>';
+    if (!r.n && !r.tix && !r.draws) h += '<p class="muted" style="margin:0">' + tt('这一周还没有记录。') + '</p>';
+    else {
+      h += '<div class="review">';
+      if (r.n)
+        h +=
+          line(tt('专注'), fmtMin(Math.floor(r.sec / 60))) +
+          line(tt('专注的次数 / 天数'), r.n + ' / ' + r.days) +
+          (r.top ? line(tt('专注最多的'), esc(r.top)) : '');
+      if (r.specials) h += line(tt('完成的特别任务'), r.specials);
+      const got = [r.tix ? r.tix + tt(' 张券') : '', r.min ? fmtMin(r.min) : '', r.yen ? yen(r.yen) : ''].filter(Boolean).join(tt('、'));
+      if (got) h += line(tt('拿到'), got);
+      if (r.draws) h += line(tt('抽奖'), r.draws + tt(' 次') + (r.best ? tt('，最好的是') + rName(r.best) : ''));
+      if (r.play) h += line(tt('玩了'), fmtMin(r.play));
+      h += '</div>';
+      const more = Math.floor((r.sec - prev.sec) / 60);
+      if (prev.n && more > 0)
+        h += '<p class="small" style="margin:0;color:var(--brass-hi)">' + tt('比上一周多专注了 ') + fmtMin(more) + tt('。') + '</p>';
+      h += '<p class="small muted" style="margin:0">' + tt('这一周辛苦了。') + '</p>';
+    }
+    return (
+      h +
+      '<div class="row"><button class="btn sm ghost" data-act="review" data-off="' +
+      (off - 1) +
+      '">' +
+      tt('上一周') +
+      '</button>' +
+      (off < 0 ? '<button class="btn sm ghost" data-act="review" data-off="' + (off + 1) + '">' + tt('下一周') + '</button>' : '') +
+      '<span class="grow"></span><button class="btn" data-act="m-close">' +
+      tt('关闭') +
+      '</button></div>'
+    );
+  }
   function allSessions() {
     const out = [];
     (ledgerKeys || []).forEach(k => {
@@ -3841,7 +3946,10 @@
       '<button class="btn sm ghost" data-act="tab" data-tab="' +
       backTo +
       tt('" style="align-self:flex-start">&#8249; 返回</button>') +
-      pageHead(tt('冒险记录'));
+      pageHead(tt('冒险记录')) +
+      '<div class="row"><button class="btn sm" data-act="review" data-off="0">' +
+      tt('本周回顾') +
+      '</button></div>';
     if (!all.length)
       return (
         h +
@@ -4698,6 +4806,7 @@
         tt(
           '"></label><p class="small muted" style="margin:0">留空再保存，就是删掉备注。</p><div class="row"><button class="btn primary" data-act="m-note">保存</button><button class="btn ghost" data-act="m-close">取消</button></div>'
         );
+    else if (m.type === 'review') b = reviewHtml(m.off || 0);
     else if (m.type === 'spend')
       b =
         tt('<h3>花掉零花钱</h3><p class="muted small" style="margin:0">现在有 ') +
@@ -5955,6 +6064,23 @@
       renderLayer();
       const n = $('#imp-text');
       if (n) n.focus();
+    },
+    review: el => {
+      const off = Math.min(0, +el.dataset.off || 0),
+        wk = kadd(L.weekKey(Date.now()), off * 7);
+      if (wk === reviewWeek(Date.now()))
+        try {
+          localStorage.setItem('bank-review-seen', wk);
+        } catch (e) {}
+      modal = { type: 'review', off };
+      if (!ledgerKeys) {
+        openLedger();
+        logChain.then(() => {
+          if (modal && modal.type === 'review') renderLayer();
+        });
+      }
+      renderLayer();
+      if (view === 'today') renderMain();
     },
     'imp-tpl': el => {
       const t = TEMPLATES[+el.dataset.i],

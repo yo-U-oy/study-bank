@@ -348,6 +348,11 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  '这一周的回顾准备好了。': 'Your weekly review is ready.', '看看': 'Open',
+  '专注': 'Focus', '抽奖': 'Draws', '本周回顾': 'This week', '回顾': 'Review', '这一周还没有记录。': 'Nothing recorded this week yet.',
+  '专注的次数 / 天数': 'Sessions / days', '专注最多的': 'Most focused on', '完成的特别任务': 'Special tasks done', '拿到': 'Earned',
+  '，最好的是': ', best: ', '玩了': 'Played', '比上一周多专注了 ': 'You focused this much more than last week: ',
+  '这一周辛苦了。': 'Nice work this week.', '上一周': 'Previous week', '下一周': 'Next week',
   '模板（点一下加进下面，名字和数字可以改）：': 'Templates (tap to add below; you can change names and numbers):',
   '读一本书': 'Read a book', '上一门课': 'Take a course', '写报告（先 5 分钟）': 'Write a report (5 min first)', '每天出门走走': 'Daily walk', '整理房间': 'Tidy the room', '每天背单词': 'Daily vocabulary',
   '电脑': 'Computer', '设备': 'Device', '不知道': 'unknown', '最新一笔记录': 'Latest entry',

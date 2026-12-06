@@ -55,6 +55,17 @@ function notifyHtml() {
     </section>`
   );
 }
+// 叫法：只在中文界面显示。默认词「游戏」「专注」故意不经过 tt()，免得被换掉
+function termsHtml() {
+  if (window.LANG === 'en') return '';
+  const t = (S.settings && S.settings.terms) || {};
+  return String(html`<section class="sec"><h2>${tt('叫法')}</h2>
+    <p class="small muted" style="margin:0">${tt('不想叫「')}${L.TERM_DEFAULT.play}${tt('」「')}${L.TERM_DEFAULT.focus}${tt('」的话，可以换成自己的词，比如「看剧」「学习」「练琴」。只换界面上的字，流水里已经记下的不变。马上生效。')}</p>
+    <div class="grid2"><label class="field">${tt('奖励的活动（默认：')}${L.TERM_DEFAULT.play}${tt('）')}<input type="text" id="term-play" maxlength="4" placeholder="${L.TERM_DEFAULT.play}" value="${t.play || ''}"></label>
+    <label class="field">${tt('要做的事（默认：')}${L.TERM_DEFAULT.focus}${tt('）')}<input type="text" id="term-focus" maxlength="4" placeholder="${L.TERM_DEFAULT.focus}" value="${t.focus || ''}"></label></div>
+    <p class="small" id="term-err" style="margin:0;color:var(--warn)"></p>
+    <div class="row"><button class="btn" data-act="terms-save">${tt('保存叫法')}</button></div></section>`);
+}
 const langHtml = () =>
   '<section class="sec"><h2>语言 / Language</h2><div class="row"><button class="btn' +
   (window.LANG !== 'en' ? ' primary' : '') +
@@ -167,6 +178,11 @@ function renderLayer() {
   updateClock(Date.now());
 }
 function render() {
+  // 底部导航的字：叫法改了要跟着换（原文在 index.html 里存进 data-raw）
+  document.querySelectorAll('#tabs button[data-raw]').forEach(el => {
+    const n = el.lastChild;
+    if (n && n.nodeType === 3) n.textContent = tt(el.dataset.raw);
+  });
   renderMain();
   if (!modal) renderLayer();
 }
@@ -707,6 +723,20 @@ const ACT = {
     } catch (e) {}
     renderMain();
     if (on && Notification.permission !== 'granted') toast(tt('没有拿到通知权限。'));
+  },
+  'terms-save': () => {
+    const t = { play: $('#term-play').value.trim(), focus: $('#term-focus').value.trim() },
+      err = L.termsError(t);
+    if (err) return void ($('#term-err').textContent = tt(err));
+    const terms = {};
+    if (t.play && t.play !== L.TERM_DEFAULT.play) terms.play = t.play;
+    if (t.focus && t.focus !== L.TERM_DEFAULT.focus) terms.focus = t.focus;
+    S.settings = Object.assign({}, S.settings);
+    if (Object.keys(terms).length) S.settings.terms = terms;
+    else delete S.settings.terms;
+    save();
+    render();
+    toast(tt('叫法已保存。'));
   },
   calm: el => {
     const on = el.dataset.v === '1';

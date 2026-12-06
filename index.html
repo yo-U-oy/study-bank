@@ -512,7 +512,7 @@ body.sorting{touch-action:none}
 // 静态文字按界面语言替换（页面骨架里的几处中文）
 (function () {
   const bm = document.getElementById('bootmsg'); if (bm) bm.textContent = tt(bm.textContent);
-  document.querySelectorAll('#main h1, #tabs button').forEach(el => { const n = el.lastChild; if (n && n.nodeType === 3) n.textContent = tt(n.textContent); });
+  document.querySelectorAll('#main h1, #tabs button').forEach(el => { const n = el.lastChild; if (n && n.nodeType === 3) { el.dataset.raw = n.textContent; n.textContent = tt(n.textContent); } });
   if (window.LANG === 'en') document.title = 'Study Gacha Bank';
   try { if (localStorage.getItem('bank-calm') === '1') document.documentElement.classList.add('calm'); } catch (e) { }
 })();

@@ -201,7 +201,7 @@ function viewSettings() {
     ) +
     storeHtml() +
     '</section>';
-  h += langHtml() + calmHtml() + notifyHtml();
+  h += termsHtml() + langHtml() + calmHtml() + notifyHtml();
   h += ghSettingsHtml();
   h += creditSectionHtml();
   h +=

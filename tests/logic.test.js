@@ -317,3 +317,16 @@ test('导入：计数20个 / 打勾', () => {
   assert.deepEqual([r.items[0].manual, r.items[0].goal, r.items[0].unit], [true, 20, '个']);
   assert.equal(r.items[1].manual, true);
 });
+
+test('叫法：检查长度和符号；排队的整份设置生效时不会把叫法改回去', () => {
+  assert.equal(L.termsError({ play: '看剧', focus: '学习' }), null);
+  assert.match(L.termsError({ play: '看很多很多剧' }), /4 个字/);
+  assert.match(L.termsError({ play: '<b>' }), /符号/);
+  assert.match(L.termsError({ play: '学习', focus: '学习' }), /不能一样/);
+  const now = tokyo('2026-12-06T10:00'),
+    s = L.initialState(now);
+  L.schedule(s, '2026-12-08', 'settings', { settings: JSON.parse(JSON.stringify(s.settings)) }, now);
+  s.settings.terms = { play: '看剧' };
+  L.rollover(s, tokyo('2026-12-08T05:00'));
+  assert.deepEqual(s.settings.terms, { play: '看剧' });
+});

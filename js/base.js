@@ -1,6 +1,6 @@
 /* 抽卡银行 · base.js：基础：常量、全局状态、格式化、保存
    app 的各个文件按 index.html 里的顺序加载，共用同一个全局作用域（见 AGENTS.md「代码结构」）。 */
-const APP_VERSION = '2.0.0-beta39'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+const APP_VERSION = '2.0.0-beta40'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
 const APP_DATE = '2026-12-06';
 const L = window.Logic;
 const $ = s => document.querySelector(s);
@@ -175,6 +175,8 @@ function amount(e) {
   return parts.join(' ');
 }
 
+// 自定义叫法：i18n.js 的 tt() 每次都来问（中文界面才用）
+window.currentTerms = () => (S && S.settings && S.settings.terms) || null;
 /* ---------- 保存 ---------- */
 function save() {
   try {

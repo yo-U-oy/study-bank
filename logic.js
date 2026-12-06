@@ -289,7 +289,13 @@
     if (q.type === 'settings')
       state.settings = d.patch
         ? Object.assign({}, state.settings, JSON.parse(JSON.stringify(d.patch)))
-        : Object.assign({}, d.settings, state.settings.bankShow ? { bankShow: state.settings.bankShow } : {});
+        : Object.assign(
+            {},
+            d.settings,
+            state.settings.bankShow ? { bankShow: state.settings.bankShow } : {},
+            state.settings.terms ? { terms: state.settings.terms } : {}
+          );
+    // 显示偏好（余额显示方式、叫法）不跟着排队的整份设置回退
     else if (q.type === 'task-add') {
       state.seq = (state.seq || 0) + 1;
       state.tasks.push(newTask('t' + state.seq, d.name, d.group, pickFields(d)));
@@ -389,6 +395,17 @@
     return ev;
   }
 
+  // 自定义叫法：settings.terms = { play: '看剧', focus: '学习' }（空的就用默认的「游戏」「专注」）。返回错误文字或 null
+  const TERM_DEFAULT = { play: '游戏', focus: '专注' };
+  function termsError(t) {
+    for (const k of Object.keys(TERM_DEFAULT)) {
+      const v = (t && t[k]) || '';
+      if (v.length > 4) return '叫法最多 4 个字。';
+      if (/[<>&"'\s|｜]/.test(v)) return '叫法里不能有空格和符号。';
+    }
+    if (t && t.play && t.focus && t.play === t.focus) return '两个叫法不能一样。';
+    return null;
+  }
   // 打勾一次；计数任务一次记 n 个（最多记到「目标次数 × 每次多少」）
   function manualCheck(state, taskId, n) {
     const t = state.tasks.find(x => x.id === taskId);
@@ -1559,6 +1576,8 @@
     settle,
     manualCheck,
     countUnits,
+    termsError,
+    TERM_DEFAULT,
     completeTemp,
     draw,
     playCost,

@@ -88,7 +88,7 @@
       ['非必要任务 A', 'extra'],
     ];
     const st = {
-      v: 8,
+      v: STATE_V,
       specials: [],
       scheduled: [],
       created: dayKey(now),
@@ -271,6 +271,73 @@
     return changed;
   }
 
+  // ---------- 可选的惩罚（2.0.0-beta45 起，默认关闭）----------
+  // settings.penalty = { on, perDaily, perWeekly, capDay, restPerWeek, since }
+  // 每天换日时：前一天每少完成一项每日任务扣 perDaily（一天最多 capDay）；换周时：上周每少完成一项每周任务扣 perWeekly。
+  // 单位：有游戏时间时是分钟（可以扣成欠账，之后的奖励先还账）；只有零花钱时是日元（最多扣到 0）。
+  // 「今天休息」的日子不扣每日任务（每周最多 restPerWeek 天）。打开后的第一次换日只记下起点 since，不扣（打开当天不算）。
+  // 只看 App 里记着的那一天：好几天没打开，中间那些天不会补扣。
+  const PENALTY_DEFAULT = { on: false, perDaily: 10, perWeekly: 30, capDay: 30, restPerWeek: 1 };
+  const PENALTY_DEFAULT_YEN = { perDaily: 30, perWeekly: 100, capDay: 100 };
+  function penaltyCfg(state) {
+    const p = state.settings.penalty;
+    if (!p || !p.on) return { on: false };
+    const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : d);
+    return {
+      on: true,
+      perDaily: num(p.perDaily, PENALTY_DEFAULT.perDaily),
+      perWeekly: num(p.perWeekly, PENALTY_DEFAULT.perWeekly),
+      capDay: num(p.capDay, PENALTY_DEFAULT.capDay),
+      restPerWeek: num(p.restPerWeek, PENALTY_DEFAULT.restPerWeek),
+      since: p.since || null,
+      yen: !!state.settings.noGame,
+    };
+  }
+  // 换日前调用（state.today 还是前一天）。会改 state，返回要记进流水的条目（时间固定在新一天的 4:00，两台设备算出来一样，同步时不会冲突）
+  function applyPenalty(state, now) {
+    const c = penaltyCfg(state),
+      dk = dayKey(now),
+      wk = weekKey(now);
+    if (!c.on || state.today.key === dk) return [];
+    if (!c.since) {
+      state.settings = Object.assign({}, state.settings, { penalty: Object.assign({}, state.settings.penalty, { since: dk }) });
+      return [];
+    }
+    const t = Date.parse(dk + 'T04:00:00+09:00'),
+      ev = [],
+      missed = g => state.tasks.filter(x => x.group === g && isActive(state, x) && !taskDone(state, x)).length;
+    const take = (amount, label) => {
+      if (!(amount > 0)) return;
+      let got = amount;
+      if (c.yen) {
+        got = Math.min(amount, Math.max(0, state.money || 0));
+        if (!got) return;
+        state.money -= got;
+      } else state.bank -= amount;
+      ev.push({ t, a: 0, label, min: c.yen ? 0 : -got, tix: 0, yen: c.yen ? -got : 0 });
+    };
+    if (state.today.key >= c.since && !state.today.rest) {
+      const n = missed('daily');
+      take(Math.min(c.capDay, n * c.perDaily), '惩罚：每日任务少完成 ' + n + ' 项');
+    }
+    if (state.week.key !== wk && state.week.key >= weekKey(Date.parse(c.since + 'T04:00:00+09:00'))) {
+      const n = missed('weekly');
+      take(n * c.perWeekly, '惩罚：每周任务少完成 ' + n + ' 项');
+    }
+    return ev;
+  }
+  // 今天休息：这一天不扣每日任务。每周最多 restPerWeek 天
+  function restLeft(state) {
+    const c = penaltyCfg(state);
+    return c.on ? Math.max(0, c.restPerWeek - (state.week.rests || 0)) : 0;
+  }
+  function takeRest(state) {
+    if (state.today.rest || restLeft(state) <= 0) return false;
+    state.today.rest = true;
+    state.week.rests = (state.week.rests || 0) + 1;
+    return true;
+  }
+
   // ---------- 准备生效的修改（排队）----------
   // 每一条：{ id, at: 'YYYY-MM-DD'（那天 4:00 生效）, type, data, made }
   // type：settings / task-add / task-edit / task-del / sp-add / sp-edit / sp-del。可以排好几条，按日期先后执行
@@ -346,7 +413,13 @@
     const cap = state.settings.bankCapMin || 0;
     return cap > 0 ? Math.max(0, cap - state.bank) : Infinity;
   }
+  // 只有零花钱（不玩游戏）时，任务里写的「奖励分钟」按 1 分钟 = 5 日元发成零花钱（和奖池的平均价值差不多），不再进看不到的游戏余额
+  const NO_GAME_YEN_PER_MIN = 5;
   function give(state, events, label, min, tix, yen) {
+    if (state.settings.noGame && min > 0) {
+      yen = (yen || 0) + min * NO_GAME_YEN_PER_MIN;
+      min = 0;
+    }
     min = Math.min(min, bankRoom(state));
     yen = Math.round(Math.min(yen || 0, moneyRoom(state))); // 直接给的钱也受每月上限限制；没打开零花钱时是 0
     if (!min && !tix && !yen) return;
@@ -547,7 +620,10 @@
     // 累积大奖：第一档（S）的数量 = 基础 + 累积；抽中 S 后累积清零，没抽中就涨一点
     const jp = jackpotCfg(state),
       bonus = idx === 0 ? jackpotNow(state) : 0;
-    if (jp.on) state.jackpot = idx === 0 ? 0 : jackpotNext(state);
+    if (jp.on) {
+      state.jackpot = idx === 0 ? 0 : jackpotNext(state);
+      state.jackpotU = topUnit(state);
+    }
     const amt = (pool[idx].m + bonus) * (crit ? 2 : 1),
       got = Math.round(Math.min(amt, yen ? moneyRoom(state) : bankRoom(state)));
     state.tickets--;
@@ -577,8 +653,11 @@
       top = state.settings.pool[0];
     return top ? Math.round(top.m * (j.maxX - 1)) : 0;
   }
+  // 累积的数量记着单位（state.jackpotU：'min' 或 'y'）；传说档从分钟换成日元（或反过来）时，以前累积的不能直接拿来用，从 0 开始
+  const topUnit = state => (state.settings.pool[0] && state.settings.pool[0].u === 'y' ? 'y' : 'min');
   function jackpotNow(state) {
-    return jackpotCfg(state).on ? Math.min(jackpotMaxAdd(state), Math.max(0, state.jackpot || 0)) : 0;
+    if (!jackpotCfg(state).on || (state.jackpotU || 'min') !== topUnit(state)) return 0;
+    return Math.min(jackpotMaxAdd(state), Math.max(0, state.jackpot || 0));
   }
   function jackpotNext(state) {
     return Math.min(jackpotMaxAdd(state), jackpotNow(state) + jackpotStep(state));
@@ -600,6 +679,10 @@
     const sum = s.pool.reduce((a, b) => a + Number(b.p), 0);
     if (Math.abs(sum - 100) > 1e-9) return '各奖项概率加起来是 ' + sum + '%，需要正好 100%。';
     if (s.noGame && !s.pool.some(t => t.u === 'y' && Number(t.p) > 0)) return '只有零花钱时，奖池里至少要有一档是日元。';
+    if (s.penalty && s.penalty.on)
+      for (const k of ['perDaily', 'perWeekly', 'capDay', 'restPerWeek'])
+        if (!(Number.isInteger(s.penalty[k]) && s.penalty[k] >= 0 && s.penalty[k] <= (k === 'restPerWeek' ? 7 : 100000)))
+          return k === 'restPerWeek' ? '每周休息天数要在 0 到 7 之间。' : '惩罚的数值要是 0 或正整数。';
     if (s.jackpot && s.jackpot.on) {
       const j = s.jackpot;
       if (!Number.isInteger(j.step) || j.step < 0 || j.step > 60) return '累积大奖每抽涨的数量要在 0 到 60 之间。';
@@ -634,9 +717,66 @@
   }
 
   // 旧数据升级到第 2 版规则：每 30 分钟只发 1 张券；每日任务全部完成才发 1 张券
+  // 数据结构的版本号（state.v）。改数据结构时加一，并在 migrate() 里加升级步骤
+  const STATE_V = 8;
+  // 数据自检：打开 App、导入备份、从 GitHub 下载之后调用。数字变成「不是数字」、券变成负数、缺了列表这类问题就地修好，
+  // 返回修了哪些（空数组 = 一切正常）。只修明显坏掉的值，不改正常的数据
+  function repairState(state, now) {
+    const fixed = [],
+      d = defaultSettings();
+    const num = (obj, k, def, min, label) => {
+      const v = obj[k];
+      if (typeof v !== 'number' || !Number.isFinite(v)) {
+        obj[k] = def;
+        fixed.push(label || k);
+      } else if (!Number.isInteger(v) || v < min) {
+        obj[k] = Math.max(min, Math.round(v));
+        fixed.push(label || k);
+      }
+    };
+    num(state, 'bank', 0, -Infinity);
+    num(state, 'tickets', 0, 0);
+    num(state, 'pity', 0, 0);
+    if ('money' in state) num(state, 'money', 0, 0);
+    if ('jackpot' in state) num(state, 'jackpot', 0, 0);
+    ['tasks', 'specials', 'scheduled'].forEach(k => {
+      if (!Array.isArray(state[k])) {
+        state[k] = [];
+        fixed.push(k);
+      }
+    });
+    if (!state.settings || typeof state.settings !== 'object') {
+      state.settings = d;
+      fixed.push('settings');
+    }
+    Object.keys(d).forEach(k => {
+      if (typeof d[k] === 'number' && (typeof state.settings[k] !== 'number' || !Number.isFinite(state.settings[k]))) {
+        state.settings[k] = d[k];
+        fixed.push('settings.' + k);
+      }
+    });
+    const pool = state.settings.pool;
+    if (
+      !Array.isArray(pool) ||
+      pool.length !== d.pool.length ||
+      pool.some(t => !t || !Number.isFinite(Number(t.p)) || !Number.isFinite(Number(t.m)))
+    ) {
+      state.settings.pool = d.pool;
+      fixed.push('settings.pool');
+    }
+    if (!state.today || typeof state.today.key !== 'string') {
+      state.today = freshDay(dayKey(now));
+      fixed.push('today');
+    }
+    if (!state.week || typeof state.week.key !== 'string') {
+      state.week = freshWeek(weekKey(now));
+      fixed.push('week');
+    }
+    return fixed;
+  }
   function migrate(state) {
     const v = state.v || 1;
-    if (v >= 8) return false;
+    if (v >= STATE_V) return false;
     if (v < 7) migrateTo7(state, v);
     // 第 8 版：去掉日历（2.0.0-beta9 删掉的功能）留下的字段：任务的 slots、今天的 plan
     (state.tasks || []).forEach(t => delete t.slots);
@@ -645,7 +785,7 @@
       if (q.data && q.data.fields) delete q.data.fields.slots;
       if (q.data && q.type === 'task-add') delete q.data.slots;
     });
-    state.v = 8;
+    state.v = STATE_V;
     return true;
   }
   function migrateTo7(state, v) {
@@ -1625,6 +1765,13 @@
     RECOMMEND_MONEY_POOL,
     RECOMMEND_NO_GAME_POOL,
     rewardMode,
+    NO_GAME_YEN_PER_MIN,
+    penaltyCfg,
+    applyPenalty,
+    restLeft,
+    takeRest,
+    PENALTY_DEFAULT,
+    PENALTY_DEFAULT_YEN,
     withRewardMode,
     moneyCfg,
     moneyPaid,
@@ -1640,6 +1787,8 @@
     toggleStep,
     parseTaskImport,
     migrate,
+    repairState,
+    STATE_V,
     bankRoom,
     GROUPS,
     dayKey,
@@ -1649,7 +1798,6 @@
     defaultSettings,
     newTask,
     initialState,
-    periodOf,
     isActive,
     taskSec,
     taskCount,
@@ -1662,7 +1810,6 @@
     termsError,
     jackpotCfg,
     jackpotNow,
-    jackpotNext,
     jackpotMaxAdd,
     jackpotStep,
     JACKPOT_DEFAULT,
@@ -1685,10 +1832,8 @@
     isEnded,
     schedule,
     cancelScheduled,
-    applyScheduled,
     ensureCredit,
     creditTier,
-    updateCredit,
     canBorrow,
     creditCfg,
     creditError,

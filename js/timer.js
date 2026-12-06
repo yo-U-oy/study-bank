@@ -20,7 +20,7 @@ function startLocal() {
   }
   phase = S ? 'ready' : 'onboard';
   if (S) {
-    if (L.migrate(S)) save();
+    if (prepareState(Date.now())) save();
     if (S.timer) overlayOpen = true;
     checkRollover(Date.now());
     ghSchedule(1500);
@@ -29,8 +29,25 @@ function startLocal() {
 }
 function checkRollover(now) {
   if (S.today.key !== L.dayKey(now) || S.week.key !== L.weekKey(now)) {
+    const pen = L.applyPenalty(S, now); // 可选的惩罚：要在换日之前算（还看得到前一天的任务）
     L.rollover(S, now);
     save(); // 换日不再清掉撤回记录：隔夜的计时结束后也能撤回
+    if (pen.length) {
+      logAppend(pen);
+      const sum = pen.reduce((a, e) => a + (e.yen ? -e.yen : -e.min), 0);
+      setTimeout(
+        () =>
+          toast(
+            tt('按你定的惩罚规则扣了 ') +
+              (L.penaltyCfg(S).yen ? yen(sum) : fmtMin(sum)) +
+              tt('：') +
+              pen.map(e => ttLabel(e.label).replace(/^惩罚：|^Penalty: /, '')).join(tt('；')) +
+              tt('。'),
+            9000
+          ),
+        600
+      );
+    }
     return true;
   }
   return false;

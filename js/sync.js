@@ -217,7 +217,7 @@ function ghApply(c, rm, kind) {
   lastCheckMin = -1;
   Object.assign(c, { baseSha: rm.sha, baseHash: rm.hash });
   ghSetCfg(c); // 指纹记的是远端原样的内容；下面升级、换日造成的改动之后会被当作新记录上传
-  L.migrate(S);
+  prepareState(Date.now());
   checkRollover(Date.now());
   try {
     localStorage.setItem('bank-local-state', JSON.stringify(S));
@@ -514,7 +514,7 @@ function logAppend(entries, session) {
     .then(async () => {
       const d = await loadLog(k);
       (entries || []).forEach(e => {
-        const o = { t: now, a: aid, label: e.label, min: e.min || 0, tix: e.tix || 0 };
+        const o = { t: e.t || now, a: e.a !== undefined ? e.a : aid, label: e.label, min: e.min || 0, tix: e.tix || 0 };
         if (e.yen) o.yen = e.yen;
         if (e.note) o.note = e.note;
         if (e.fix) o.fix = e.fix;

@@ -1206,7 +1206,7 @@ function card(x, g, now) {
       '"' +
       (done ? ' disabled' : '') +
       '>' +
-      (done ? tt('已完成') : tt('记录')) +
+      (done ? tt('已完成') : tt('记数量')) +
       '</button>';
   else if (x.manual && g.period !== 'once')
     acts =

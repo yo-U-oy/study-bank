@@ -10,6 +10,7 @@
 **设计原则（改功能时必须遵守）**
 - 以奖励为主。已经拿到的奖励不会过期，不做连续打卡、排行榜，不出现责备性的文字。
 - 唯一的"扣分"是游戏超时会记成欠账（作者自己要求的），之后的奖励先还账。
+- 2.0.0-beta45 起有一个**可选的惩罚**（作者要求加的，默认关闭，见 6「可选的惩罚」）。除此之外不要再加任何会扣东西的规则。
 - 界面有简体中文和英文两种（1.9.0 起），语气温和、直接。**不要使用任何 emoji。**
 - 作者是编程新手。向作者解释时用日常语言，少用术语；需要作者操作时给出一步一步的说明。
 
@@ -29,7 +30,7 @@
 | `sw.js` | Service Worker：离线缓存与更新 |
 | `manifest.webmanifest`、`icons/` | PWA（添加到主屏幕）用的名称和图标 |
 
-## 2.1 代码结构（2.0.0-beta35 起）
+## 2.1 代码结构
 
 原来的 `app.js`（一个大函数，6000 多行）按功能拆成 `js/` 里的普通脚本，在 `index.html` 里按这个顺序加载：
 
@@ -54,93 +55,81 @@
 - 加载时就执行的代码（顶层的 `const x = f()`、立即执行的函数）只能用到**前面文件**或本文件前面已经定义的东西。真正开始运行（`boot()`）在 `main.js` 的最后，那时所有文件都已经加载好，所以函数里面随便互相调用。
 - 新加文件时：加进 `index.html` 的 `<script>` 列表和 `sw.js` 的 `SHELL`（发布检查会对比这两处）。
 - 调试方便：浏览器控制台里可以直接看 `S`、`modal`、`view`。
-- 拼 HTML（2.0.0-beta36 起）：新代码用 `html\`<b>${名字}</b>\``（`${}` 里自动转义），已经是 HTML 的内容用 `raw()` 包起来；返回给旧代码拼接时用 `String(html\`...\`)`。`${数量 && ...}` 在 0 时会显示「0」，要写 `${!!数量 && ...}`。旧代码（`'...' + esc(x) + '...'`）不用一次全改，改到哪里顺手换。已经换好的：设置里的动画和通知、今天拿到、心愿单、流水修正表单、本周回顾、抽奖记录、长期任务进度记录
+- 拼 HTML：新代码用 `html\`<b>${名字}</b>\``（`${}` 里自动转义），已经是 HTML 的内容用 `raw()` 包起来；返回给旧代码拼接时用 `String(html\`...\`)`。`${数量 && ...}` 在 0 时会显示「0」，要写 `${!!数量 && ...}`。旧代码（`'...' + esc(x) + '...'`）不用一次全改，改到哪里顺手换。已经换好的：设置里的动画和通知、今天拿到、心愿单、流水修正表单、本周回顾、抽奖记录、长期任务进度记录
 
 ## 3. 运行环境与数据
 
 - 网址：GitHub Pages，`https://yo-u-oy.github.io/study-bank/`，作者用手机"添加到主屏幕"当 App 用（PWA）。
 - 数据存在浏览器的 `localStorage`（键：`bank-local-state`、`bank-local-logs`），只在那台设备里。
-- **同步到 GitHub（1.7.0 起上传，1.19.0 起双向）**：设置里填入作者自己的私有仓库和令牌（fine-grained token，只给那一个仓库的 Contents 读写权限）后，手机、iPad 填同一个仓库就共用同一份数据（`data.json`，格式与导出备份一致，`{app, v, exported, state, logs}`，2.0.0-beta27 起上传时多一个 `device`（`deviceName()` 从浏览器信息猜的 iPhone / iPad / Mac 等，只在冲突窗口里显示，不参与比较），但 `state` 里没有 `timer / undo / hist / timerBase`）。配置存在 localStorage 的 `bank-gh-sync`（`{repo, token, lastOk, lastErr, baseSha, baseHash}`），不进 state、不进备份。AI 要看作者的流水、做统计时，读那个私有仓库的 `data.json`（仓库名问作者，不要写进这个公开仓库）。规则见下面 5「同步」。
+- **同步到 GitHub（1.7.0 起上传，1.19.0 起双向）**：设置里填入作者自己的私有仓库和令牌（fine-grained token，只给那一个仓库的 Contents 读写权限）后，手机、iPad 填同一个仓库就共用同一份数据（`data.json`，格式与导出备份一致，`{app, v, exported, state, logs}`，2.0.0-beta27 起上传时多一个 `device`（`deviceName()` 从浏览器信息猜的 iPhone / iPad / Mac 等，只在冲突窗口里显示，不参与比较），但 `state` 里没有 `timer / undo / hist / timerBase`）。配置存在 localStorage 的 `bank-gh-sync`（`{repo, token, lastOk, lastErr, baseSha, baseHash}`），不进 state、不进备份。AI 要看作者的流水、做统计时，读那个私有仓库的 `data.json`（仓库名问作者，不要写进这个公开仓库）。规则见 6「同步」。
 - 历史：项目最早在 Claude artifact 里开发，1.8.0 后迁出成为现在的独立网页；当时的云端存储代码已在 1.16.2 删除。
+- 离线缓存（sw.js）：App 自己的文件**只用当前版本缓存里的**（缓存里没有才上网取），不在后台一个个更新，保证同一时间所有文件都是同一个版本（以前后台更新可能让新旧文件混在一起，拆成多个文件后这会直接出错）。新版本只能靠改 `VERSION` 的新 sw.js 整批下载、整批换上——所以**改了 App 的文件一定要改版本号**（PR 上的自动检查会拦）。字体照旧先用缓存、后台更新。测试 `tests/ui_offline.py`（自己复制网站、开服务器：断网打开、只改文件不改版本、发新版自动换上）
+- 意外的错误：index.html 里最先运行的小脚本监听 `error` / `unhandledrejection`，记进 localStorage 的 `bank-errors`（最近 5 条，只存本机），每次打开只提示一次「出了点问题……数据没有丢」。`window.reportError(msg, where, quiet)` 也可以手动记（`quiet` 为真时不提示）。设置「关于」里有「复制错误信息」（`errorsHtml`），作者可以复制给 AI。测试 `tests/ui_errors.py`
+- 更新机制：index.html 末尾的脚本在新版 sw 接管后，`window.appBusy()`（js/main.js 提供：计时中、有窗口、正在输入）为假时自动 `location.reload()`，否则显示按钮并每 15 秒再试；回到前台时调用 `reg.update()`。
 
-## 2.0 的变化（2026-12-02）
-- 配色改成白底蓝色；去掉了所有同伴角色（学习页、营地、特别任务确认、传说弹窗、全屏计时），删除了 `sprites/`、`voices*.js`，旧版保留在 git 标记 `v1.25.4`。确认弹窗里只剩任务名和滑动步骤。设计原则里「同伴询问」现在指这个文字加滑动的确认
-- 计划中：把「学习」泛化为通用「目标」（名称、单位、达成量、奖励），文案不再写死学习；作者不想让 App 给人「自律、健身」的暗示
-- 2.0.0-beta9：去掉了 App 里的日历（作者的时间安排放在自己的 iCloud 日历里）：没有日历页、时间轴、问 AI 排今天、课表时间、安排时间；`PAGES = ['routine','special']`；限时任务显示在特别任务页（待办）。数据里的 `slots`、`today.plan` 字段在第 8 版（2.0.0-beta27）的 `migrate()` 里删掉了，导入时带时间的部分被忽略。旧版本是 git 标记 `v2.0.0-beta8`
+## 4. 功能说明（按主题）
 
-## 3.3 大屏排版（1.18.0 起）
+每一条后面的括号是加入的版本，详细经过见 CHANGELOG.md。
 
-- 判断大屏：宽度 >= 700px 且高度 >= 600px（`index.html` 的媒体查询和 `js/base.js` 的 `bigMQ` 用同一个条件；手机横过来高度很小，不算大屏）。宽度 >= 1000px 是横屏排版：左边竖导航（`nav.tabs` 变成竖的），中间 `main`，右边常驻面板 `#side`；700–999px 是竖屏排版：顶部状态栏 `#side` + 底部导航。
-- `#side` 由 `renderSide()` 生成（`bankHtml`、`runningHtml('runS')`、`daylineHtml`、`recentHtml`），在 `renderMain()` 末尾、每分钟的计时刷新、写入流水后都会刷新。面板里已有的内容，主页面里用 CSS 隐藏（`main .dayline / .running / .bank / .recent`），手机上不隐藏。
-- 面板里的计时时间用 `#runS`，主页面里的用 `#runT`，`updateClock()` 两个都更新；不要让同一个 id 在页面里出现两次。
-- 新加的主页面内容，如果面板里也有，要在大屏的 CSS 里隐藏其中一份；新加的全屏弹层要想一下大屏的尺寸（计时界面用 `--cs` 统一缩放）。
-- 屏幕大小跨过界线时 `bigMQ` 的 change 事件会重新 `render()`。
-- 手机、手机横屏、iPad 横屏和竖屏都要测：`test` 时用 Playwright 的 `viewport` 设成 390x844、844x390、1180x820、820x1180，并检查没有横向溢出。
+### 4.1 日常任务（每日 / 每周 / 非必要）
+- 三组在 `logic.js` 的 `GROUPS`。今天页分两页（`PAGES = ['routine','special']`，左右滑动）：「日常任务」放三组任务，「特别任务」单独一页。
+- **怎么记**（2.0.0-beta39）：任务修改窗口里「怎么记」（`t-how`：time / check / count，`taskHow()`）。计时是默认；打勾就是 `manual: true`；计数是 `manual: true` 再加 `goal`（每完成一次要多少）和 `unit`（单位，是数据，不翻译）。数量记在 `per.manual[id]`：`L.manualCheck(state, id, n)` 一次加 n 个，最多到 `target × goal`；`L.taskCount` 按 `floor(数量 / goal)` 算完成次数，`L.countUnits` 取数量。卡片上的「记数量」打开 modal type `count`。测试 `tests/ui_count.py`
+- **长时间计时**：专注计时达到 `LONG_SEC`（5 小时）时 `checkLong()` 弹出调整窗口，`tryCheckpoint()` 在确认前不发奖；选继续后门槛加 `LONG_STEP`。改成的分钟数少于已结算的时间时，`finishAdjusted()` 先回到 `S.timerBase.prev` 再结算。
+- **倒计时 / 番茄钟到点**（2.0.0-beta34）：`checkTarget` 响一下并提示一次（每次计时只提示一次）。
+- **拖动排序**（2.0.0-beta12）：长按拖动在 js/main.js 的 `initSort()`（卡片带 `data-sort data-id data-sg`，`sg` 是排序范围：`t-<分组>` 或 `sp-long`）。顺序就是 `S.tasks` / `S.specials` 数组的顺序，`applySort` 只重排这一组可见项占用的位置；长期任务页按数组顺序显示（其它类别仍按日期）。拖动期间不要重画页面（每分钟刷新已避开）。
 
-## 3.4 设置页
+### 4.2 导入任务和模板
+- 解析在 logic.js 的 `parseTaskImport(text, state)`（纯函数）：每行「分组｜名称｜选项……」，返回 items / errors / skipped / specials / progs / plans；界面在 js/modals.js 的 `importHtml` / `importApply`（modal type `import`，两步：输入、预览）。
+- 每日、每周、非必要：每日、每周各最多 6 个（GROUP_CAP）；同名跳过；看不懂的行不加，并说明原因。选项有倒计时25、番茄钟、打勾（`手动` 也还认）、计数20个、每周3次、满10分钟。
+- 分组「特别」（1.21.0）：`parseSpecialLine`，一行一件事，「组名」相同的行合成一组；没写奖励默认 1 券；日期过去的拒绝；同日同名跳过。分组「限时」必须有截止时间；特别任务行里写「16:00前」「截止16:00」也算限时。
+- 分组「长期」（2.0.0-beta11）：`parseLongLine`，结果在 `progs`，应用时用 `L.newSpecial(S, spec)`（spec.kind === 'progress'）。格式：长期｜名称｜共N单位｜每M单位K券（或每格K券、每格奖励X分钟）｜截止｜开始｜全部完成奖。默认分 10 格、每格 1 券，最多 60 格。按条目的进度任务还不能导入。
+- 带时间的行（日历功能删掉以前的格式）只被数一下（`plans`）、提示「已忽略」。
+- 给 AI 的说明文字是 `IMPORT_PROMPT`（数据，不经过 tt）。**改格式时要同步四处**：解析（logic.js）、导入预览和添加（importHtml / importApply）、IMPORT_PROMPT、模板 `TEMPLATES`，再写 CHANGELOG。
+- 模板（2.0.0-beta28）：`TEMPLATES`（js/modals.js，`importHtml` 上方）就是现成的导入文字，点按钮（`imp-tpl`）追加进输入框，之后照常预览、添加。测试 `tests/ui_templates.py`
 
-大板块用 `foldSection()` 包成可以折叠的 `<details>`，默认收起，打开状态记在 `foldOpen`（只在本次打开页面期间记住）。新增大板块时加进 `viewSettings()` 末尾的列表。
+### 4.3 特别任务
+- 规则在 `logic.js` 的 `newSpecial / specialVisible / completeSpecial`；每天重复的特别任务用 `repeat: 'daily'`（`'gap'` 也是每天最多一次，奖励按隔了几天算），完成状态按天记在 `doneDay`，`date` 表示开始日期。特别任务页有「全部 / 每天 / 待办 / 长期」筛选。
+- **完成必须经过两步确认**（点完成 → 确认窗口 + 滑动到底），这是作者特意要求的，不要简化成一键完成。
+- 难度档位（1.22.0）只是新建、修改窗口里的快捷按钮（`L.TIERS`：小 1、中 2、大 3、BOSS 5 张券），不存进数据，存的还是 min / tix。
+- 步骤（1.22.0）存在任务项上：`item.steps = [{ name, done, doneDay }]`，没有步骤就没有这个字段。重复类的步骤按 doneDay 记，所以每天自动重置。`L.toggleStep`、`L.stepsLeft`；勾步骤不发奖，`completeSpecial` 在步骤没勾完时直接不发奖。
+- 今日限时（1.23.0）：普通特别任务加一个组上的 `dueTime: 'HH:MM'`（注意进度类本来就有 `due` 日期字段，别混用）。`L.isLimited(g)`、`L.dueMs(g)`（0:00 到 3:59 算第二天的凌晨）。不能和每天重复、按间隔天数同时用。在 dueMs 之前完成额外发 `ONTIME_TIX`（1 张）并记「准时奖：名字」；过了时间不发这一张，任何情况下都不扣东西。显示在特别任务页（待办），卡片 `spCard` 上用 `limTag` 显示「几点前、还剩多久」，`updateLimited` 每秒更新。
+- **长期任务（进度型，1.16.0）**：`kind: 'progress'`，`mode` 为 `count`（按数量：`total / step / stepMin / stepTix / cur / paid`，章节在 `marks`）或 `items`（按条目）。规则在 `newProgress / updateProgress / progressAdvance / progressTick`；进度只能往前，改错用撤销。`date` 开始、`due` 截止只用来显示，过了不扣东西、不收起；`specialVisible` 对进度任务恒为真（做完也显示，只能自己删除）。记进度也要走确认窗口 + 滑动（`sp-confirm` 带 `prog`）。处理特别任务的代码要先用 `L.isProgress(g)` 分开。
+- 长期任务计时只记录（2.0.0-beta13）：`startTimer('study', {rec:true, pg})`，`S.timer.rec` 为真时 `tryCheckpoint` 不发奖，`finishTimer` 走 `L.recordSec`（记在条目 `sec` 或 `g.sec`），不调用 `addStudy` / `settle`，所以不进今天的专注时间、不发专注券。`L.progSec(g)` 是总用时。
+- 进度记录（2.0.0-beta30）：详情里折叠的「进度记录」（`progTimelineHtml`），数据来自 `L.progTimeline(g)`：按数量的用 `g.hist`（每次记进度存的 `{ t, to }`），按条目的用 `doneAt`，按天合计。测试 `tests/ui_progress.py`
 
-## 3.4.1 导入任务（1.20.0 起）
-- 解析在 logic.js 的 `parseTaskImport(text, state)`（纯函数）：每行「分组｜名称｜选项……」，返回 items / errors / skipped；界面在 js/modals.js 的 `importHtml` / `importApply`（modal type `import`，两步：输入、预览）
-- 1.21.0 起分组「特别」也能导入（`parseSpecialLine`，一行一件事，「组名」相同的行合成一组；没写奖励默认 1 券；日期过去的拒绝；同日同名跳过）。进度条类特别任务、临时任务不在内。其余分组：每日、每周各最多 6 个（GROUP_CAP）；同名跳过；看不懂的行不加，并说明原因
-- 给 AI 的说明文字是 `IMPORT_PROMPT`（数据，不经过 tt）。改格式时三处要同步：解析、IMPORT_PROMPT、CHANGELOG
+### 4.4 奖励：抽奖、零花钱、心愿单
+- 奖池 `settings.pool` 五档（S A B C D），每档 `{ k, p, m }`，带 `u: 'y'` 的是日元档。`L.draw` 只在能发的档里按概率重新归一；保底（`pityN` 抽没出前两档，下一抽出第二档，顺序 [1,0,2,3,4]）；暴击 `critPct` 翻倍。抽奖清空撤回栈（不能靠撤回重抽）。
+- **奖励方式三选一**（2.0.0-beta43，设置「奖池」最上面，`modeHtml`）：只有游戏时间（time）/ 游戏时间 + 零花钱（mix，`moneyOn`）/ 只有零花钱（money，`settings.noGame = true`）。`L.rewardMode(settings)`、`L.withRewardMode(settings, mode)`（换方式时套用推荐奖池 `RECOMMEND_MONEY_POOL` / `RECOMMEND_NO_GAME_POOL`；只有零花钱时 segReward / dailyAllMin / weeklyAllMin 设成 0）。开户页有两个按钮：`create`（55 分钟礼包）和 `create-money`（只有零花钱，送 3 张券）。
+- 推荐的零花钱奖池（2.0.0-beta42，作者定的）：只有 S 是日元 1000、3.5%，约 30 抽一次；A 60 / B 30 / C 20 / D 12 分钟。专注 1 小时约 50 分钟游戏 + 约 100 日元。奖池设置里有「填入推荐的零花钱奖池」按钮（只填不存）。
+- 只有零花钱时（`noGame`）：`moneyCfg().on` 为真、`show` 固定 money；分钟档抽不到（`tierOk`）；底部第二个标签叫「抽奖」（`relabelTabs`）；设置里不显示和游戏有关的数值（`GAME_FIELDS`，照样保存）、银行显示、借着玩与信用、叫法里的「游戏」。任务里写的奖励分钟在 `give()` 里按 `NO_GAME_YEN_PER_MIN`（1 分钟 = 5 日元）发成零花钱，`rewardText` 也这样显示。测试 `tests/ui_money_only.py`、`ui_money_pool.py`
+- 零花钱数据（2.0.0-beta15）：`settings.moneyOn / moneyCapMonth / bankShow`（没有这些字段时按 moneyCfg 的默认值：关闭、3000、both）；`state.money`（整数日元，不会为负）和 `state.moneyMonth = { key: 'YYYY-MM', paid }`（本月已发，换月自动当 0）。规则 `moneyRoom / canDraw / spendMoney / moneyCfg`。流水条目可选字段 `yen`（正为抽到，负为花掉）。`bankShow` 是显示偏好，立即生效，不走「什么时候生效」。当时计划的第二步（还没做）：AI 提示词里「5 分钟版 / 完整版」。
+- **累积大奖**（2.0.0-beta41）：`settings.jackpot = { on, step, maxX }`（奖池规则，跟着「保存设置」走；没有这个字段 = 关闭，老数据要自己打开；新用户默认 2 分钟 / 2 倍）。`state.jackpot` 是现在累积的数量，`state.jackpotU` 记它的单位（传说档换单位时从 0 开始）。抽中第一档拿「基础 + 累积」并清零；没中就加 `jackpotStep`（分钟档 step 分钟，日元档 step × 10 日元），最多加到基础 ×(maxX−1)。抽奖结果多一个 `jackpot`，流水标签多「（累积大奖 +N 分钟）」。抽奖页 `jackpotHtml()` 显示传说现在是多少。测试 `tests/ui_jackpot.py`
+- **心愿单**（2.0.0-beta31）：`state.wishes = [{ id: 'w…', name, price, doneAt }]`（会同步）。规则 `addWish / removeWish / buyWish`（钱够才扣）；界面 `wishHtml()` 在游戏页，只在打开零花钱时显示；「买了」走 `act()`（可以撤销），流水「心愿：名字」、`yen` 为负。加、删心愿不进撤回栈，也不问生效时间。测试 `tests/ui_wish.py`
 
-- 2.0.0-beta11 起分组「长期」导入进度型（count 模式）特别任务：`parseLongLine`，结果多一个 `progs` 数组，应用时用 `L.newSpecial(S, spec)`（spec.kind === 'progress'）。格式：长期｜名称｜共N单位｜每M单位K券（或每格K券、每格奖励X分钟）｜截止｜开始｜全部完成奖。默认分 10 格、每格 1 券，最多 60 格。按条目的进度任务还不能导入
+### 4.5 记录：流水、撤销、回顾、统计
+- **撤销**：每个操作前用 `begin()` 保存快照，流水条目带操作编号 `a`。`S.undo` 是最近一步，`S.hist` 是更早的（最多 `HIST_MAX` 条），`undoTo(i)` 撤回第 i 步及之后的全部操作。快照里不带 `undo / hist / timerBase`；导出和同步用 `plainState()` 去掉它们。换日不清栈；抽奖清空整个栈。正在计时时只能撤回计时开始之后的操作。
+- **流水备注**（1.17.1）：条目可选字段 `note`（最多 `NOTE_MAX` 字；没有备注时不要留空字段）。`note-edit` / `m-note` 修改（按 `t`、`a`、`label` 找条目，直接改 `logCache` 并写回），不动余额、不进撤回栈。备注是用户写的数据，不要用 `tt()` 翻译。
+- **流水修正**（2.0.0-beta33）：同一个窗口（modal type `note`）下面折叠的「数量记错了？修正」（`fixFormHtml`）。原来那一笔不改，另记一笔「修正：原标签」，数量是差值，条目带 `fix: '时间:操作编号'`（`entryKey`）；`fixedSum(e)` 把所有指向它的修正加起来，原来那一笔标「已修正」。规则 `fixError / applyFix`（券和零花钱不能扣成负数，游戏时间可以变成欠账）。走 `act()`。抽奖、修正记录本身、已撤销的不能修正（`canFix`）。测试 `tests/ui_fix.py`
+- 流水存在 localStorage 的 `bank-local-logs`（`{ 日期: { entries, sessions } }`）。读进 `logCache`：`loadLog(k)` 读一天，`openLedger()` 一次读完整份（不要逐天调用 `loadLog`，那样每天都会重新解析整份，两年数据要等将近 2 秒；`tests/ui_perf.py` 会检查）。
+- **本周回顾**（2.0.0-beta29）：js/records.js 的 `weekStats / reviewHtml / reviewCardHtml`，modal type `review`，`off` 是相对本周的周数。数据全部从流水算：`sessions` 是专注时长，`entries` 里拿到的券 / 分钟 / 日元、「抽奖 …（X 赏）」、「特别任务：」、「玩游戏 」。周日和周一今天页上有一张卡片（那一周专注过或拿到过券才放，`weekHasData`），看过就不再显示（localStorage 的 `bank-review-seen`）。原则：只写做到的，和上一周比只在变多时写。测试 `tests/ui_review.py`
+- 「今天的流水」上面一行「今天拿到：」（`todayGainHtml`，只加拿到的）；统计页最下面「抽奖记录」（`drawStatsHtml`，从流水标签数出来）。
 
-- 2.0.0-beta12：长按拖动排序在 js/main.js 的 `initSort()`（卡片带 `data-sort data-id data-sg`，`sg` 是排序范围：`t-<分组>` 或 `sp-long`）。顺序就是 `S.tasks` / `S.specials` 数组的顺序，`applySort` 只重排这一组可见项占用的位置；长期任务页按数组顺序显示（其它类别仍按日期）。拖动期间不要重画页面（每分钟刷新已避开）。测试：test_sort.py（鼠标）、test_sort_touch.py（CDP 模拟手指）
+### 4.6 设置页和显示
+- 大板块用 `foldSection()` 包成可以折叠的 `<details>`，默认收起，打开状态记在 `foldOpen`（只在本次打开页面期间记住）。新增大板块时加进 `viewSettings()` 末尾的列表。
+- **大屏排版**（1.18.0）：宽度 >= 700px 且高度 >= 600px 算大屏（`index.html` 的媒体查询和 `js/base.js` 的 `bigMQ` 用同一个条件）。>= 1000px 是横屏排版：左边竖导航，中间 `main`，右边常驻面板 `#side`；700–999px 是竖屏排版：顶部 `#side` + 底部导航。`#side` 由 `renderSide()` 生成（`bankHtml`、`runningHtml('runS')`、`daylineHtml`、`recentHtml`），面板里已有的内容主页面里用 CSS 隐藏（`main .dayline / .running / .bank / .recent`）。面板在 `renderMain()` 末尾、每分钟的计时刷新、写入流水后都会刷新。计时时间面板用 `#runS`、主页面用 `#runT`，`updateClock()` 两个都更新；不要让同一个 id 出现两次。新加的全屏弹层要想一下大屏的尺寸（计时界面用 `--cs` 统一缩放）。跨过界线时 `bigMQ` 的 change 事件会重新 `render()`。手机、手机横屏、iPad 横竖屏都要测（390x844、844x390、1180x820、820x1180），并检查没有横向溢出。
+- 提示气泡（toast）在屏幕下方、底部导航上面（横屏大屏贴底）；有窗口开着时（`#layer` 不为空）挪到上面，不挡按钮。
+- **只存在本机的偏好**（不进 state、不同步）：少一点动画 `bank-calm`（index.html 在第一次画页面前给 `<html>` 加 `calm` 类，CSS `html.calm *` 关掉动画和过渡；`calmOn()` 判断，抽奖和确认的等待也缩短）；系统通知 `bank-notify`；语言 `bank-lang`；今天页默认哪一页 `bank-today-page`；回顾看过 `bank-review-seen`；上次导出 `bank-last-export`。
+- **备份提醒**：`backupDue()`：开始使用超过 7 天，并且同步成功时间（`bank-gh-sync` 的 `lastOk`）和上次导出时间都在 7 天以前，就在设置「备份」里写一行。只写提示，不弹窗。
+- **本地空间**（2.0.0-beta38）：`save()` / `writeLog()` 存不进去时 `saveFailed()` 提醒导出备份（每次打开只提醒一次）。设置「备份」里显示用了多少（`storeUsed()`，按「字数 × 2」估，因为 Safari 按 UTF-16 算；超过 `STORE_WARN` 3.5 MB 时提醒）。启动时调用 `navigator.storage.persist()`。按每天 15 笔流水估算，大约 3 年多会到提醒线。测试 `tests/ui_storage.py`
+- **系统通知**（2.0.0-beta34）：设置「系统通知」打开后存 `bank-notify` 并请求权限。`notify(title, body)` 只在 App 在后台（`document.hidden`）时发，用 Service Worker 的 `showNotification`（没有 SW 时用 `new Notification`）；点通知回到 App（sw.js 的 `notificationclick`）。发通知的地方：`alarmOpen()`（游戏时间用完、超出、借着玩提醒）、游戏时间只剩 10 分钟、倒计时 / 番茄钟到点。**限制要对作者说清楚**：没有推送服务器，App 被系统完全关掉后收不到；iPhone / iPad 要从主屏幕打开（iOS 16.4 以上）。真正的定时推送需要一台服务器（Web Push + VAPID），现在不做。测试 `tests/ui_notify.py`
 
-- 2.0.0-beta15 零花钱：奖池每一档可以带 `u: 'y'`（日元，没有 u 就是分钟）；`settings.moneyOn / moneyCapMonth / bankShow`（没有这些字段时按 moneyCfg 的默认值：关闭、3000、both）；状态里 `state.money`（整数日元，不会为负）和 `state.moneyMonth = { key: 'YYYY-MM', paid }`（本月已发，换月自动当 0）。规则在 logic.js 的 `draw`（只在能发的档里按概率重新归一；保底顺序 [1,0,2,3,4]）、`moneyRoom / canDraw / spendMoney / moneyCfg`；打开零花钱时 `readSettings` 套用 `L.RECOMMEND_MONEY_POOL`（2.0.0-beta42 起：只有 S 是日元 1000、3.5%，约 30 抽一次；其余 A 60 / B 30 / C 20 / D 12 分钟，专注 1 小时约 50 分钟游戏 + 约 100 日元。已经打开零花钱的，奖池设置里有「填入推荐的零花钱奖池」按钮，只填不存）。流水条目多一个可选字段 `yen`（正为抽到，负为花掉）。`bankShow` 是显示偏好，立即生效，不走「什么时候生效」，排队的整份设置覆盖时 `applyOne` 会保留它。测试：work/test_money.py。第二步（还没做）：任务直接给钱（「奖励200日元」）和导入格式、AI 提示词里「5 分钟版 / 完整版」
-- 2.0.0-beta14：删掉了 logic.js 里的 `calendarItems / layoutCal / calRange / setPlan / planOf / slotsToday / cleanSlots / nameRange / specialLeft` 等日历函数，以及当时 app.js 里的 `limitedHtml / limFormHtml / limSave / progNext / progAskText`、index.html 里的日历 CSS。数据里的 `slots` 字段和 `today.plan` 还保留（不动用户数据），只是没有代码读它们；导入时带时间的行只被数一下、提示「已忽略」。更新机制：index.html 末尾的脚本在新版 sw 接管后，`window.appBusy()`（js/main.js 提供：计时中、有窗口、正在输入）为假时自动 `location.reload()`，否则显示按钮并每 15 秒再试；回到前台时调用 `reg.update()`。测试：work/test_update.py
-- 2.0.0-beta13：长期任务计时只记录。点「计时」用的是普通学习计时（`startTimer('study', {rec:true, pg})`），`S.timer.rec` 为真时：`tryCheckpoint` 不发奖，`finishTimer` 走 `L.recordSec`（时间记在条目 `sec` 或按数量任务的 `g.sec`），不调用 `addStudy` / `settle`，所以不进今天的专注时间、不发专注券；结束后回到任务详情。`L.progSec(g)` 是一个任务总用时。`specialVisible` 对进度任务恒为真（做完也继续显示，只能自己删除）
+### 4.7 界面文字、翻译、叫法
+- 新加的界面文字一律写成 `tt('中文')`，并在 `i18n-en.js` 里补上英文（同一个中文只能写一次，写两次时后面的会盖掉前面的，`release.test.js` 会检查）。检查漏翻：`tests/ui_en_new.py`、`ui_smoke.py`（页面里设 `window.I18N_MISSING = new Set()`，切到英文点一遍）。
+- **不要翻译数据**：写进流水的标签（`logAppend` 的 `label`、`logic.js` 的 `give()`）、计时记录的名字、用户自己起的任务名，一律保持原样，不包 `tt()`。流水页显示原文；提示气泡里用 `ttLabel()` 翻译（规则在 i18n.js 的 `LABELS`）。
+- 句子里夹数字时，英文语序不同就用占位符：`tt('第 # 项').replace('#', n)`。`js/` 里已有局部变量叫 `t` 和 `T`，所以翻译函数叫 `tt`。切换语言会重新加载页面（`setLang`）。
+- **自定义叫法**（2.0.0-beta40，只在中文界面）：`settings.terms = { play, focus }`（会同步；排队的整份设置生效时 `applyOne` 会保留它）。`tt()` 在中文模式下把「玩游戏 / 游戏」换成 `play`、「专注」换成 `focus`（通过 `window.currentTerms()`）。所以**界面文字一定要经过 `tt()` 才会跟着换**；数据不经过 `tt()`，保持原样，这是故意的。底部导航的字在 `relabelTabs()` 里按 `data-raw` 重写。设置在 `termsHtml`，规则 `L.termsError`。抽奖券的叫法没做（「张券」的量词换了不通顺）。测试 `tests/ui_terms.py`
 
-- 2.0.0-beta28：任务模板 `TEMPLATES`（js/modals.js，`importHtml` 上方）就是现成的导入文字，点按钮（`imp-tpl`）追加进输入框，之后照常预览、添加。改导入格式时模板也要跟着改；测试 `tests/ui_templates.py`
-
-- 2.0.0-beta29：本周回顾（js/records.js 的 `weekStats / reviewHtml / reviewCardHtml`，modal type `review`，`off` 是相对本周的周数）。数据全部从流水算：`sessions` 是专注时长，`entries` 里拿到的券 / 分钟 / 日元、「抽奖 …（X 赏）」、「特别任务：」、「玩游戏 」。周日和周一今天页上有一张卡片（那一周专注过或拿到过券才放，`weekHasData`），看过那一周就不再显示（localStorage 的 `bank-review-seen`，只存本机）。原则：只写做到的，和上一周比只在变多时写。测试 `tests/ui_review.py`
-
-- 2.0.0-beta30：长期任务详情里的「进度记录」（`progTimelineHtml`，折叠的 `<details>`）。数据来自 logic.js 的 `L.progTimeline(g)`：按数量的用 `g.hist`（每次记进度存的 `{ t, to }`），按条目的用每一项的 `doneAt`，按天合计。测试 `tests/ui_progress.py` 和 logic.test.js
-
-- 2.0.0-beta31：心愿单。`state.wishes = [{ id: 'w…', name, price, doneAt }]`（可选字段，会同步）。规则在 logic.js 的 `addWish / removeWish / buyWish`（钱够才扣，用 `spendMoney`）；界面 `wishHtml()` 在游戏页、只在打开零花钱时显示；「买了」走 `act()`（可以撤销），流水标签「心愿：名字」、`yen` 为负。加、删心愿不进撤回栈，也不问生效时间（不是规则）。测试 `tests/ui_wish.py`
-
-- 2.0.0-beta39：打勾任务和计数任务。任务修改窗口里「怎么记」（`t-how`：time / check / count，`taskHow()`）。打勾就是原来的 `manual: true`；计数是 `manual: true` 再加 `goal`（每完成一次要多少）和 `unit`（单位，是数据，不翻译）。数量记在原来的 `per.manual[id]`：`L.manualCheck(state, id, n)` 一次加 n 个，最多到 `target × goal`；`L.taskCount` 按 `floor(数量 / goal)` 算完成次数，`L.countUnits` 取数量。卡片上的「记录」打开 modal type `count`。导入格式：`计数20个`、`打勾`（`手动` 也还认）。测试 `tests/ui_count.py`、logic.test.js
-
-- 2.0.0-beta41：累积大奖。`settings.jackpot = { on, step, maxX }`（奖池规则，跟着「保存设置」和「什么时候生效」走；没有这个字段 = 关闭，所以老数据要自己在设置里打开；新用户默认打开 2 分钟 / 2 倍）。`state.jackpot` 是现在累积的数量（和第一档同一单位，会同步）。`L.draw`：抽中第一档（S）时拿「基础 + 累积」，累积清零；没中就加 `jackpotStep`（分钟档 step 分钟，日元档 step × 10 日元），最多加到基础 ×(maxX−1)。抽奖结果多一个 `jackpot`，流水标签多「（累积大奖 +N 分钟）」。抽奖页 `jackpotHtml()` 显示 S 赏现在是多少。作者 2026-12-06 决定：零花钱继续放在奖池里（没有做「彩蛋」），不显示换算。测试 `tests/ui_jackpot.py` 和 logic.test.js
-
-- 2.0.0-beta43：奖励方式三选一（设置「奖池」最上面，`modeHtml`）：只有游戏时间（time）/ 游戏时间 + 零花钱（mix，`moneyOn`）/ 只有零花钱（money，`settings.noGame = true`）。`L.rewardMode(settings)`、`L.withRewardMode(settings, mode)`（换方式时套用那种方式的推荐奖池：`RECOMMEND_MONEY_POOL` / `RECOMMEND_NO_GAME_POOL`；只有零花钱时 segReward / dailyAllMin / weeklyAllMin 设成 0）。`noGame` 时：`moneyCfg().on` 为真、`show` 固定 money；分钟档抽不到（`tierOk`）；底部第二个标签叫「抽奖」（`relabelTabs`）；设置里不显示和游戏有关的数值（`GAME_FIELDS`，照样保存）、银行显示、借着玩与信用、叫法里的「游戏」。开户页有两个按钮：`create`（55 分钟礼包）和 `create-money`（只有零花钱，送 3 张券）。特别任务里自己填的分钟奖励在只有零花钱时会进看不到的游戏余额（没处理）。测试 `tests/ui_money_only.py`
-
-## 3.4.2 特别任务的难度档位和步骤（1.22.0 起）
-- 档位只是新建、修改窗口里的快捷按钮（`L.TIERS`：小 1、中 2、大 3、BOSS 5 张券），不存进数据，存的还是 min / tix
-- 步骤存在任务项上：`item.steps = [{ name, done, doneDay }]`，没有步骤就没有这个字段。重复类（perDay）的步骤按 doneDay 记，所以每天自动重置。`L.toggleStep`、`L.stepsLeft`（`withSteps` 只在 logic.js 内部用）；`completeSpecial` 在步骤没勾完时直接不发奖
-- 勾步骤不发奖，只有点「完成」才发。改格式时：解析（logic.js）、导入预览和添加（js/modals.js 的 importHtml / importApply）、IMPORT_PROMPT 都要同步
-
-## 3.4.3 今日限时（1.23.0 起）
-- 限时任务就是普通特别任务加一个组上的 `dueTime: 'HH:MM'`（注意进度类特别任务本来就有 `due` 日期字段，别混用）。`L.isLimited(g)`、`L.dueMs(g)`（0:00 到 3:59 算第二天的凌晨，因为一天从 4 点开始）。不能和每天重复、按间隔天数同时用
-- `completeSpecial`：在 dueMs 之前完成，额外发 `ONTIME_TIX`（1 张）并记「准时奖：名字」；过了时间不发这一张，其余不变。任何情况下都不扣东西
-- 界面（2.0.0-beta14 起）：限时任务和别的特别任务一样显示在特别任务页（待办），卡片 `spCard` 上用 `limTag` 显示「几点前、还剩多久」；`updateLimited` 每秒更新倒计时，刚过时就重画一次
-- 导入：分组「限时」（必须有截止时间）；特别任务行里写「16:00前」「截止16:00」也算
-
-## 3.4.6 只存在本机的显示偏好（2.0.0-beta25 起）
-- 少一点动画：localStorage 的 `bank-calm`（'1' 打开），index.html 里在第一次画页面前给 `<html>` 加 `calm` 类，CSS `html.calm *` 关掉所有动画和过渡；js/ 里用 `calmOn()` 判断，抽奖和特别任务确认的等待时间也缩短。不进 state、不同步
-- 备份提醒：`backupDue()`：开始使用超过 7 天，并且同步成功时间（`bank-gh-sync` 的 `lastOk`）和上次导出时间（`bank-last-export`）都在 7 天以前，就在设置页「备份」板块里写一行。只写提示，不弹窗
-- 提示气泡（toast）在屏幕下方、底部导航上面（横屏大屏贴底）；有窗口开着时（`#layer` 不为空）挪到上面，不挡按钮
-- 「今天的流水」上面一行「今天拿到：」（`todayGainHtml`，只加拿到的，不写还差多少）；统计页最下面「抽奖记录」（`drawStatsHtml`，从流水标签「抽奖 …（X 赏）」数出来）
-
-## 3.4.7 系统通知（2.0.0-beta34 起）
-- 设置「系统通知」打开后存 localStorage 的 `bank-notify`（只存本机）并请求通知权限。`notify(title, body)` 只在 App 在后台（`document.hidden`）时发，用 Service Worker 的 `showNotification`（没有 SW 时用 `new Notification`）；点通知回到 App（sw.js 的 `notificationclick`）
-- 发通知的地方：`alarmOpen()`（游戏时间用完、超出、借着玩提醒）、游戏时间只剩 10 分钟、倒计时 / 番茄钟到点（`checkTarget`，每次计时只提示一次，前台也会响一下）
-- 限制（要对作者说清楚）：没有推送服务器，所以 App 被系统完全关掉后收不到；iPhone / iPad 要从主屏幕打开（iOS 16.4 以上）。真正的定时推送需要一台服务器（Web Push + VAPID），现在不做
-- 测试 `tests/ui_notify.py`（用假的 Notification 和 `document.hidden`）
-
-## 3.5 界面文字与翻译（1.9.0 起）
-
-- 新加的界面文字一律写成 `tt('中文')`，并在 `i18n-en.js` 里补上英文。检查漏翻：在页面里设 `window.I18N_MISSING = new Set()`，切到英文点一遍，看里面收集到的片段。
-- **不要翻译数据**：写进流水的标签（`logAppend` 的 `label`、`logic.js` 的 `give()`）、计时记录的名字、用户自己起的任务名，一律保持原样，不包 `tt()`。流水页显示原文；提示气泡里用 `ttLabel()` 翻译。
-- 句子里夹数字时，英文语序不同就用占位符：`tt('第 # 项').replace('#', n)`。
-- `js/` 里已有局部变量叫 `t` 和 `T`，所以翻译函数叫 `tt`。
-- 切换语言会重新加载页面（`setLang`）。
-- **自定义叫法（2.0.0-beta40 起，只在中文界面）**：`settings.terms = { play, focus }`（会同步；排队的整份设置生效时 `applyOne` 会保留它）。i18n.js 的 `tt()` 在中文模式下把「玩游戏 / 游戏」换成 `play`、「专注」换成 `focus`（通过 `window.currentTerms()` 取 S 里的值）。所以：**界面文字一定要经过 `tt()` 才会跟着换**；数据（流水标签、任务名、输入框里的值）不经过 `tt()`，保持原样，这是故意的。底部导航的字在 `render()` 里按 `data-raw` 重写。设置在 js/main.js 的 `termsHtml`，规则 `L.termsError`。抽奖券的叫法没做（「张券」的量词换了不通顺）。测试 `tests/ui_terms.py`
-
-## 4. 发布新版本（每次都要做，不能漏）
+## 5. 发布新版本（每次都要做，不能漏）
 
 1. 改 `js/base.js` 开头的 `APP_VERSION` 和 `APP_DATE`（两行）。
 2. 改 `sw.js` 开头的 `VERSION`，**必须与 `APP_VERSION` 相同**。不改的话，已经安装在主屏幕的 App 不会更新。
@@ -149,43 +138,52 @@
 5. 跑 `sh tests/run.sh`，全部通过再提交。
 6. 版本号规则（作者要求，2026-11-20 起）：**大部分改动只升第三位**（1.16.0 → 1.16.1），包括小功能、排版调整、修正；只有很大的新模块才升第二位。不要让版本号涨太快。
 
-## 5. 不能破坏的地方
+## 6. 不能破坏的地方
 
 - **不要用旧数据覆盖新数据**：以前因为旧缓存覆盖新数据丢过一次余额。以后做多设备同步时，写入前要先确认远端没有更新的版本（比如 GitHub 的 `sha`）。
 - **同步（1.19.0 起）**：核心是**永远不去覆盖更新的数据**。`ghSync()` 每次先读远端 `data.json`（`ghRemote`，超过 1MB 时改读 blob），再按这个顺序判断（`ghSyncOnce`）：远端没有文件 → 上传；内容和这台一样 → 什么都不做；远端 sha 等于上次同步的 `baseSha` → 这台有新记录就上传，上传一定带上 sha，被别人抢先改过 GitHub 会返回 409/422，这时重新判断，不能硬写；远端变了且这台没有新记录 → 下载并替换（`ghApply`，替换前存 `bank-gh-undo`）；远端变了且这台也有新记录 → 冲突，弹窗让用户选，**不自动合并**。比较用 `syncHash`（键排序后算指纹，忽略 `timer / undo / hist / timerBase / act`）。计时只留在开始它的那台：不上传 `timer`，下载时丢掉远端的 `timer`，这台正在计时就先不下载、也不弹冲突窗。检查的时机：打开 App、从后台切回前台、记账后约 30 秒。远端文件读不懂（`app` 字段不对或不是 JSON）一律不覆盖。新增 state 字段如果是只属于这台设备的（像计时），要加进 `GH_LOCAL_ONLY`。改同步代码后要跑模拟两台设备的测试 `tests/ui_sync.py`（假 GitHub，覆盖首次连接、下载、上传、三种冲突选择、409 抢先写、计时中、大文件、读不懂的文件、旧设置升级）。
-- **每周快照（2.0.0-beta32 起）**：同步结果是 pushed / same / pulled（两边一致）之后调用 `ghSnapshot()`：这一周（`L.weekKey`，周一的日期）还没存过，就把同样的内容（`syncPayload()`）PUT 到 `snapshots/<周一>.json`，不带 sha，所以只会新建，文件已存在时 GitHub 返回 422，当作已经存过。存过的周记在 `bank-gh-sync` 的 `snapWeek`。快照格式和导出备份一样，可以直接「导入备份」。
-- **数据结构向后兼容**：state 有版本号 `v`（当前 8；第 8 版去掉日历留下的任务 `slots` 和 `today.plan`；第 5 版加入特别任务 `state.specials`，第 6 版把临时任务并入特别任务，第 7 版加入修改排队 `state.scheduled` 和任务的 `startDate / endDate`，去掉了 `pendingSettings`、任务的 `pending / activeFrom / endAt`）。改数据结构时在 `logic.js` 的 `migrate()` 里加升级步骤，不要让旧数据读不出来。
+- **每周快照**：同步结果是 pushed / same / pulled（两边一致）之后调用 `ghSnapshot()`：这一周（`L.weekKey`，周一的日期）还没存过，就把同样的内容（`syncPayload()`）PUT 到 `snapshots/<周一>.json`，不带 sha，所以只会新建，文件已存在时 GitHub 返回 422，当作已经存过。存过的周记在 `bank-gh-sync` 的 `snapWeek`。快照格式和导出备份一样，可以直接「导入备份」。
+- **数据结构向后兼容**：state 有版本号 `v`（`L.STATE_V`，当前 8；第 8 版去掉日历留下的任务 `slots` 和 `today.plan`；第 5 版加入特别任务 `state.specials`，第 6 版把临时任务并入特别任务，第 7 版加入修改排队 `state.scheduled` 和任务的 `startDate / endDate`，去掉了 `pendingSettings`、任务的 `pending / activeFrom / endAt`）。改数据结构时把 `STATE_V` 加一，并在 `logic.js` 的 `migrate()` 里加升级步骤，不要让旧数据读不出来。读进来的数据（打开、导入、从 GitHub 下载）一律走 `prepareState(now)`：先 `migrate`，再 `L.repairState`（数字变成「不是数字」、券或零花钱变负数、缺了列表这类明显坏掉的值就地修好，正常的数据一点不改；修过会提示作者并记进 `bank-errors`）。导入的备份如果 `v` 比 `STATE_V` 大（更新版本的 App 导出的），不导入，提醒先更新 App。
 - **日界线**：东京时间凌晨 4:00 算新的一天，每周从周一开始（`dayKey` / `weekKey`）。
-- **修改都要问生效时间（1.12.0 起）**：改奖励数值 / 奖池、增删改任务、增删改特别任务时，都要显示「什么时候生效？」（`whenHtml` / `readWhen`），选项是立即（默认）、下周一、自选日期。以后的日子用 `L.schedule()` 放进 `state.scheduled` 排队，换日时 `applyScheduled()` 按日期先后执行，可以排多条，设置页「准备生效的修改」可以取消。这是作者要求的：给自己时间适应新规则，防止一时冲动改规则。新增可修改的东西时也要接上这套。2.0.0-beta38 起：修改已有的任务 / 特别任务时，如果变的只有名字（`NAME_FIELD`：`t-name / pg-name / sp-name / sp-n数字`），「什么时候生效」自动藏起来、保存后马上生效（`whenAuto` 在窗口第一次画出来时记下表单的值 `modal.whenSnap`，之后每次输入都比较）。调用 `whenHtml(sel, date, pre, edit)` 时 `edit` 为真才有这个行为；新建、删除、奖励、规则照常问。新加的名字类输入框要加进 `NAME_FIELD`。测试 `tests/ui_when.py`
+- **修改都要问生效时间（1.12.0 起）**：改奖励数值 / 奖池、增删改任务、增删改特别任务时，都要显示「什么时候生效？」（`whenHtml` / `readWhen`），选项是立即（默认）、下周一、自选日期。以后的日子用 `L.schedule()` 放进 `state.scheduled` 排队，换日时 `applyScheduled()` 按日期先后执行，可以排多条，设置页「准备生效的修改」可以取消。这是作者要求的：给自己时间适应新规则，防止一时冲动改规则。新增可修改的东西时也要接上这套。只改名字时例外（2.0.0-beta38）：修改已有的任务 / 特别任务时，如果变的只有名字（`NAME_FIELD`：`t-name / pg-name / sp-name / sp-n数字`），「什么时候生效」自动藏起来、保存后马上生效（`whenAuto` 在窗口第一次画出来时记下表单的值 `modal.whenSnap`，之后每次输入都比较）。调用 `whenHtml(sel, date, pre, edit)` 时 `edit` 为真才有这个行为；新建、删除、奖励、规则照常问。新加的名字类输入框要加进 `NAME_FIELD`。测试 `tests/ui_when.py`
+- **可选的惩罚（2.0.0-beta45 起，默认关闭）**：`settings.penalty = { on, perDaily, perWeekly, capDay, restPerWeek, since }`。规则在 logic.js 的 `applyPenalty(state, now)`：必须在 `rollover` **之前**调用（js/timer.js 的 `checkRollover` 里），因为要看前一天的 `state.today`。前一天每少完成一项每日任务扣 `perDaily`（一天最多 `capDay`）；换周时每少完成一项每周任务扣 `perWeekly`。有游戏时间时扣分钟（可以成欠账）；只有零花钱时扣日元（最多扣到 0）。打开后第一次换日只记 `since`，打开当天不算；好几天没打开不补扣；`state.today.rest`（「今天休息」，`L.takeRest`，每周最多 `restPerWeek` 天，次数记在 `state.week.rests`）那天不扣每日任务。流水条目的时间固定为新一天 4:00、操作编号 0（两台设备各自换日算出来完全一样，同步不会冲突），标签「惩罚：每日任务少完成 N 项」。设置在「惩罚（可选）」板块（`penaltySectionHtml / savePenalty`，排队时只排 `{ patch: { penalty } }`）；今天页有一行规则说明和「今天休息」（`penaltyTodayHtml`，不写还剩几项）。想回到没有惩罚的版本：git 分支 `before-penalty-beta43`。测试 `tests/ui_penalty.py`、logic.test.js
 - **信用与借着玩（1.13.0 / 1.14.0 起）**：余额 <= 0 时也能开始游戏计时（先确认），按 `logic.js` 的 `canBorrow()` 判断能不能借。信用 `state.credit = { score, day, prevBank }`（可选字段，没有时 `ensureCredit()` 从 70 分建起），每天换日时 `updateCredit()` 按前一天结束时的余额加减分。设计原则：只看还款趋势，掉得慢、涨得快，只限制借，不扣已经拿到的东西；**不要在主界面显示信用分数，也不要弹出信用相关的提示；也不要显示「还剩 N 项」这类待办计数（作者觉得有压力），只有今天截止的才提示**（作者看到分数会紧张，1.15.0 起只在设置的折叠板块「借着玩与信用」里写等级和规则）。借着玩默认每 2 小时提醒一次（作者觉得更频繁会焦虑）。1.16.3 起规则可在设置里改：`settings.credit`（没有时用 `CREDIT_PRESETS.normal`，通过 `L.creditCfg(state)` 读取）；排队时只排 `{ patch: { credit } }`，不要整份设置覆盖。
-- **撤销**：每个操作前用 `begin()` 保存快照，流水条目带操作编号 `a`。1.17.0 起是一个栈：`S.undo` 是最近一步，`S.hist` 是更早的（最多 `HIST_MAX` 条），`undoTo(i)` 撤回第 i 步及之后的全部操作。快照里不带 `undo / hist / timerBase`；导出和同步用 `plainState()` 去掉它们。换日不清栈；抽奖清空整个栈（不能撤销，也不能越过抽奖往前撤）。正在计时时只能撤回计时开始之后的操作。
-- **流水备注（1.17.1 起）**：流水条目 `entries[i]` 可以多一个可选字段 `note`（最多 `NOTE_MAX` 字；没有备注时不要留空字段）。`logAppend` 的条目可以带 `note`；事后用 `note-edit` / `m-note` 修改（按 `t`、`a`、`label` 找条目，直接改 `logCache` 并写回），不动余额、不进撤回栈。备注是用户写的数据，不要用 `tt()` 翻译。
-- **流水修正（2.0.0-beta33 起）**：流水页每一笔的「改」打开 modal type `note`，下面多一个折叠的「数量记错了？修正」（`fixFormHtml`）。原来那一笔不改，另记一笔「修正：原标签」，数量是差值，条目带 `fix: '时间:操作编号'`（`entryKey`）指向原来那一笔；`fixedSum(e)` 把所有指向它的修正加起来，表单里显示的是修正后的数量，流水里原来那一笔标「已修正」。规则在 logic.js 的 `fixError / applyFix`（券和零花钱不能扣成负数，游戏时间可以变成欠账）。走 `act()`，可以撤销。抽奖、修正记录本身、已撤销的不能修正（`canFix`）。测试 `tests/ui_fix.py`
-- **长时间计时**：学习计时达到 `LONG_SEC`（5 小时）时 `checkLong()` 弹出调整窗口，`tryCheckpoint()` 在确认前不发奖；选继续后门槛加 `LONG_STEP`。改成的分钟数少于已结算的时间时，`finishAdjusted()` 先回到 `S.timerBase.prev` 再结算。
-- **任务分组**：每日、每周、非必要三组在 `logic.js` 的 `GROUPS`；特别任务单独存放在 `state.specials`。学习页分两页（1.11.0 起）：「日常任务」放三组任务，「特别任务」单独一页，可左右滑动切换；特别任务页有「全部 / 每天 / 待办 / 长期」筛选（1.16.1 起）。
-- **特别任务**：规则在 `logic.js` 的 `newSpecial / specialVisible / completeSpecial`；每天重复的特别任务用 `repeat: 'daily'`，完成状态按天记在 `doneDay`，`date` 表示开始日期。完成必须经过两步确认（点完成 → 确认窗口 + 滑动到底），这是作者特意要求的，不要简化成一键完成。
-- **进度型特别任务（1.16.0 起）**：`kind: 'progress'`，`mode` 为 `count`（按数量：`total / step / stepMin / stepTix / cur / paid`，章节在 `marks`）或 `items`（按条目，每条在 `items`）。规则在 `logic.js` 的 `newProgress / updateProgress / progressAdvance / progressTick`；进度只能往前，改错用撤销。`date` 是开始日期，`due` 是截止日期，只用来显示，过了不扣东西、不收起。记进度也要走确认窗口 + 滑动确认（`sp-confirm` 弹窗带 `prog`）。处理特别任务的代码要先用 `L.isProgress(g)` 分开。
 
-## 6. 修改数据（不是功能）
+## 7. 修改数据（不是功能）
 
-- 1.19.0 起网页会从 GitHub 下载更新的数据（见 5「同步」），所以 AI 可以直接改私有仓库里的 `data.json`：作者的设备在打开或切回前台时会发现远端变了，没有未上传的新记录就自动下载，有就弹窗让作者选。改的时候必须保持 `{app:'study-gacha-bank', v:1, exported, state, logs}` 的格式（`app` 字段不对，网页会拒绝同步），`exported` 写成当前时间；余额 `state.bank` 和流水要一起改；改之前先读到最新的 `data.json`，不要拿旧的覆盖。作者正在计时或刚记过账的话，可能会进入冲突弹窗，提前告诉作者。下面这条是 1.19.0 之前的做法，仍然可用：拿私有仓库里最新的 `data.json`（或请作者导出备份），在上面修改，发回一个新的备份 JSON，请作者在设置里"导入备份"。
+- 1.19.0 起网页会从 GitHub 下载更新的数据（见 6「同步」），所以 AI 可以直接改私有仓库里的 `data.json`：作者的设备在打开或切回前台时会发现远端变了，没有未上传的新记录就自动下载，有就弹窗让作者选。改的时候必须保持 `{app:'study-gacha-bank', v:1, exported, state, logs}` 的格式（`app` 字段不对，网页会拒绝同步），`exported` 写成当前时间；余额 `state.bank` 和流水要一起改；改之前先读到最新的 `data.json`，不要拿旧的覆盖。作者正在计时或刚记过账的话，可能会进入冲突弹窗，提前告诉作者。下面这条是 1.19.0 之前的做法，仍然可用：拿私有仓库里最新的 `data.json`（或请作者导出备份），在上面修改，发回一个新的备份 JSON，请作者在设置里"导入备份"。
 - 导入会覆盖整份数据：提醒作者先更新到最新版本，导入前不要再记新的东西。先看 `data.json` 的同步时间，确认它是最新的。
 - 修改时余额 `state.bank` 和流水 `logs[日期].entries` 要一起改，保持一致。新增特别任务时用 `logic.js` 的 `newSpecial()` 生成，格式才不会错。
-- **本地空间（2.0.0-beta38 起）**：`save()` / `writeLog()` 存不进去时不再悄悄失败，`saveFailed()` 提醒导出备份（每次打开只提醒一次）。设置「备份」里显示本 App 在这台设备上用了多少（`storeUsed()`，超过 `STORE_WARN` 3.5 MB 时提醒）。启动时调用 `navigator.storage.persist()`，请浏览器不要自动清掉数据。测试 `tests/ui_storage.py`
 - **个人数据备份文件不要提交到仓库**（`.gitignore` 已排除）。
 
-## 7. 测试
+## 8. 测试
 
 - 全部测试：`sh tests/run.sh`（说明见 `tests/README.md`）。2.0.0-beta38 起 GitHub 会自动跑（`.github/workflows/test.yml`）：每次推到 main、每个 PR，结果在 PR 页面上显示绿勾或红叉。红叉时先修好再合并。规则测试和发布检查只需要 Node：`node --test tests/*.test.js`；界面测试用 Python + Playwright。
 - 改了 logic.js 的规则，就在 `tests/logic.test.js` 里加一条；新功能的界面测试写成 `tests/ui_功能名.py`，`run.sh` 会自动跑。
-- `release.test.js` 会检查两处版本号一致、CHANGELOG 第一条是这一版、`sw.js` 的 `SHELL` 里的文件都存在、英文词典没有用不到的词条（删了界面文字，词典也要删）。
+- `release.test.js` 会检查两处版本号一致、CHANGELOG 第一条是这一版、`sw.js` 的 `SHELL` 里的文件都存在、js/ 顶层名字不重复、英文词典没有用不到的词条（删了界面文字，词典也要删）、也没有重复的中文。
 - 手动测试：Playwright 的 `page.clock` 可以快进时间测试计时、闹铃和换日。新用户的界面语言按系统语言决定：测试中文界面时把浏览器 locale 设成 `zh-CN`。特别任务在学习页第二页（`[data-act=tpage][data-p=special]`）；设置页的板块默认收起。
-- 测试 Service Worker 需要用 `python3 -m http.server` 在 localhost 打开。
+- 测试 Service Worker 需要用 `python3 -m http.server` 在 localhost 打开（`tests/ui_offline.py` 自己会开）。
+- PR 上的自动检查还会看：改了 App 的文件（index.html、js/、logic.js、i18n、manifest、icons）却没改 `sw.js` 的 `VERSION`，就报错。
+- 速度：`tests/ui_perf.py` 放进两年的流水，检查打开 App、打开全部流水、记一笔的时间。
 
-## 8. 路线图（作者的计划）
+## 9. 路线图和作者的决定
 
 1. 自己用得非常顺手（完成）：多设备同步 1.19.0，流水修正 2.0.0-beta33，备份提醒 2.0.0-beta25。
-2. 像 Anki 一样高度自定义 + 最基本的新 UI：奖励货币可自定义（分钟、小星星、奶茶等实物奖励），规则开关化，基础主题，iPad 与电脑的大屏排版。
-3. 新手引导 + 复杂精致的 UI：原创角色与动画、多档案（家长与孩子）、推送通知，之后作为作品集放到简历上。
+2. 像 Anki 一样高度自定义 + 最基本的新 UI：已做的有自定义叫法、奖励方式三选一、计数任务、大屏排版。
+3. 新手引导 + 复杂精致的 UI：原创角色与动画、多档案（家长与孩子）、推送通知、日语界面、无障碍、导出表格，之后作为作品集放到简历上。
+
+**作者已经决定的（2026-12-06 / 07），不要再当成新建议提出来**
+- 不做：「下次从这里开始」、先做 2 分钟、快捷指令 / Siri 开始、回来券、简化信用系统、奖励商店、深色主题、规则开关（欠账、余额上限、日界线）。
+- 等抽奖设计想清楚再说：「帮我选一个」（随机挑任务）、开始专注时的随机惊喜。
+- 放到第三阶段：日语界面、无障碍、导出 CSV。
+- 抽奖：零花钱留在奖池里（不做独立的「彩蛋」），不在界面上显示换算；要「期待感」，所以做了累积大奖；游戏时间和零花钱不能互换；担心的是「太在意钱」和「数字不合理」。
+
+## 10. 历史
+
+- 项目最早在 Claude artifact 里开发，1.8.0 后迁出成为独立网页；云端存储代码已在 1.16.2 删除。
+- 2.0（2026-12-02）：配色改成白底蓝色；去掉了所有同伴角色（来自《博德之门 3》的立绘和台词，旧版在 git 标记 `v1.25.4`）。确认弹窗里只剩任务名和滑动步骤。
+- 2.0.0-beta9 / beta14：去掉了日历（作者的时间安排放在自己的 iCloud 日历里），旧版是 git 标记 `v2.0.0-beta8`；数据里的 `slots`、`today.plan` 在第 8 版（beta27）删掉。
+- 2.0.0-beta35：`app.js` 拆成 `js/` 里的文件。
+- 计划中：把「学习」泛化为通用「目标」；作者不想让 App 给人「自律、健身」的暗示。
 
 完整计划见 `ROADMAP.md`，版本历史见 `CHANGELOG.md`。

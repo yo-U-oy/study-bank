@@ -24,5 +24,14 @@ jobs:
         run: |
           pip install playwright
           playwright install --with-deps chromium
+      - name: 改了 App 的文件就要改版本号（不然主屏幕上的 App 不会更新）
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --depth=1 origin "${{ github.base_ref }}"
+          changed=$(git diff --name-only FETCH_HEAD -- index.html js logic.js i18n.js i18n-en.js manifest.webmanifest icons sw.js | grep -v '^sw.js$' | wc -l)
+          old=$(git show FETCH_HEAD:sw.js | grep -o "VERSION = '[^']*'" | head -1)
+          new=$(grep -o "VERSION = '[^']*'" sw.js | head -1)
+          echo "改了 $changed 个 App 文件；版本号 $old -> $new"
+          if [ "$changed" -gt 0 ] && [ "$old" = "$new" ]; then echo "改了 App 的文件，但 sw.js 的 VERSION 没变"; exit 1; fi
       - name: 跑全部测试
         run: sh tests/run.sh

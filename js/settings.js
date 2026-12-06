@@ -47,6 +47,13 @@ const fieldsHtml = cur =>
         .join('') +
       '</div>'
   ).join('');
+// 本地空间：平时只写一行小字；快满了才用提醒色
+function storeHtml() {
+  const n = storeUsed(),
+    full = n >= STORE_WARN;
+  return String(html`<p class="small${full ? '' : ' muted'}" style="margin:0${raw(full ? ';color:var(--brass-hi)' : '')}">
+    ${tt('这台设备上的数据：') + fmtSize(n) + tt('（浏览器一般允许约 5 MB）')}${full ? tt('。快满了，请导出一份备份，再告诉 AI 帮你把旧流水另存起来。') : ''}</p>`);
+}
 function viewSettings() {
   const cur = S.settings,
     nq = (S.scheduled || []).filter(q => q.type === 'settings').length;
@@ -190,8 +197,10 @@ function viewSettings() {
     tt('数据只保存在这台设备的这个浏览器里，换设备或清除 Safari 数据会丢失。') +
     tt('建议每周导出一次备份，存到“文件”App 或 iCloud，需要时再导入恢复。</p><div class="row">') +
     tt(
-      '<button class="btn" data-act="export">导出备份</button><label class="btn" for="importfile" tabindex="0">导入备份</label><input type="file" id="importfile" accept=".json,application/json" hidden></div></section>'
-    );
+      '<button class="btn" data-act="export">导出备份</button><label class="btn" for="importfile" tabindex="0">导入备份</label><input type="file" id="importfile" accept=".json,application/json" hidden></div>'
+    ) +
+    storeHtml() +
+    '</section>';
   h += langHtml() + calmHtml() + notifyHtml();
   h += ghSettingsHtml();
   h += creditSectionHtml();

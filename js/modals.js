@@ -176,7 +176,7 @@ function modalHtml() {
         '<p class="small muted" style="margin:-4px 0 0">' +
         tt('填了日期，任务只在这段时间里显示和计算奖励；不填就一直有效。') +
         '</p>';
-    b += whenHtml();
+    b += whenHtml(null, null, '', !isNew);
     b +=
       (note ? '<p class="small muted" style="margin:0">' + note + '</p>' : '') +
       '<p class="small" id="merr" style="margin:0;color:var(--warn)"></p>' +

@@ -1,0 +1,28 @@
+# 自动检查：每次推送到 main、每个 PR，都在 GitHub 上把 tests/ 里的测试跑一遍。
+# 结果显示在 PR 页面上（绿勾 = 全部通过，红叉 = 有测试没过，点进去能看到是哪一项）。
+# 这不是构建步骤：网页本身还是改完文件直接就能用。
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 安装 Playwright（界面测试用的浏览器）
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: 跑全部测试
+        run: sh tests/run.sh

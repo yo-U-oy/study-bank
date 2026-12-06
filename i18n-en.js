@@ -348,6 +348,10 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  '只改了名字，保存后马上生效。': 'Only the name changed, so it takes effect right away.',
+  '没能保存到这台设备（存储空间可能满了）。请先到设置里导出备份。': 'Could not save on this device (storage may be full). Please export a backup in Settings first.',
+  '这台设备上的数据：': 'Data on this device: ', '（浏览器一般允许约 5 MB）': ' (browsers usually allow about 5 MB)',
+  '。快满了，请导出一份备份，再告诉 AI 帮你把旧流水另存起来。': '. Almost full: export a backup, then ask an AI to help move old log entries elsewhere.',
   '时间到了': 'Time is up', ' · 可以休息一下，也可以继续。': ' · Take a break, or keep going.',
   '系统通知': 'Notifications', '倒计时到点、游戏时间快用完、借着玩的提醒，在 App 切到后台时也弹系统通知。': 'Show system notifications for countdowns ending, game time running low and borrow reminders, even when the app is in the background.',
   '限制：只有 App 还开着（切到后台不久）时才有用，完全关掉就收不到；iPhone、iPad 要先「添加到主屏幕」，从主屏幕打开才能用。': 'Limits: only works while the app is still open (recently switched away). If the app is fully closed, nothing arrives. On iPhone and iPad, add it to the Home Screen and open it from there.',

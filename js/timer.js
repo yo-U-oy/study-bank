@@ -2,6 +2,14 @@
    app 的各个文件按 index.html 里的顺序加载，共用同一个全局作用域（见 AGENTS.md「代码结构」）。 */
 /* ---------- 启动 ---------- */
 function boot() {
+  // 请浏览器把这个网站的数据当作「要保留的」，空间紧张时不要自动清掉（浏览器可能不答应，不影响使用）
+  try {
+    if (navigator.storage && navigator.storage.persist)
+      navigator.storage
+        .persisted()
+        .then(p => p || navigator.storage.persist())
+        .catch(() => {});
+  } catch (e) {}
   startLocal();
 }
 function startLocal() {

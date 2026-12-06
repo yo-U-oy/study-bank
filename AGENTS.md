@@ -149,7 +149,7 @@
 - **每周快照（2.0.0-beta32 起）**：同步结果是 pushed / same / pulled（两边一致）之后调用 `ghSnapshot()`：这一周（`L.weekKey`，周一的日期）还没存过，就把同样的内容（`syncPayload()`）PUT 到 `snapshots/<周一>.json`，不带 sha，所以只会新建，文件已存在时 GitHub 返回 422，当作已经存过。存过的周记在 `bank-gh-sync` 的 `snapWeek`。快照格式和导出备份一样，可以直接「导入备份」。
 - **数据结构向后兼容**：state 有版本号 `v`（当前 8；第 8 版去掉日历留下的任务 `slots` 和 `today.plan`；第 5 版加入特别任务 `state.specials`，第 6 版把临时任务并入特别任务，第 7 版加入修改排队 `state.scheduled` 和任务的 `startDate / endDate`，去掉了 `pendingSettings`、任务的 `pending / activeFrom / endAt`）。改数据结构时在 `logic.js` 的 `migrate()` 里加升级步骤，不要让旧数据读不出来。
 - **日界线**：东京时间凌晨 4:00 算新的一天，每周从周一开始（`dayKey` / `weekKey`）。
-- **修改都要问生效时间（1.12.0 起）**：改奖励数值 / 奖池、增删改任务、增删改特别任务时，都要显示「什么时候生效？」（`whenHtml` / `readWhen`），选项是立即（默认）、下周一、自选日期。以后的日子用 `L.schedule()` 放进 `state.scheduled` 排队，换日时 `applyScheduled()` 按日期先后执行，可以排多条，设置页「准备生效的修改」可以取消。这是作者要求的：给自己时间适应新规则，防止一时冲动改规则。新增可修改的东西时也要接上这套。
+- **修改都要问生效时间（1.12.0 起）**：改奖励数值 / 奖池、增删改任务、增删改特别任务时，都要显示「什么时候生效？」（`whenHtml` / `readWhen`），选项是立即（默认）、下周一、自选日期。以后的日子用 `L.schedule()` 放进 `state.scheduled` 排队，换日时 `applyScheduled()` 按日期先后执行，可以排多条，设置页「准备生效的修改」可以取消。这是作者要求的：给自己时间适应新规则，防止一时冲动改规则。新增可修改的东西时也要接上这套。2.0.0-beta38 起：修改已有的任务 / 特别任务时，如果变的只有名字（`NAME_FIELD`：`t-name / pg-name / sp-name / sp-n数字`），「什么时候生效」自动藏起来、保存后马上生效（`whenAuto` 在窗口第一次画出来时记下表单的值 `modal.whenSnap`，之后每次输入都比较）。调用 `whenHtml(sel, date, pre, edit)` 时 `edit` 为真才有这个行为；新建、删除、奖励、规则照常问。新加的名字类输入框要加进 `NAME_FIELD`。测试 `tests/ui_when.py`
 - **信用与借着玩（1.13.0 / 1.14.0 起）**：余额 <= 0 时也能开始游戏计时（先确认），按 `logic.js` 的 `canBorrow()` 判断能不能借。信用 `state.credit = { score, day, prevBank }`（可选字段，没有时 `ensureCredit()` 从 70 分建起），每天换日时 `updateCredit()` 按前一天结束时的余额加减分。设计原则：只看还款趋势，掉得慢、涨得快，只限制借，不扣已经拿到的东西；**不要在主界面显示信用分数，也不要弹出信用相关的提示；也不要显示「还剩 N 项」这类待办计数（作者觉得有压力），只有今天截止的才提示**（作者看到分数会紧张，1.15.0 起只在设置的折叠板块「借着玩与信用」里写等级和规则）。借着玩默认每 2 小时提醒一次（作者觉得更频繁会焦虑）。1.16.3 起规则可在设置里改：`settings.credit`（没有时用 `CREDIT_PRESETS.normal`，通过 `L.creditCfg(state)` 读取）；排队时只排 `{ patch: { credit } }`，不要整份设置覆盖。
 - **撤销**：每个操作前用 `begin()` 保存快照，流水条目带操作编号 `a`。1.17.0 起是一个栈：`S.undo` 是最近一步，`S.hist` 是更早的（最多 `HIST_MAX` 条），`undoTo(i)` 撤回第 i 步及之后的全部操作。快照里不带 `undo / hist / timerBase`；导出和同步用 `plainState()` 去掉它们。换日不清栈；抽奖清空整个栈（不能撤销，也不能越过抽奖往前撤）。正在计时时只能撤回计时开始之后的操作。
 - **流水备注（1.17.1 起）**：流水条目 `entries[i]` 可以多一个可选字段 `note`（最多 `NOTE_MAX` 字；没有备注时不要留空字段）。`logAppend` 的条目可以带 `note`；事后用 `note-edit` / `m-note` 修改（按 `t`、`a`、`label` 找条目，直接改 `logCache` 并写回），不动余额、不进撤回栈。备注是用户写的数据，不要用 `tt()` 翻译。
@@ -164,11 +164,12 @@
 - 1.19.0 起网页会从 GitHub 下载更新的数据（见 5「同步」），所以 AI 可以直接改私有仓库里的 `data.json`：作者的设备在打开或切回前台时会发现远端变了，没有未上传的新记录就自动下载，有就弹窗让作者选。改的时候必须保持 `{app:'study-gacha-bank', v:1, exported, state, logs}` 的格式（`app` 字段不对，网页会拒绝同步），`exported` 写成当前时间；余额 `state.bank` 和流水要一起改；改之前先读到最新的 `data.json`，不要拿旧的覆盖。作者正在计时或刚记过账的话，可能会进入冲突弹窗，提前告诉作者。下面这条是 1.19.0 之前的做法，仍然可用：拿私有仓库里最新的 `data.json`（或请作者导出备份），在上面修改，发回一个新的备份 JSON，请作者在设置里"导入备份"。
 - 导入会覆盖整份数据：提醒作者先更新到最新版本，导入前不要再记新的东西。先看 `data.json` 的同步时间，确认它是最新的。
 - 修改时余额 `state.bank` 和流水 `logs[日期].entries` 要一起改，保持一致。新增特别任务时用 `logic.js` 的 `newSpecial()` 生成，格式才不会错。
+- **本地空间（2.0.0-beta38 起）**：`save()` / `writeLog()` 存不进去时不再悄悄失败，`saveFailed()` 提醒导出备份（每次打开只提醒一次）。设置「备份」里显示本 App 在这台设备上用了多少（`storeUsed()`，超过 `STORE_WARN` 3.5 MB 时提醒）。启动时调用 `navigator.storage.persist()`，请浏览器不要自动清掉数据。测试 `tests/ui_storage.py`
 - **个人数据备份文件不要提交到仓库**（`.gitignore` 已排除）。
 
 ## 7. 测试
 
-- 全部测试：`sh tests/run.sh`（说明见 `tests/README.md`）。规则测试和发布检查只需要 Node：`node --test tests/*.test.js`；界面测试用 Python + Playwright。
+- 全部测试：`sh tests/run.sh`（说明见 `tests/README.md`）。2.0.0-beta38 起 GitHub 会自动跑（`.github/workflows/test.yml`）：每次推到 main、每个 PR，结果在 PR 页面上显示绿勾或红叉。红叉时先修好再合并。规则测试和发布检查只需要 Node：`node --test tests/*.test.js`；界面测试用 Python + Playwright。
 - 改了 logic.js 的规则，就在 `tests/logic.test.js` 里加一条；新功能的界面测试写成 `tests/ui_功能名.py`，`run.sh` 会自动跑。
 - `release.test.js` 会检查两处版本号一致、CHANGELOG 第一条是这一版、`sw.js` 的 `SHELL` 里的文件都存在、英文词典没有用不到的词条（删了界面文字，词典也要删）。
 - 手动测试：Playwright 的 `page.clock` 可以快进时间测试计时、闹铃和换日。新用户的界面语言按系统语言决定：测试中文界面时把浏览器 locale 设成 `zh-CN`。特别任务在学习页第二页（`[data-act=tpage][data-p=special]`）；设置页的板块默认收起。

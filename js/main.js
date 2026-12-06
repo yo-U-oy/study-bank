@@ -159,6 +159,7 @@ function renderLayer() {
   }
   if (modal) h += modalHtml();
   layer.innerHTML = ttPlural(h);
+  whenAuto();
   if (modal && modal.type === 'copy') {
     const ta = $('#copyta');
     if (ta) ta.value = modal.data;

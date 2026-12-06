@@ -779,7 +779,7 @@ function spNewHtml(m) {
       '</h3>' +
       kindSeg(m) +
       progFormHtml(d, typeSel) +
-      whenHtml(d.when, d.whenDate) +
+      whenHtml(d.when, d.whenDate, '', !!m.editId) +
       '<p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="sp-save">' +
       (m.editId ? tt('保存修改') : tt('建好了')) +
       '</button><button class="btn ghost" data-act="m-close">' +
@@ -906,7 +906,7 @@ function spNewHtml(m) {
       '"><input type="hidden" id="sp-btype" value="' +
       esc(d.bonusType || 'min') +
       '">';
-  b += whenHtml(d.when, d.whenDate);
+  b += whenHtml(d.when, d.whenDate, '', !!m.editId);
   b +=
     '<p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="sp-save">' +
     (m.editId ? tt('保存修改') : tt('建好了')) +

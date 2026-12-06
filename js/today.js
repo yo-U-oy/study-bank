@@ -288,7 +288,8 @@ function viewToday() {
 }
 /* ---------- 生效时间：每次修改都问一下（默认立即），以后的日子先排队 ---------- */
 const mdLabel = k => Number(k.slice(5, 7)) + '/' + Number(k.slice(8, 10));
-function whenHtml(sel, date, pre) {
+// edit 为真表示是在修改已有的东西：只改了名字时会把这一块藏起来，直接生效（见 whenAuto）
+function whenHtml(sel, date, pre, edit) {
   pre = pre || '';
   const now = Date.now(),
     mon = L.nextWeekKey(now),
@@ -296,7 +297,10 @@ function whenHtml(sel, date, pre) {
     r = v => ((sel || 'now') === v ? ' checked' : ''),
     nm = pre + 'when';
   return (
-    '<fieldset class="when"><legend>' +
+    (edit ? '<p class="small muted whennote" hidden style="margin:0">' + tt('只改了名字，保存后马上生效。') + '</p>' : '') +
+    '<fieldset class="when"' +
+    (edit ? ' data-edit="1"' : '') +
+    '><legend>' +
     tt('什么时候生效？') +
     '</legend><div class="whenopts">' +
     '<label class="check"><input type="radio" name="' +
@@ -346,6 +350,8 @@ function whenRaw(pre) {
 }
 // 返回 { at: null }（立即）或 { at: '日期' }；日期不对时在 errEl 里提示并返回 null
 function readWhen(errEl, pre) {
+  const box = !pre && $('#layer fieldset.when[data-edit]');
+  if (box && box.hidden) return { at: null }; // 只改了名字
   const w = whenRaw(pre);
   if (w.sel === 'now') return { at: null };
   if (w.sel === 'mon') return { at: L.nextWeekKey(Date.now()) };
@@ -355,6 +361,36 @@ function readWhen(errEl, pre) {
   }
   return { at: w.date };
 }
+// 只改名字不问生效时间：窗口第一次画出来时记下表单里每一项的值，之后只要变的全是名字，就藏起「什么时候生效」
+// 名字类的输入框：任务名、长期任务名、特别任务的组名和每一项的名字。别的（奖励、日期、计时方式、步骤……）有变化就照常问
+const NAME_FIELD = /^(t-name|pg-name|sp-name|sp-n\d+)$/;
+function formSnap() {
+  const o = {};
+  document.querySelectorAll('#layer input, #layer select, #layer textarea').forEach(el => {
+    if (!el.id || /when-date$/.test(el.id)) return;
+    o[el.id] = el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value;
+  });
+  return o;
+}
+function nameOnlyChange() {
+  const a = modal && modal.whenSnap;
+  if (!a) return false;
+  const b = formSnap(),
+    keys = new Set([...Object.keys(a), ...Object.keys(b)]),
+    diff = [...keys].filter(k => a[k] !== b[k]);
+  return diff.length > 0 && diff.every(k => NAME_FIELD.test(k));
+}
+function whenAuto() {
+  const box = $('#layer fieldset.when[data-edit]');
+  if (!box || !modal) return;
+  if (!modal.whenSnap) modal.whenSnap = formSnap();
+  const only = nameOnlyChange(),
+    note = $('#layer .whennote');
+  box.hidden = only;
+  if (note) note.hidden = !only;
+}
+document.addEventListener('input', () => whenAuto());
+document.addEventListener('change', () => whenAuto());
 document.addEventListener('input', e => {
   const nm = e.target.dataset && e.target.dataset.when;
   if (nm) {

@@ -54,7 +54,7 @@ window.I18N_EN = {
   '结束游戏计时': 'Stop game timer', '知道了，再玩一会': 'Got it, a little longer',
   '奖励按实际专注的时间计算': 'Rewards are based on the time you actually focused',
   '时间到了。可以休息一下，也可以继续。': 'Time is up. Take a break, or keep going.',
-  '再学': 'Study', '分钟，拿到今天的启动奖': 'more min to get today\'s starter bonus',
+  '再专注': 'Focus', '分钟，拿到今天的启动奖': 'more min to get today\'s starter bonus',
   '距离下一张抽奖券还差': 'Next ticket in', '今天的时长奖励已经领满，继续专注仍会记录': 'Today\'s time rewards are maxed out. Focus is still recorded',
   '余额还可以玩': 'Balance left:', '余额刚好用完，该停下来了': 'Balance used up. Time to stop', '，超出的会记成欠账': ', extra time becomes debt',
   '已暂停': 'Paused', '已暂停：': 'Paused: ', '正在计时：': 'Timing: ', '计时中': 'Timing',
@@ -85,7 +85,7 @@ window.I18N_EN = {
 
   // 今天页
   '时长券': 'Time tickets', '分钟得 1 张抽奖券': 'more min for 1 ticket', '今天的时长券已领满': 'Today\'s time tickets are maxed out',
-  '任务日志': 'Quest Log', '今日经验 · 已学': 'Today · studied', '分钟 ·': 'min ·',
+  '任务日志': 'Quest Log', '分钟 ·': 'min ·',
   '在': 'Add a task to ', '里添加任务': '', '这里还没有任务。': 'No tasks here yet.',
   '自由计时（不选任务）': 'Free timing (no task)',
   '手动勾选': 'Check off', '正计时': 'Count up', '倒计时': 'Countdown', '番茄钟 25 分钟': 'Pomodoro 25 min',
@@ -180,8 +180,6 @@ window.I18N_EN = {
   '复制备份内容': 'Copy backup', '这里没法直接下载文件。请复制下面的内容，粘贴到一个文本文件里保存，文件名以 .json 结尾。': 'Files cannot be downloaded directly here. Copy the content below and paste it into a text file whose name ends in .json.',
   '已复制。': 'Copied.', '请手动全选并复制。': 'Please select all and copy manually.',
   '关于': 'About', '版本': 'Version', '独立版': 'Standalone',
-  '本页为免费的非官方同人作品，与 Larian Studios、Wizards of the Coast 无关，未经其批准或认可。同伴角色及其名称属于《博德之门 3》，版权归 Larian Studios 及 Wizards of the Coast 所有。': 'This is a free, unofficial fan work, not affiliated with or approved by Larian Studios or Wizards of the Coast. The companion characters and their names belong to Baldur&#39;s Gate 3, owned by Larian Studios and Wizards of the Coast.',
-  '学习抽卡银行 (Study Gacha Bank) is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. &copy;Wizards of the Coast LLC. Baldur&#39;s Gate 3 characters &copy; Larian Studios. This is free, non-commercial fan content and is not affiliated with Larian Studios.': 'Study Gacha Bank is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. &copy;Wizards of the Coast LLC. Baldur&#39;s Gate 3 characters &copy; Larian Studios. This is free, non-commercial fan content and is not affiliated with Larian Studios.',
 
   // 第一次打开
   '做事换游戏时间和抽奖券。只有奖励，没有惩罚：已经拿到的时间不会过期，也不会被扣掉。': 'Do things to earn game time and tickets. Only rewards, no punishment: time you have earned never expires and is never taken away.',
@@ -350,6 +348,12 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  '已专注 ': 'Focused ', '已专注': 'Focused', '今日经验 · 已专注': 'Today · focused',
+  '填到一半离开也没关系，回来时还在。令牌只存在这台设备上，能读写你的数据仓库，不要在别人的设备或公用电脑上填。': 'You can leave halfway and your entries will still be here. The token is stored only on this device and can read and write your data repo. Do not enter it on someone else\'s device or a public computer.',
+  '令牌只存在这台设备上，能读写你的数据仓库，不要在别人的设备或公用电脑上填。': 'The token is stored only on this device and can read and write your data repo. Do not enter it on someone else\'s device or a public computer.',
+  '已经一周多没有备份了。有空的时候导出一份，或者打开「同步到 GitHub」。': 'It has been over a week since your last backup. When you have a moment, export one or turn on "Sync to GitHub".',
+  '动画': 'Animation', '正常': 'Normal', '少一点动画': 'Less animation',
+  '累的时候可以关掉动画，抽奖、滑动确认都会直接显示结果。只影响这台设备。': 'Turn animations off when you are tired. Draws and slide-to-confirm show the result right away. Only affects this device.',
   '日历': 'Calendar', '安排今天': 'Plan today',
   '周一': 'Mon',
   '　课表': '  class', '　还剩 ': '  ', ' 步': ' steps left', ' 前　': ' · ',

@@ -1,6 +1,6 @@
 /* 抽卡银行：界面、计时、存储、GitHub 同步 */
 (function () {
-  const APP_VERSION = '2.0.0-beta24', APP_DATE = '2026-12-06'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
+  const APP_VERSION = '2.0.0-beta25', APP_DATE = '2026-12-06'; // 每次发布都要改这里，并同步 sw.js 里的 VERSION
   const L = window.Logic;
   const $ = s => document.querySelector(s);
   const main = $('#main'), side = $('#side'), tabs = $('#tabs'), layer = $('#layer'), toasts = $('#toasts');
@@ -276,7 +276,7 @@
       const dr = ghDraft();
       h += tt('<label class="field">仓库（用户名/仓库名）<input type="text" id="gh-repo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="比如：你的用户名/study-bank-data" value="') + esc(dr.repo || '') + '"></label>' +
         tt('<label class="field">令牌（以 github_pat_ 开头）<input type="password" id="gh-token" autocomplete="off" autocapitalize="off" spellcheck="false" value="') + esc(dr.token || '') + '"></label>' +
-        tt('<p class="small muted" style="margin:0">填到一半离开也没关系，回来时还在。</p>') +
+        tt('<p class="small muted" style="margin:0">填到一半离开也没关系，回来时还在。令牌只存在这台设备上，能读写你的数据仓库，不要在别人的设备或公用电脑上填。</p>') +
         tt('<p class="small" id="gherr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="gh-save">保存并测试</button></div>');
     }
     return h + '</section>';
@@ -591,7 +591,7 @@
         tip = remain > 0 ? tt('奖励按实际专注的时间计算') : tt('时间到了。可以休息一下，也可以继续。');
       } else {
         const s = S.settings, total = S.today.totalSec + Math.max(0, el - t.committed); frac = (total % (s.segMin * 60)) / (s.segMin * 60);
-        if (!S.today.start) tip = tt('再学 ') + Math.max(1, Math.ceil((s.startMin * 60 - total) / 60)) + tt(' 分钟，拿到今天的启动奖');
+        if (!S.today.start) tip = tt('再专注 ') + Math.max(1, Math.ceil((s.startMin * 60 - total) / 60)) + tt(' 分钟，拿到今天的启动奖');
         else if (!(s.segCap > 0) || S.today.segs < s.segCap) tip = tt('距离下一张抽奖券还差 ') + Math.max(1, Math.ceil(((S.today.segs + 1) * s.segMin * 60 - total) / 60)) + tt(' 分钟');
         else tip = tt('今天的时长奖励已经领满，继续专注仍会记录');
       }
@@ -646,13 +646,13 @@
         segs += '<i class="' + (i < d.segs ? 'done' : '') + '"><b style="transform:scaleX(' + f.toFixed(3) + ')"></b></i>';
       }
       head = tt('时长券 ') + d.segs + '/' + s.segCap + tt(' 张');
-      nextTip = d.segs < s.segCap ? tt('再学 ') + Math.max(1, Math.ceil(((d.segs + 1) * segSec - live) / 60)) + tt(' 分钟得 1 张抽奖券') : tt('今天的时长券已领满');
+      nextTip = d.segs < s.segCap ? tt('再专注 ') + Math.max(1, Math.ceil(((d.segs + 1) * segSec - live) / 60)) + tt(' 分钟得 1 张抽奖券') : tt('今天的时长券已领满');
     } else {
       segs = '<i><b style="transform:scaleX(' + ((live % segSec) / segSec).toFixed(3) + ')"></b></i>';
       head = tt('时长券 ') + d.segs + tt(' 张');
-      nextTip = tt('再学 ') + Math.max(1, Math.ceil((segSec - live % segSec) / 60)) + tt(' 分钟得 1 张抽奖券');
+      nextTip = tt('再专注 ') + Math.max(1, Math.ceil((segSec - live % segSec) / 60)) + tt(' 分钟得 1 张抽奖券');
     }
-    return tt('<section class="dayline"><div class="row spread small"><span>今日经验 · 已学 <strong>') + Math.floor(live / 60) + tt('</strong> 分钟 · ') + head + '</span><span class="muted">' + nextTip + '</span></div><div class="segs">' + segs + '</div></section>';
+    return tt('<section class="dayline"><div class="row spread small"><span>今日经验 · 已专注 <strong>') + Math.floor(live / 60) + tt('</strong> 分钟 · ') + head + '</span><span class="muted">' + nextTip + '</span></div><div class="segs">' + segs + '</div></section>';
   }
   function viewToday() {
     const s = S.settings, d = S.today, now = Date.now(), t = S.timer;
@@ -1126,7 +1126,7 @@
       if (!modal || modal.type !== 'sp-confirm') return;
       closeModal(); if (S.undo) toastUndo(tt('特别任务完成') + (reward ? tt('：') + reward : '') + tt('。'));
       if (m.prog) { modal = { type: 'prog', gid: m.gid }; renderLayer(); }
-    }, 1500);
+    }, calmOn() ? 400 : 1500);
   }
   document.addEventListener('pointerdown', e => {
     const k = e.target.closest && e.target.closest('#spKnob'); if (!k || !modal || modal.step !== 'ask') return;
@@ -1156,7 +1156,7 @@
     queued('task-del', 'id', x.id).forEach(q => { tags += ' <span class="tag">' + tt('# 删除').replace('#', mdLabel(q.at)) + '</span>'; });
     if (done) tags += tt(' <span class="tag ok">已完成</span>');
     let bar = '', right = '';
-    if (g.period === 'once') right = tt('已学 <strong>') + Math.floor(sec / 60) + tt('</strong> 分钟');
+    if (g.period === 'once') right = tt('已专注 <strong>') + Math.floor(sec / 60) + tt('</strong> 分钟');
     else {
       const pct = x.manual ? cnt / tgt : Math.min(1, sec / (Math.max(1, x.threshold) * 60 * tgt));
       bar = '<div class="bar"><b style="width:' + Math.round(pct * 100) + '%"></b></div>';
@@ -1263,7 +1263,7 @@
     S.undo = null; S.hist = []; S.timerBase = null; // 抽奖不能撤回，也不能越过抽奖往前撤（否则可以靠撤回重抽）
     logAppend(ev); save();
     lastDraw = { results, rolling: true }; renderMain();
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = calmOn() || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const flick = reduce ? null : setInterval(() => { const n = $('#dieNum'); if (n) n.textContent = 1 + Math.floor(Math.random() * 20); }, 70);
     setTimeout(() => {
       if (flick) clearInterval(flick); if (lastDraw) lastDraw.rolling = false; if (view === 'draw') renderMain();
@@ -1469,13 +1469,12 @@
       whenHtml() + tt('<p class="small" id="seterr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="save-settings">保存设置</button><button class="btn ghost" data-act="reset-settings">填回默认值</button></div></section>');
     if (mc.on) h += '<section class="sec"><h2>' + tt('银行显示') + '</h2><p class="small muted" style="margin:0">' + tt('只想看零花钱的话，可以不显示游戏时间。这个设置马上生效。') + '</p><div class="segctl">' + [['both', '游戏时间和零花钱'], ['money', '只显示零花钱']].map(([k, l]) => '<button data-act="bank-show" data-v="' + k + '" aria-pressed="' + (mc.show === k) + '">' + tt(l) + '</button>').join('') + '</div></section>';
     h += tt('<section class="sec"><h2>导入任务</h2><p class="small muted" style="margin:0">让 AI 写好一段文字，粘贴进来，任务就自动加好了。</p><div class="row"><button class="btn" data-act="imp-open">导入任务</button><button class="btn" data-act="imp-copy">复制给 AI 的说明</button></div></section>');
-    h += tt('<section class="sec"><h2>备份</h2><p class="small muted" style="margin:0">') + tt('数据只保存在这台设备的这个浏览器里，换设备或清除 Safari 数据会丢失。') + tt('建议每周导出一次备份，存到“文件”App 或 iCloud，需要时再导入恢复。</p><div class="row">') +
+    h += tt('<section class="sec"><h2>备份</h2>') + (backupDue() ? '<p class="small" style="margin:0;color:var(--brass-hi)">' + tt('已经一周多没有备份了。有空的时候导出一份，或者打开「同步到 GitHub」。') + '</p>' : '') + tt('<p class="small muted" style="margin:0">') + tt('数据只保存在这台设备的这个浏览器里，换设备或清除 Safari 数据会丢失。') + tt('建议每周导出一次备份，存到“文件”App 或 iCloud，需要时再导入恢复。</p><div class="row">') +
       tt('<button class="btn" data-act="export">导出备份</button><label class="btn" for="importfile" tabindex="0">导入备份</label><input type="file" id="importfile" accept=".json,application/json" hidden></div></section>');
-    h += langHtml();
+    h += langHtml() + calmHtml();
     h += ghSettingsHtml();
     h += creditSectionHtml();
-    h += tt('<section class="sec"><h2>关于</h2><p style="margin:0"><b class="num" style="color:var(--brass-hi)">版本 ') + APP_VERSION + '</b> <span class="small muted">· ' + tt('独立版') + ' · ' + APP_DATE + tt('</span></p><p class="small muted" style="margin:0">本页为免费的非官方同人作品，与 Larian Studios、Wizards of the Coast 无关，未经其批准或认可。同伴角色及其名称属于《博德之门 3》，版权归 Larian Studios 及 Wizards of the Coast 所有。</p>') +
-      tt('<p class="small muted" style="margin:0" lang="en">学习抽卡银行 (Study Gacha Bank) is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. &copy;Wizards of the Coast LLC. Baldur&#39;s Gate 3 characters &copy; Larian Studios. This is free, non-commercial fan content and is not affiliated with Larian Studios.</p></section>');
+    h += tt('<section class="sec"><h2>关于</h2><p style="margin:0"><b class="num" style="color:var(--brass-hi)">版本 ') + APP_VERSION + '</b> <span class="small muted">· ' + tt('独立版') + ' · ' + APP_DATE + tt('</span></p></section>');
     // 比较大的板块做成可以折叠（默认收起，记住打开过的）
     [['奖励数值', 'values'], ['奖池', 'pool'], ['备份', 'backup'], ['同步到 GitHub', 'gh'], ['借着玩与信用', 'credit'], ['关于', 'about']].forEach(([title, key]) => { h = foldSection(h, tt(title), key); });
     return h;
@@ -1561,7 +1560,7 @@
       logs = localLogs();
     } catch (e) { toast(tt('读取流水失败，备份里只包含当前余额和任务。')); }
     const data = JSON.stringify({ app: 'study-gacha-bank', v: 1, exported: new Date().toISOString(), state: plainState(S), logs }, null, 1);
-    const filename = 'study-bank-backup-' + L.dayKey(Date.now()) + '.json';
+    try { localStorage.setItem(LAST_EXPORT, String(Date.now())); } catch (e) { }
     modal = { type: 'copy', data }; renderLayer();
   }
   function importBackup(file) {
@@ -1738,6 +1737,17 @@
 
   /* ---------- 渲染 ---------- */
   // 语言切换：两种语言都写出来，不经过翻译
+  // 备份提醒：用了一周以上，而且一周多既没有同步成功、也没有导出过，就在设置页提一句（只是提醒，不催）
+  const LAST_EXPORT = 'bank-last-export', WEEK_MS = 7 * 86400000;
+  function backupDue() {
+    const now = Date.now(), c = ghCfg();
+    let ex = 0; try { ex = +localStorage.getItem(LAST_EXPORT) || 0; } catch (e) { }
+    const created = S && S.created ? Date.parse(S.created) : now;
+    return now - created > WEEK_MS && now - Math.max(ex, (c && c.lastOk) || 0) > WEEK_MS;
+  }
+  // 少一点动画：只存在这台设备上（localStorage 的 bank-calm），html 上加 calm 类，CSS 里关掉所有动画和过渡
+  const calmOn = () => document.documentElement.classList.contains('calm');
+  const calmHtml = () => '<section class="sec"><h2>' + tt('动画') + '</h2><p class="small muted" style="margin:0">' + tt('累的时候可以关掉动画，抽奖、滑动确认都会直接显示结果。只影响这台设备。') + '</p><div class="segctl">' + [['0', '正常'], ['1', '少一点动画']].map(([k, l]) => '<button data-act="calm" data-v="' + k + '" aria-pressed="' + ((k === '1') === calmOn()) + '">' + tt(l) + '</button>').join('') + '</div></section>';
   const langHtml = () => '<section class="sec"><h2>语言 / Language</h2><div class="row"><button class="btn' + (window.LANG !== 'en' ? ' primary' : '') + '" data-act="lang" data-l="zh">中文</button><button class="btn' + (window.LANG === 'en' ? ' primary' : '') + '" data-act="lang" data-l="en">English</button></div></section>';
   function viewOnboard() {
     const st = L.initialState(Date.now());
@@ -1899,6 +1909,7 @@
     'reset-settings': () => { const d = L.defaultSettings(); FIELDS.forEach(f => { $('#set-' + f[0]).value = d[f[0]]; }); d.pool.forEach((p, i) => { $('#pool-p-' + i).value = p.p; $('#pool-m-' + i).value = p.m; if ($('#pool-u-' + i)) $('#pool-u-' + i).value = 'min'; }); if ($('#set-moneyOn')) $('#set-moneyOn').checked = false; $('#seterr').textContent = tt('已填回默认值，点保存设置后才会生效。'); },
     'q-cancel': el => { act(tt('取消排队的修改'), () => L.cancelScheduled(S, el.dataset.id)); save(); renderMain(); toastUndo(tt('已取消这条修改。')); },
     export: exportBackup,
+    calm: el => { const on = el.dataset.v === '1'; document.documentElement.classList.toggle('calm', on); try { localStorage.setItem('bank-calm', on ? '1' : '0'); } catch (e) { } renderMain(); },
     lang: el => { if (el.dataset.l !== window.LANG) window.setLang(el.dataset.l); },
     'gh-save': ghSave,
     'save-credit': saveCredit,

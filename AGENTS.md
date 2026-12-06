@@ -68,7 +68,7 @@
 
 ## 3.4.2 特别任务的难度档位和步骤（1.22.0 起）
 - 档位只是新建、修改窗口里的快捷按钮（`L.TIERS`：小 1、中 2、大 3、BOSS 5 张券），不存进数据，存的还是 min / tix
-- 步骤存在任务项上：`item.steps = [{ name, done, doneDay }]`，没有步骤就没有这个字段。重复类（perDay）的步骤按 doneDay 记，所以每天自动重置。`L.toggleStep`、`L.stepsLeft`、`L.withSteps`；`completeSpecial` 在步骤没勾完时直接不发奖
+- 步骤存在任务项上：`item.steps = [{ name, done, doneDay }]`，没有步骤就没有这个字段。重复类（perDay）的步骤按 doneDay 记，所以每天自动重置。`L.toggleStep`、`L.stepsLeft`（`withSteps` 只在 logic.js 内部用）；`completeSpecial` 在步骤没勾完时直接不发奖
 - 勾步骤不发奖，只有点「完成」才发。改格式时：解析（logic.js）、导入预览和添加（app.js 的 importHtml / importApply）、IMPORT_PROMPT 都要同步
 
 ## 3.4.3 今日限时（1.23.0 起）
@@ -76,6 +76,11 @@
 - `completeSpecial`：在 dueMs 之前完成，额外发 `ONTIME_TIX`（1 张）并记「准时奖：名字」；过了时间不发这一张，其余不变。任何情况下都不扣东西
 - 界面（2.0.0-beta14 起）：限时任务和别的特别任务一样显示在特别任务页（待办），卡片 `spCard` 上用 `limTag` 显示「几点前、还剩多久」；`updateLimited` 每秒更新倒计时，刚过时就重画一次
 - 导入：分组「限时」（必须有截止时间）；特别任务行里写「16:00前」「截止16:00」也算
+
+## 3.4.6 只存在本机的显示偏好（2.0.0-beta25 起）
+- 少一点动画：localStorage 的 `bank-calm`（'1' 打开），index.html 里在第一次画页面前给 `<html>` 加 `calm` 类，CSS `html.calm *` 关掉所有动画和过渡；app.js 用 `calmOn()` 判断，抽奖和特别任务确认的等待时间也缩短。不进 state、不同步
+- 备份提醒：`backupDue()`：开始使用超过 7 天，并且同步成功时间（`bank-gh-sync` 的 `lastOk`）和上次导出时间（`bank-last-export`）都在 7 天以前，就在设置页「备份」板块里写一行。只写提示，不弹窗
+- 提示气泡（toast）在屏幕下方、底部导航上面（横屏大屏贴底）
 
 ## 3.5 界面文字与翻译（1.9.0 起）
 
@@ -107,7 +112,6 @@
 - **任务分组**：每日、每周、非必要三组在 `logic.js` 的 `GROUPS`；特别任务单独存放在 `state.specials`。学习页分两页（1.11.0 起）：「日常任务」放三组任务，「特别任务」单独一页，可左右滑动切换；特别任务页有「全部 / 每天 / 待办 / 长期」筛选（1.16.1 起）。
 - **特别任务**：规则在 `logic.js` 的 `newSpecial / specialVisible / completeSpecial`；每天重复的特别任务用 `repeat: 'daily'`，完成状态按天记在 `doneDay`，`date` 表示开始日期。完成必须经过两步确认（点完成 → 确认窗口 + 滑动到底），这是作者特意要求的，不要简化成一键完成。
 - **进度型特别任务（1.16.0 起）**：`kind: 'progress'`，`mode` 为 `count`（按数量：`total / step / stepMin / stepTix / cur / paid`，章节在 `marks`）或 `items`（按条目，每条在 `items`）。规则在 `logic.js` 的 `newProgress / updateProgress / progressAdvance / progressTick`；进度只能往前，改错用撤销。`date` 是开始日期，`due` 是截止日期，只用来显示，过了不扣东西、不收起。记进度也要走确认窗口 + 滑动确认（`sp-confirm` 弹窗带 `prog`）。处理特别任务的代码要先用 `L.isProgress(g)` 分开。
-- **同人声明**：设置页"关于"、`index.html` 开头注释、`README.md` 里的非官方同人声明不要删。2.0 起界面里已经没有《博德之门 3》的同伴角色，但 git 历史（标记 `v1.25.4` 及更早）里还有立绘和台词，只能免费、非商业使用。
 
 ## 6. 修改数据（不是功能）
 

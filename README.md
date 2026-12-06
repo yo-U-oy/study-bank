@@ -35,11 +35,3 @@
 纯 HTML / CSS / JavaScript，没有构建步骤，直接作为静态网站部署即可。版本记录见 [CHANGELOG.md](CHANGELOG.md)，后续计划见 [ROADMAP.md](ROADMAP.md)，给 AI 助手的开发说明见 [AGENTS.md](AGENTS.md)。
 
 这个项目最早是在 Claude 的 artifact 里开发的，1.8.0 之后迁出，成为现在的独立网页。
-
-## 非官方同人声明 / Fan Content Notice
-
-本项目为免费、非商业的非官方同人作品。1.x 版本（git 历史里）用到的同伴角色及名称来自《博德之门 3》，版权归 Larian Studios 及 Wizards of the Coast 所有；本项目与它们无关，也未经其批准或认可。
-
-学习抽卡银行 (Study Gacha Bank) is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Baldur's Gate 3 characters © Larian Studios. This project is free, non-commercial, and not affiliated with or endorsed by Larian Studios.
-
-旧版本中的角色立绘为 AI 生成的同人图（2.0 起界面已不再使用）。代码可以自由参考，但角色素材不得用于商业用途。

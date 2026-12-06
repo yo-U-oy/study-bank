@@ -1,9 +1,4 @@
 <!DOCTYPE html>
-<!--
-  学习抽卡银行 (Study Gacha Bank) is unofficial Fan Content permitted under the Fan Content Policy.
-  Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. (c)Wizards of the Coast LLC.
-  Baldur's Gate 3 characters (c) Larian Studios. Free, non-commercial fan content; not affiliated with Larian Studios.
--->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -18,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="抽卡银行">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Noto+Serif+SC:wght@500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
 :root{
   /* 白与蓝：白色底、浅蓝描边、深蓝文字；只有稀有度和提示用彩色 */
@@ -167,7 +162,7 @@ nav.tabs button[aria-current="page"] svg{filter:drop-shadow(0 0 6px rgba(16,56,1
 .check input{width:20px;height:20px;accent-color:var(--brass)}
 
 /* 获得提示：像一张小卷轴 */
-#toasts{position:fixed;left:0;right:0;top:calc(12px + env(safe-area-inset-top));z-index:40;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;padding:0 16px}
+#toasts{position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));z-index:40;display:flex;flex-direction:column-reverse;align-items:center;gap:8px;pointer-events:none;padding:0 16px}
 .toast{background:linear-gradient(180deg,#f0f5fc,#fafcff);border:1px solid var(--brass);border-left:3px solid var(--brass-hi);color:var(--brass-hi);padding:10px 16px;border-radius:4px;font-size:15px;max-width:520px;box-shadow:0 8px 24px rgba(0,0,0,.5);animation:drop .35s ease-out;font-family:var(--display)}
 .toast b{font-family:var(--num)}
 @keyframes drop{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
@@ -250,6 +245,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .cal .h1,.cal .h2,.cal .h3{color:var(--text)} .cal .h4{color:#fafcff;font-weight:600}
 .hours svg{width:100%;height:auto;display:block}
 .hours line{stroke:var(--line)} .hours text{fill:var(--muted);font-size:10px}
+html.calm *,html.calm *::before,html.calm *::after{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-iteration-count:1!important}.circle .runes,.cheer .rays,.slide-text{animation:none!important}}
 .alarm{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(196,209,227,.92);animation:alarmflash 1.1s ease-in-out infinite}
 .alarm-box{width:min(92vw,380px);display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding:26px 20px;border:2px solid #0f3366;border-radius:8px;background:#fafcff;box-shadow:0 0 40px rgba(166,50,29,.6)}
@@ -439,6 +435,7 @@ html[lang="en"] .prize .grade,html[lang="en"] .crit,html[lang="en"] .cheer .ctie
   .pagehead h1{font-size:28px}
 }
 @media (min-width:1000px) and (min-height:600px){
+  #toasts{bottom:calc(24px + env(safe-area-inset-bottom))}
   #app{max-width:1500px;display:grid;grid-template-columns:104px minmax(0,1fr) 380px;grid-template-rows:minmax(0,1fr)}
   nav.tabs{grid-column:1;grid-row:1;flex-direction:column;justify-content:flex-start;gap:10px;padding:22px 8px;border-top:0;border-right:1px solid var(--line);box-shadow:1px 0 0 rgba(56,108,180,.18);background:linear-gradient(90deg,#fafcff,#fafcff)}
   nav.tabs button{flex:none;padding:14px 4px;gap:6px}
@@ -506,6 +503,7 @@ body.sorting{touch-action:none}
   const bm = document.getElementById('bootmsg'); if (bm) bm.textContent = tt(bm.textContent);
   document.querySelectorAll('#main h1, #tabs button').forEach(el => { const n = el.lastChild; if (n && n.nodeType === 3) n.textContent = tt(n.textContent); });
   if (window.LANG === 'en') document.title = 'Study Gacha Bank';
+  try { if (localStorage.getItem('bank-calm') === '1') document.documentElement.classList.add('calm'); } catch (e) { }
 })();
 </script>
 <script src="logic.js"></script>

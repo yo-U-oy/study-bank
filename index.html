@@ -72,6 +72,10 @@ nav.tabs{display:flex;padding-bottom:max(0px,calc(env(safe-area-inset-bottom) - 
 nav.tabs button{flex:1;padding:8px 4px 4px;color:var(--muted);font-size:13px;letter-spacing:.2em;display:flex;flex-direction:column;align-items:center;gap:2px;font-family:var(--display)}
 nav.tabs svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
 nav.tabs button[aria-current="page"]{color:var(--brass-hi)}
+nav.tabs button{position:relative}
+body[data-timer="study"] nav.tabs button[data-tab="today"]::after,body[data-timer="play"] nav.tabs button[data-tab="draw"]::after{content:'';position:absolute;top:5px;left:calc(50% + 9px);width:8px;height:8px;border-radius:50%;background:var(--brass-hi);box-shadow:0 0 0 0 rgba(16,56,112,.45);animation:tdot 2s ease-out infinite}
+body.tpaused nav.tabs button::after{background:transparent!important;border:2px solid var(--brass-hi);width:5px!important;height:5px!important;animation:none!important}
+@keyframes tdot{0%{box-shadow:0 0 0 0 rgba(16,56,112,.45)}70%,100%{box-shadow:0 0 0 6px rgba(16,56,112,0)}} /* 计时中的小点：一圈一圈往外淡开（少一点动画时不动） */
 nav.tabs button[aria-current="page"] svg{filter:drop-shadow(0 0 6px rgba(16,56,112,.45))}
 
 /* 按钮：主按钮是鎏金的 */

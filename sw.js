@@ -1,7 +1,7 @@
 // 离线缓存：App 自己的文件只用这个版本缓存里的（缓存里没有才去网上取），保证同一时间所有文件都是同一个版本。
 // 新版本只通过「改了 VERSION 的新 sw.js」整批下载、整批换上；以前在后台一个个更新文件，可能新旧文件混在一起出错。
 // 字体是外部文件，照旧：先用缓存，同时在后台更新。
-const VERSION = '2.0.0-beta48'; // 和 js/base.js 的 APP_VERSION 保持一致；改了它，手机才会去下载新版
+const VERSION = '2.0.0-beta49'; // 和 js/base.js 的 APP_VERSION 保持一致；改了它，手机才会去下载新版
 const CACHE = 'study-bank-' + VERSION;
 const SHELL = [
   './',

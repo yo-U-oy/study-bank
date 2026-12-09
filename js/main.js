@@ -100,8 +100,22 @@ function viewOnboard() {
     '</div>'
   );
 }
+// 计时中：底部导航上对应的那一格（学习计时在「今天」，游戏计时在「游戏」）亮一个小点，在哪一页都看得到。暂停时是空心的点
+function timerMark() {
+  const t = phase === 'ready' && S && S.timer,
+    b = document.body;
+  b.dataset.timer = t ? (t.kind === 'play' ? 'play' : 'study') : '';
+  b.classList.toggle('tpaused', !!(t && t.paused));
+  document.querySelectorAll('#tabs button').forEach(el => {
+    // 读屏软件看不到小点，所以在按钮的名字后面加上「正在计时」
+    if (t && el.dataset.tab === (t.kind === 'play' ? 'draw' : 'today'))
+      el.setAttribute('aria-label', el.textContent.trim() + tt('（正在计时）'));
+    else el.removeAttribute('aria-label');
+  });
+}
 function renderMain() {
   relabelTabs();
+  timerMark();
   const top = main.scrollTop;
   tabs.hidden = phase !== 'ready';
   if (phase === 'loading') return;

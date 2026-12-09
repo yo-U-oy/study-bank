@@ -57,7 +57,7 @@ window.I18N_EN = {
   '再专注': 'Focus', '分钟，拿到今天的启动奖': 'more min to get today\'s starter bonus',
   '距离下一张抽奖券还差': 'Next ticket in', '今天的时长奖励已经领满，继续专注仍会记录': 'Today\'s time rewards are maxed out. Focus is still recorded',
   '余额还可以玩': 'Balance left:', '余额刚好用完，该停下来了': 'Balance used up. Time to stop', '，超出的会记成欠账': ', extra time becomes debt',
-  '已暂停': 'Paused', '已暂停：': 'Paused: ', '正在计时：': 'Timing: ', '计时中': 'Timing',
+  '已暂停': 'Paused', '已暂停：': 'Paused: ', '正在计时：': 'Timing: ', '（正在计时）': ' (timer running)', '计时中': 'Timing',
   '这次计时超过 3 小时': 'This timer ran over 3 hours', '计时器显示': 'The timer shows',
   '。如果中途忘了停，可以改成实际的分钟数。': '. If you forgot to stop it, you can change it to the real number of minutes.',
   '实际分钟数': 'Actual minutes', '确认并结束': 'Confirm and finish', '继续计时': 'Keep timing',

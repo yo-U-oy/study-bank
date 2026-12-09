@@ -117,6 +117,7 @@
 ### 4.6 设置页和显示
 - 大板块用 `foldSection()` 包成可以折叠的 `<details>`，默认收起，打开状态记在 `foldOpen`（只在本次打开页面期间记住）。新增大板块时加进 `viewSettings()` 末尾的列表。
 - **大屏排版**（1.18.0）：宽度 >= 700px 且高度 >= 600px 算大屏（`index.html` 的媒体查询和 `js/base.js` 的 `bigMQ` 用同一个条件）。>= 1000px 是横屏排版：左边竖导航，中间 `main`，右边常驻面板 `#side`；700–999px 是竖屏排版：顶部 `#side` + 底部导航。`#side` 由 `renderSide()` 生成（`bankHtml`、`runningHtml('runS')`、`daylineHtml`、`recentHtml`），面板里已有的内容主页面里用 CSS 隐藏（`main .dayline / .running / .bank / .recent`）。面板在 `renderMain()` 末尾、每分钟的计时刷新、写入流水后都会刷新。计时时间面板用 `#runS`、主页面用 `#runT`，`updateClock()` 两个都更新；不要让同一个 id 出现两次。新加的全屏弹层要想一下大屏的尺寸（计时界面用 `--cs` 统一缩放）。跨过界线时 `bigMQ` 的 change 事件会重新 `render()`。手机、手机横屏、iPad 横竖屏都要测（390x844、844x390、1180x820、820x1180），并检查没有横向溢出。
+- **计时中的小点**（2.0.0-beta49，作者要的：计时时在很小的地方一直有个东西，不用显示时间）：`timerMark()`（js/main.js，每次 `renderMain` 调用）给 `<body>` 设 `data-timer`（study 或 play）和 `tpaused` 类，CSS 在底部导航对应那一格（学习计时在「今天」，游戏计时在「游戏」）右上角画一个 8px 的小点，慢慢一圈圈往外淡开；暂停时是空心的；少一点动画时不动。读屏软件用按钮的 `aria-label`（「今天（正在计时）」）。测试 `tests/ui_timer_dot.py`
 - 提示气泡（toast）在屏幕下方、底部导航上面（横屏大屏贴底）；有窗口开着时（`#layer` 不为空）挪到上面，不挡按钮。
 - **只存在本机的偏好**（不进 state、不同步）：少一点动画 `bank-calm`（index.html 在第一次画页面前给 `<html>` 加 `calm` 类，CSS `html.calm *` 关掉动画和过渡；`calmOn()` 判断，抽奖和确认的等待也缩短）；系统通知 `bank-notify`；语言 `bank-lang`；今天页默认哪一页 `bank-today-page`；回顾看过 `bank-review-seen`；上次导出 `bank-last-export`。
 - **备份提醒**：`backupDue()`：开始使用超过 7 天，并且同步成功时间（`bank-gh-sync` 的 `lastOk`）和上次导出时间都在 7 天以前，就在设置「备份」里写一行。只写提示，不弹窗。

@@ -1,7 +1,7 @@
 """任务模板：每个模板都能加进导入框、预览没有错误、确认后任务真的加上了。
 用法：python3 tests/ui_templates.py http://localhost:8000
 """
-import asyncio, sys
+import os, asyncio, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8000'
@@ -10,7 +10,7 @@ BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8000'
 async def main():
     fails = []
     async with async_playwright() as p:
-        b = await p.chromium.launch()
+        b = await getattr(p, os.environ.get('BROWSER', 'chromium')).launch()  # BROWSER=webkit 时用 Safari 的内核
         ctx = await b.new_context(locale='zh-CN', viewport={'width': 390, 'height': 844}, service_workers='block')
         await ctx.route('**/fonts.*/**', lambda r: r.fulfill(status=200, content_type='text/css', body=''))
         pg = await ctx.new_page()

@@ -57,7 +57,7 @@ window.I18N_EN = {
   '再专注': 'Focus', '分钟，拿到今天的启动奖': 'more min to get today\'s starter bonus',
   '距离下一张抽奖券还差': 'Next ticket in', '今天的时长奖励已经领满，继续专注仍会记录': 'Today\'s time rewards are maxed out. Focus is still recorded',
   '余额还可以玩': 'Balance left:', '余额刚好用完，该停下来了': 'Balance used up. Time to stop', '，超出的会记成欠账': ', extra time becomes debt',
-  '已暂停': 'Paused', '已暂停：': 'Paused: ', '正在计时：': 'Timing: ', '计时中': 'Timing',
+  '已暂停': 'Paused', '已暂停：': 'Paused: ', '正在计时：': 'Timing: ', '（正在计时）': ' (timer running)', '计时中': 'Timing',
   '这次计时超过 3 小时': 'This timer ran over 3 hours', '计时器显示': 'The timer shows',
   '。如果中途忘了停，可以改成实际的分钟数。': '. If you forgot to stop it, you can change it to the real number of minutes.',
   '实际分钟数': 'Actual minutes', '确认并结束': 'Confirm and finish', '继续计时': 'Keep timing',
@@ -347,6 +347,7 @@ window.I18N_EN = {
   '限时任务要写截止时间，比如：截止16:00': 'A timed task needs a deadline, for example: 截止16:00', '限时任务不能和「每天」一起用': 'A timed task cannot be combined with "daily"', '时间不对：': 'Invalid time: ',
   '添加': 'Add',
   // 其它
+  'GitHub 上的数据来自更新版本的 App。请先更新这里的 App（完全关掉再打开），再同步。为了不覆盖新数据，这台先不上传。': 'The data on GitHub comes from a newer version of the app. Please update the app here first (fully close and reopen it), then sync. To avoid overwriting newer data, this device will not upload for now.',
   '惩罚（可选）': 'Penalty (optional)', '每日任务每少完成一项扣': 'Per daily task not done, take', '一天最多扣': 'At most per day', '每周任务每少完成一项扣': 'Per weekly task not done, take', '每周可以「今天休息」几天': 'Rest days allowed per week',
   '天数': 'days', '这个 App 本来只有奖励。如果你觉得有一点压力更能开始，可以打开它：每天凌晨 4 点换日时，前一天每少完成一项每日任务就扣一点；换周时按每周任务扣。默认关着，随时可以关掉。': 'This app is reward-only by default. If a little pressure helps you start, you can turn this on: at the 4 AM day change, a bit is taken for each daily task not done the day before, and at the week change for each weekly task. It is off by default and you can turn it off any time.',
   '现在是「只有零花钱」：扣的是零花钱，最多扣到 0。': 'You are on "pocket money only": pocket money is taken, never below 0.',
@@ -448,4 +449,8 @@ window.I18N_EN = {
   '分 ': 'Split into ', '项（': ' items (', ' 等': ' etc.', '），每项 ': '), each ',
   '「分项」后面要写每一项，用「；」隔开': 'After "分项" list each item, separated by ";"', '分项最多 60 项': 'At most 60 items', '分项的名称最多 30 个字，备注最多 40 个字': 'Item names up to 30 characters, notes up to 40',
   '（零花钱未开启，抽不到）': ' (pocket money is off, cannot be drawn)',
+  '再 # 分钟就有下一张券': '# more minutes to the next ticket', '要继续吗？现在结束也完全没关系，这次的时间都会记下。': 'Keep going? Stopping now is completely fine too; this session is recorded either way.',
+  '这次专注了': 'This session: ', '张抽奖券': 'draw tickets', '时间已经记下了。': 'Your time is recorded.', '今天一共专注': 'Focused today: ', '，手里有': '. Tickets on hand: ', '张券。': '.',
+  '去抽奖': 'Go draw', '好': 'OK', '+# 张券': '+# ticket(s)', '帮我选一个': 'Pick one for me', '今天的日常任务都做完了。': 'All of today\'s routine tasks are done.',
+  '就做这个吧': 'How about this one', '这件不用计时，做完回来记一下就好。': 'No timer needed for this one. Just come back and log it when done.', '开始计时': 'Start timer', '换一个': 'Pick another',
 };

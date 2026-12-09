@@ -1,7 +1,7 @@
 """本周回顾：周日今天页有卡片；打开后数字正确；看过就不再显示；只在比上周多时写「多专注了」。
 用法：python3 tests/ui_review.py http://localhost:8000
 """
-import asyncio, json, sys
+import os, asyncio, json, sys
 from datetime import datetime, timezone, timedelta
 from playwright.async_api import async_playwright
 
@@ -31,7 +31,7 @@ async def main():
         print(('ok  ' if c else 'FAIL'), w)
         if not c: fails.append(w)
     async with async_playwright() as p:
-        b = await p.chromium.launch()
+        b = await getattr(p, os.environ.get('BROWSER', 'chromium')).launch()  # BROWSER=webkit 时用 Safari 的内核
         ctx = await b.new_context(locale='zh-CN', viewport={'width': 390, 'height': 844}, service_workers='block')
         await ctx.route('**/fonts.*/**', lambda r: r.fulfill(status=200, content_type='text/css', body=''))
         pg = await ctx.new_page()

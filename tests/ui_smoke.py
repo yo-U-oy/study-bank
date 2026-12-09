@@ -6,7 +6,7 @@
   python3 tests/ui_smoke.py            # 默认 http://localhost:8000
 需要：pip install playwright && playwright install chromium
 """
-import asyncio, sys
+import os, asyncio, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8000'
@@ -67,7 +67,7 @@ async def visit(b, lang, vp):
 async def main():
     bad = 0
     async with async_playwright() as p:
-        b = await p.chromium.launch()
+        b = await getattr(p, os.environ.get('BROWSER', 'chromium')).launch()  # BROWSER=webkit 时用 Safari 的内核
         for lang in ['zh', 'en']:
             for vp in VIEWPORTS:
                 errs, problems, miss = await visit(b, lang, vp)

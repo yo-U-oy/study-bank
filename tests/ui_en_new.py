@@ -1,7 +1,7 @@
 """英文界面：把这些天新加的窗口都打开一遍（计数、心愿单、流水修正、本周回顾、模板、奖励方式、累积大奖、只有零花钱），检查没有漏翻的中文。
 用法：python3 tests/ui_en_new.py http://localhost:8000
 """
-import asyncio, sys
+import os, asyncio, sys
 from datetime import datetime, timezone, timedelta
 from playwright.async_api import async_playwright
 
@@ -80,7 +80,7 @@ async def run(b, money_only):
 async def main():
     bad = 0
     async with async_playwright() as p:
-        b = await p.chromium.launch()
+        b = await getattr(p, os.environ.get('BROWSER', 'chromium')).launch()  # BROWSER=webkit 时用 Safari 的内核
         for mo in [False, True]:
             errs, miss = await run(b, mo)
             ok = not errs and not miss

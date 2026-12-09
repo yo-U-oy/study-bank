@@ -72,6 +72,15 @@ nav.tabs{display:flex;padding-bottom:max(0px,calc(env(safe-area-inset-bottom) - 
 nav.tabs button{flex:1;padding:8px 4px 4px;color:var(--muted);font-size:13px;letter-spacing:.2em;display:flex;flex-direction:column;align-items:center;gap:2px;font-family:var(--display)}
 nav.tabs svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
 nav.tabs button[aria-current="page"]{color:var(--brass-hi)}
+nav.tabs button{position:relative}
+body[data-timer="study"] nav.tabs button[data-tab="today"]::after,body[data-timer="play"] nav.tabs button[data-tab="draw"]::after{content:'';position:absolute;top:5px;left:calc(50% + 9px);width:8px;height:8px;border-radius:50%;background:var(--brass-hi);box-shadow:0 0 0 0 rgba(16,56,112,.45);animation:tdot 2s ease-out infinite}
+body.tpaused nav.tabs button::after{background:transparent!important;border:2px solid var(--brass-hi);width:5px!important;height:5px!important;animation:none!important}
+#layer .overlay .tixpop{position:absolute;left:50%;top:31%;transform:translate(-50%,0);padding:10px 20px;border-radius:999px;background:var(--brass-hi);color:#fff;font-family:var(--display);font-size:20px;letter-spacing:.1em;white-space:nowrap;box-shadow:0 6px 20px rgba(16,56,112,.35);animation:tixpop 2.6s ease-out forwards;pointer-events:none;z-index:3}
+@keyframes tixpop{0%{opacity:0;transform:translate(-50%,16px) scale(.7)}15%{opacity:1;transform:translate(-50%,0) scale(1.08)}25%{transform:translate(-50%,0) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-24px)}} /* 计时途中拿到券 */
+.donegot{margin:4px 0;font-size:17px}.donegot b{font-size:30px;color:var(--brass-hi);margin:0 4px}
+.pickrow{display:flex;justify-content:flex-end;margin:-4px 0 8px}
+.pickname{font-family:var(--display);font-size:22px;color:var(--brass-hi);text-align:center;margin:8px 0}.pickname.spin{opacity:.6}
+@keyframes tdot{0%{box-shadow:0 0 0 0 rgba(16,56,112,.45)}70%,100%{box-shadow:0 0 0 6px rgba(16,56,112,0)}} /* 计时中的小点：一圈一圈往外淡开（少一点动画时不动） */
 nav.tabs button[aria-current="page"] svg{filter:drop-shadow(0 0 6px rgba(16,56,112,.45))}
 
 /* 按钮：主按钮是鎏金的 */

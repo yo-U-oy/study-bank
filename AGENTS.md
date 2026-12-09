@@ -75,6 +75,12 @@
 - 三组在 `logic.js` 的 `GROUPS`。今天页分两页（`PAGES = ['routine','special']`，左右滑动）：「日常任务」放三组任务，「特别任务」单独一页。
 - **怎么记**（2.0.0-beta39）：任务修改窗口里「怎么记」（`t-how`：time / check / count，`taskHow()`）。计时是默认；打勾就是 `manual: true`；计数是 `manual: true` 再加 `goal`（每完成一次要多少）和 `unit`（单位，是数据，不翻译）。数量记在 `per.manual[id]`：`L.manualCheck(state, id, n)` 一次加 n 个，最多到 `target × goal`；`L.taskCount` 按 `floor(数量 / goal)` 算完成次数，`L.countUnits` 取数量。卡片上的「记数量」打开 modal type `count`。测试 `tests/ui_count.py`
 - **长时间计时**：专注计时达到 `LONG_SEC`（5 小时）时 `checkLong()` 弹出调整窗口，`tryCheckpoint()` 在确认前不发奖；选继续后门槛加 `LONG_STEP`。改成的分钟数少于已结算的时间时，`finishAdjusted()` 先回到 `S.timerBase.prev` 再结算。
+- **专注的几处小设计**（2.0.0-beta50，作者 2026-12-09 定：抽奖要帮的是「中途想停」和「做完的满足感」）：
+  - 计时途中拿到券（`tryCheckpoint`）：计时界面开着时 `ticketPop(n)` 在圆圈上弹出「+N 张券」。这次计时拿到的券数累计在 `S.timer.tix`（计时只在本机，不同步）。
+  - 点「结束」时 `nextTixLeft(now)`（离下一张时长券或启动奖还差几秒）在 `ALMOST_SEC`（5 分钟）以内：先弹 modal type `almost` 问要不要继续；「继续」接着计时（暂停着就恢复），「结束」走 `stopTimer(true)` 照常结束。不扣任何东西，也不再追问。ACT 里要写 `stop: () => stopTimer()`，不能直接传 `stopTimer`（ACT 会把按钮当成第一个参数）。
+  - 结束后的小结 modal type `done`（`doneHtml`）：这次多久、这次一共拿到几张券（途中的也算）、今天一共专注多久，按钮「去抽奖」（能抽时）。**不写钱**：作者担心「为了抽钱才做事」，所以今天页、计时界面、小结都不出现零花钱，钱只在抽奖页（和大屏的侧边面板）看。只记录时间的长期任务计时不出小结。
+  - 「帮我选一个」：日常任务页上方的按钮（还没做完的日常任务多于 1 件时才有）。`pickList()` 是每日 / 每周 / 非必要里生效中、没结束、今天还没做完的任务；`pickTask(not)` 随机挑一件（「换一个」不会又是同一件），modal type `pick` 里名字先转几下再停（少一点动画时直接停）。计时的任务可以直接「开始计时」；打勾 / 计数的只提示做完回来记。不额外给奖励，不挑特别任务。
+  - 测试 `tests/ui_focus_flow.py`
 - **倒计时 / 番茄钟到点**（2.0.0-beta34）：`checkTarget` 响一下并提示一次（每次计时只提示一次）。
 - **拖动排序**（2.0.0-beta12）：长按拖动在 js/main.js 的 `initSort()`（卡片带 `data-sort data-id data-sg`，`sg` 是排序范围：`t-<分组>` 或 `sp-long`）。顺序就是 `S.tasks` / `S.specials` 数组的顺序，`applySort` 只重排这一组可见项占用的位置；长期任务页按数组顺序显示（其它类别仍按日期）。拖动期间不要重画页面（每分钟刷新已避开）。
 
@@ -117,6 +123,7 @@
 ### 4.6 设置页和显示
 - 大板块用 `foldSection()` 包成可以折叠的 `<details>`，默认收起，打开状态记在 `foldOpen`（只在本次打开页面期间记住）。新增大板块时加进 `viewSettings()` 末尾的列表。
 - **大屏排版**（1.18.0）：宽度 >= 700px 且高度 >= 600px 算大屏（`index.html` 的媒体查询和 `js/base.js` 的 `bigMQ` 用同一个条件）。>= 1000px 是横屏排版：左边竖导航，中间 `main`，右边常驻面板 `#side`；700–999px 是竖屏排版：顶部 `#side` + 底部导航。`#side` 由 `renderSide()` 生成（`bankHtml`、`runningHtml('runS')`、`daylineHtml`、`recentHtml`），面板里已有的内容主页面里用 CSS 隐藏（`main .dayline / .running / .bank / .recent`）。面板在 `renderMain()` 末尾、每分钟的计时刷新、写入流水后都会刷新。计时时间面板用 `#runS`、主页面用 `#runT`，`updateClock()` 两个都更新；不要让同一个 id 出现两次。新加的全屏弹层要想一下大屏的尺寸（计时界面用 `--cs` 统一缩放）。跨过界线时 `bigMQ` 的 change 事件会重新 `render()`。手机、手机横屏、iPad 横竖屏都要测（390x844、844x390、1180x820、820x1180），并检查没有横向溢出。
+- **计时中的小点**（2.0.0-beta49，作者要的：计时时在很小的地方一直有个东西，不用显示时间）：`timerMark()`（js/main.js，每次 `renderMain` 调用）给 `<body>` 设 `data-timer`（study 或 play）和 `tpaused` 类，CSS 在底部导航对应那一格（学习计时在「今天」，游戏计时在「游戏」）右上角画一个 8px 的小点，慢慢一圈圈往外淡开；暂停时是空心的；少一点动画时不动。读屏软件用按钮的 `aria-label`（「今天（正在计时）」）。测试 `tests/ui_timer_dot.py`
 - 提示气泡（toast）在屏幕下方、底部导航上面（横屏大屏贴底）；有窗口开着时（`#layer` 不为空）挪到上面，不挡按钮。
 - **只存在本机的偏好**（不进 state、不同步）：少一点动画 `bank-calm`（index.html 在第一次画页面前给 `<html>` 加 `calm` 类，CSS `html.calm *` 关掉动画和过渡；`calmOn()` 判断，抽奖和确认的等待也缩短）；系统通知 `bank-notify`；语言 `bank-lang`；今天页默认哪一页 `bank-today-page`；回顾看过 `bank-review-seen`；上次导出 `bank-last-export`。
 - **备份提醒**：`backupDue()`：开始使用超过 7 天，并且同步成功时间（`bank-gh-sync` 的 `lastOk`）和上次导出时间都在 7 天以前，就在设置「备份」里写一行。只写提示，不弹窗。
@@ -127,7 +134,7 @@
 - 新加的界面文字一律写成 `tt('中文')`，并在 `i18n-en.js` 里补上英文（同一个中文只能写一次，写两次时后面的会盖掉前面的，`release.test.js` 会检查）。检查漏翻：`tests/ui_en_new.py`、`ui_smoke.py`（页面里设 `window.I18N_MISSING = new Set()`，切到英文点一遍）。
 - **不要翻译数据**：写进流水的标签（`logAppend` 的 `label`、`logic.js` 的 `give()`）、计时记录的名字、用户自己起的任务名，一律保持原样，不包 `tt()`。流水页显示原文；提示气泡里用 `ttLabel()` 翻译（规则在 i18n.js 的 `LABELS`）。
 - 句子里夹数字时，英文语序不同就用占位符：`tt('第 # 项').replace('#', n)`。`js/` 里已有局部变量叫 `t` 和 `T`，所以翻译函数叫 `tt`。切换语言会重新加载页面（`setLang`）。
-- **自定义叫法**（2.0.0-beta40，只在中文界面）：`settings.terms = { play, focus }`（会同步；排队的整份设置生效时 `applyOne` 会保留它）。`tt()` 在中文模式下把「玩游戏 / 游戏」换成 `play`、「专注」换成 `focus`（通过 `window.currentTerms()`）。所以**界面文字一定要经过 `tt()` 才会跟着换**；数据不经过 `tt()`，保持原样，这是故意的。底部导航的字在 `relabelTabs()` 里按 `data-raw` 重写。设置在 `termsHtml`，规则 `L.termsError`。抽奖券的叫法没做（「张券」的量词换了不通顺）。测试 `tests/ui_terms.py`
+- **自定义叫法**（2.0.0-beta40，只在中文界面）：`settings.terms = { play, focus }`（会同步；排队的整份设置生效时保留现在的，见 6「修改都要问生效时间」）。`tt()` 在中文模式下把「玩游戏 / 游戏」换成 `play`、「专注」换成 `focus`（通过 `window.currentTerms()`）。所以**界面文字一定要经过 `tt()` 才会跟着换**；数据不经过 `tt()`，保持原样，这是故意的。底部导航的字在 `relabelTabs()` 里按 `data-raw` 重写。设置在 `termsHtml`，规则 `L.termsError`。抽奖券的叫法没做（「张券」的量词换了不通顺）。测试 `tests/ui_terms.py`
 
 ## 5. 发布新版本（每次都要做，不能漏）
 
@@ -141,11 +148,11 @@
 ## 6. 不能破坏的地方
 
 - **不要用旧数据覆盖新数据**：以前因为旧缓存覆盖新数据丢过一次余额。以后做多设备同步时，写入前要先确认远端没有更新的版本（比如 GitHub 的 `sha`）。
-- **同步（1.19.0 起）**：核心是**永远不去覆盖更新的数据**。`ghSync()` 每次先读远端 `data.json`（`ghRemote`，超过 1MB 时改读 blob），再按这个顺序判断（`ghSyncOnce`）：远端没有文件 → 上传；内容和这台一样 → 什么都不做；远端 sha 等于上次同步的 `baseSha` → 这台有新记录就上传，上传一定带上 sha，被别人抢先改过 GitHub 会返回 409/422，这时重新判断，不能硬写；远端变了且这台没有新记录 → 下载并替换（`ghApply`，替换前存 `bank-gh-undo`）；远端变了且这台也有新记录 → 冲突，弹窗让用户选，**不自动合并**。比较用 `syncHash`（键排序后算指纹，忽略 `timer / undo / hist / timerBase / act`）。计时只留在开始它的那台：不上传 `timer`，下载时丢掉远端的 `timer`，这台正在计时就先不下载、也不弹冲突窗。检查的时机：打开 App、从后台切回前台、记账后约 30 秒。远端文件读不懂（`app` 字段不对或不是 JSON）一律不覆盖。新增 state 字段如果是只属于这台设备的（像计时），要加进 `GH_LOCAL_ONLY`。改同步代码后要跑模拟两台设备的测试 `tests/ui_sync.py`（假 GitHub，覆盖首次连接、下载、上传、三种冲突选择、409 抢先写、计时中、大文件、读不懂的文件、旧设置升级）。
+- **同步（1.19.0 起）**：核心是**永远不去覆盖更新的数据**。`ghSync()` 每次先读远端 `data.json`（`ghRemote`，超过 1MB 时改读 blob），再按这个顺序判断（`ghSyncOnce`）：远端没有文件 → 上传；内容和这台一样 → 什么都不做；远端 sha 等于上次同步的 `baseSha` → 这台有新记录就上传，上传一定带上 sha，被别人抢先改过 GitHub 会返回 409/422，这时重新判断，不能硬写；远端变了且这台没有新记录 → 下载并替换（`ghApply`，替换前存 `bank-gh-undo`）；远端变了且这台也有新记录 → 冲突，弹窗让用户选，**不自动合并**。比较用 `syncHash`（键排序后算指纹，忽略 `timer / undo / hist / timerBase / act`）。计时只留在开始它的那台：不上传 `timer`，下载时丢掉远端的 `timer`，这台正在计时就先不下载、也不弹冲突窗。检查的时机：打开 App、从后台切回前台、记账后约 30 秒。远端文件读不懂（`app` 字段不对或不是 JSON）一律不覆盖；远端是更新版本的 App 写的（`state.v` 大于 `L.STATE_V`），既不下载也不上传，提示先更新这台的 App。新增 state 字段如果是只属于这台设备的（像计时），要加进 `GH_LOCAL_ONLY`。改同步代码后要跑模拟两台设备的测试 `tests/ui_sync.py`（假 GitHub，覆盖首次连接、下载、上传、三种冲突选择、409 抢先写、计时中、大文件、读不懂的文件、旧设置升级）。
 - **每周快照**：同步结果是 pushed / same / pulled（两边一致）之后调用 `ghSnapshot()`：这一周（`L.weekKey`，周一的日期）还没存过，就把同样的内容（`syncPayload()`）PUT 到 `snapshots/<周一>.json`，不带 sha，所以只会新建，文件已存在时 GitHub 返回 422，当作已经存过。存过的周记在 `bank-gh-sync` 的 `snapWeek`。快照格式和导出备份一样，可以直接「导入备份」。
 - **数据结构向后兼容**：state 有版本号 `v`（`L.STATE_V`，当前 8；第 8 版去掉日历留下的任务 `slots` 和 `today.plan`；第 5 版加入特别任务 `state.specials`，第 6 版把临时任务并入特别任务，第 7 版加入修改排队 `state.scheduled` 和任务的 `startDate / endDate`，去掉了 `pendingSettings`、任务的 `pending / activeFrom / endAt`）。改数据结构时把 `STATE_V` 加一，并在 `logic.js` 的 `migrate()` 里加升级步骤，不要让旧数据读不出来。读进来的数据（打开、导入、从 GitHub 下载）一律走 `prepareState(now)`：先 `migrate`，再 `L.repairState`（数字变成「不是数字」、券或零花钱变负数、缺了列表这类明显坏掉的值就地修好，正常的数据一点不改；修过会提示作者并记进 `bank-errors`）。导入的备份如果 `v` 比 `STATE_V` 大（更新版本的 App 导出的），不导入，提醒先更新 App。
 - **日界线**：东京时间凌晨 4:00 算新的一天，每周从周一开始（`dayKey` / `weekKey`）。
-- **修改都要问生效时间（1.12.0 起）**：改奖励数值 / 奖池、增删改任务、增删改特别任务时，都要显示「什么时候生效？」（`whenHtml` / `readWhen`），选项是立即（默认）、下周一、自选日期。以后的日子用 `L.schedule()` 放进 `state.scheduled` 排队，换日时 `applyScheduled()` 按日期先后执行，可以排多条，设置页「准备生效的修改」可以取消。这是作者要求的：给自己时间适应新规则，防止一时冲动改规则。新增可修改的东西时也要接上这套。只改名字时例外（2.0.0-beta38）：修改已有的任务 / 特别任务时，如果变的只有名字（`NAME_FIELD`：`t-name / pg-name / sp-name / sp-n数字`），「什么时候生效」自动藏起来、保存后马上生效（`whenAuto` 在窗口第一次画出来时记下表单的值 `modal.whenSnap`，之后每次输入都比较）。调用 `whenHtml(sel, date, pre, edit)` 时 `edit` 为真才有这个行为；新建、删除、奖励、规则照常问。新加的名字类输入框要加进 `NAME_FIELD`。测试 `tests/ui_when.py`
+- **修改都要问生效时间（1.12.0 起）**：改奖励数值 / 奖池、增删改任务、增删改特别任务时，都要显示「什么时候生效？」（`whenHtml` / `readWhen`），选项是立即（默认）、下周一、自选日期。以后的日子用 `L.schedule()` 放进 `state.scheduled` 排队，换日时 `applyScheduled()` 按日期先后执行，可以排多条，设置页「准备生效的修改」可以取消。这是作者要求的：给自己时间适应新规则，防止一时冲动改规则。新增可修改的东西时也要接上这套。排队的整份设置（`{ settings }`，只来自「保存设置」）生效时，不归设置主表单管的字段保留现在的值（logic.js 的 `OWN_KEYS`：bankShow、terms、penalty、credit），不然排队后再单独改的惩罚、信用会被悄悄改回去（2.0.0-beta47 修好）；以后有新的单独保存的设置板块，也要加进 `OWN_KEYS`。只改名字时例外（2.0.0-beta38）：修改已有的任务 / 特别任务时，如果变的只有名字（`NAME_FIELD`：`t-name / pg-name / sp-name / sp-n数字`），「什么时候生效」自动藏起来、保存后马上生效（`whenAuto` 在窗口第一次画出来时记下表单的值 `modal.whenSnap`，之后每次输入都比较）。调用 `whenHtml(sel, date, pre, edit)` 时 `edit` 为真才有这个行为；新建、删除、奖励、规则照常问。新加的名字类输入框要加进 `NAME_FIELD`。测试 `tests/ui_when.py`
 - **可选的惩罚（2.0.0-beta45 起，默认关闭）**：`settings.penalty = { on, perDaily, perWeekly, capDay, restPerWeek, since }`。规则在 logic.js 的 `applyPenalty(state, now)`：必须在 `rollover` **之前**调用（js/timer.js 的 `checkRollover` 里），因为要看前一天的 `state.today`。前一天每少完成一项每日任务扣 `perDaily`（一天最多 `capDay`）；换周时每少完成一项每周任务扣 `perWeekly`。有游戏时间时扣分钟（可以成欠账）；只有零花钱时扣日元（最多扣到 0）。打开后第一次换日只记 `since`，打开当天不算；好几天没打开不补扣；`state.today.rest`（「今天休息」，`L.takeRest`，每周最多 `restPerWeek` 天，次数记在 `state.week.rests`）那天不扣每日任务。流水条目的时间固定为新一天 4:00、操作编号 0（两台设备各自换日算出来完全一样，同步不会冲突），标签「惩罚：每日任务少完成 N 项」。设置在「惩罚（可选）」板块（`penaltySectionHtml / savePenalty`，排队时只排 `{ patch: { penalty } }`）；今天页有一行规则说明和「今天休息」（`penaltyTodayHtml`，不写还剩几项）。想回到没有惩罚的版本：git 分支 `before-penalty-beta43`。测试 `tests/ui_penalty.py`、logic.test.js
 - **信用与借着玩（1.13.0 / 1.14.0 起）**：余额 <= 0 时也能开始游戏计时（先确认），按 `logic.js` 的 `canBorrow()` 判断能不能借。信用 `state.credit = { score, day, prevBank }`（可选字段，没有时 `ensureCredit()` 从 70 分建起），每天换日时 `updateCredit()` 按前一天结束时的余额加减分。设计原则：只看还款趋势，掉得慢、涨得快，只限制借，不扣已经拿到的东西；**不要在主界面显示信用分数，也不要弹出信用相关的提示；也不要显示「还剩 N 项」这类待办计数（作者觉得有压力），只有今天截止的才提示**（作者看到分数会紧张，1.15.0 起只在设置的折叠板块「借着玩与信用」里写等级和规则）。借着玩默认每 2 小时提醒一次（作者觉得更频繁会焦虑）。1.16.3 起规则可在设置里改：`settings.credit`（没有时用 `CREDIT_PRESETS.normal`，通过 `L.creditCfg(state)` 读取）；排队时只排 `{ patch: { credit } }`，不要整份设置覆盖。
 
@@ -160,9 +167,11 @@
 
 - 全部测试：`sh tests/run.sh`（说明见 `tests/README.md`）。2.0.0-beta38 起 GitHub 会自动跑（`.github/workflows/test.yml`）：每次推到 main、每个 PR，结果在 PR 页面上显示绿勾或红叉。红叉时先修好再合并。规则测试和发布检查只需要 Node：`node --test tests/*.test.js`；界面测试用 Python + Playwright。
 - 改了 logic.js 的规则，就在 `tests/logic.test.js` 里加一条；新功能的界面测试写成 `tests/ui_功能名.py`，`run.sh` 会自动跑。
+- 随机操作测试 `tests/fuzz.test.js`（2.0.0-beta47）：固定种子，模拟几百种「很多天乱用」的顺序，每一步检查没有坏数字、券和零花钱不为负、每月发的钱不超上限、App 自己算出来的数据不会被 `repairState` 当成坏数据。失败时打印种子和第几步。加了新的规则函数，也加进它的 `ops`。
 - `release.test.js` 会检查两处版本号一致、CHANGELOG 第一条是这一版、`sw.js` 的 `SHELL` 里的文件都存在、js/ 顶层名字不重复、英文词典没有用不到的词条（删了界面文字，词典也要删）、也没有重复的中文。
 - 手动测试：Playwright 的 `page.clock` 可以快进时间测试计时、闹铃和换日。新用户的界面语言按系统语言决定：测试中文界面时把浏览器 locale 设成 `zh-CN`。特别任务在学习页第二页（`[data-act=tpage][data-p=special]`）；设置页的板块默认收起。
 - 测试 Service Worker 需要用 `python3 -m http.server` 在 localhost 打开（`tests/ui_offline.py` 自己会开）。
+- 浏览器：界面测试默认用 Chromium；环境变量 `BROWSER=webkit` 时用 WebKit（iPhone / iPad 上 Safari 的内核）。GitHub 的自动检查里有单独的 `webkit` 任务，把大部分界面测试在 WebKit 上再跑一遍（`ui_offline / ui_perf / ui_errors` 依赖 Chrome 的特性或只看速度，不在 WebKit 上跑）。这台开发用的电脑可能下载不了 WebKit，那就看 PR 上的结果。新写的界面测试要用 `getattr(p, os.environ.get('BROWSER', 'chromium')).launch()`。
 - PR 上的自动检查还会看：改了 App 的文件（index.html、js/、logic.js、i18n、manifest、icons）却没改 `sw.js` 的 `VERSION`，就报错。
 - 速度：`tests/ui_perf.py` 放进两年的流水，检查打开 App、打开全部流水、记一笔的时间。
 
@@ -174,8 +183,9 @@
 
 **作者已经决定的（2026-12-06 / 07），不要再当成新建议提出来**
 - 不做：「下次从这里开始」、先做 2 分钟、快捷指令 / Siri 开始、回来券、简化信用系统、奖励商店、深色主题、规则开关（欠账、余额上限、日界线）。
-- 等抽奖设计想清楚再说：「帮我选一个」（随机挑任务）、开始专注时的随机惊喜。
+- 抽奖设计（2026-12-09）：抽奖要帮的是「中途想停」和「做完的满足感」，做了上面「专注的几处小设计」；「帮我选一个」做了（不加奖励）。开始专注时的随机惊喜：作者回答前后矛盾（又选了「只在抽奖时」），先不做，以后再问。担心「为了抽钱才做事」：做事的页面不出现钱。
 - 放到第三阶段：日语界面、无障碍、导出 CSV。
+- 计时提示（2026-12-09）：只要 App 里底部导航上的小点。不做主屏幕图标角标（像「有新消息」）。锁屏、灵动岛、状态栏上的显示（实时活动）网页 App 做不到，要等以后做成正式的 iPhone App 再说。
 - 抽奖：零花钱留在奖池里（不做独立的「彩蛋」），不在界面上显示换算；要「期待感」，所以做了累积大奖；游戏时间和零花钱不能互换；担心的是「太在意钱」和「数字不合理」。
 
 ## 10. 历史

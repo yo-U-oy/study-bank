@@ -37,7 +37,7 @@ async def main():
     base = f'http://localhost:{port}/index.html'
     try:
         async with async_playwright() as p:
-            b = await p.chromium.launch()
+            b = await getattr(p, os.environ.get('BROWSER', 'chromium')).launch()  # BROWSER=webkit 时用 Safari 的内核
             ctx = await b.new_context(locale='zh-CN', viewport={'width': 390, 'height': 844})
             await ctx.route('**/fonts.*/**', lambda r: r.fulfill(status=200, content_type='text/css', body=''))
             pg = await ctx.new_page()

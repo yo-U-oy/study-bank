@@ -449,4 +449,8 @@ window.I18N_EN = {
   '分 ': 'Split into ', '项（': ' items (', ' 等': ' etc.', '），每项 ': '), each ',
   '「分项」后面要写每一项，用「；」隔开': 'After "分项" list each item, separated by ";"', '分项最多 60 项': 'At most 60 items', '分项的名称最多 30 个字，备注最多 40 个字': 'Item names up to 30 characters, notes up to 40',
   '（零花钱未开启，抽不到）': ' (pocket money is off, cannot be drawn)',
+  '再 # 分钟就有下一张券': '# more minutes to the next ticket', '要继续吗？现在结束也完全没关系，这次的时间都会记下。': 'Keep going? Stopping now is completely fine too; this session is recorded either way.',
+  '这次专注了': 'This session: ', '张抽奖券': 'draw tickets', '时间已经记下了。': 'Your time is recorded.', '今天一共专注': 'Focused today: ', '，手里有': '. Tickets on hand: ', '张券。': '.',
+  '去抽奖': 'Go draw', '好': 'OK', '+# 张券': '+# ticket(s)', '帮我选一个': 'Pick one for me', '今天的日常任务都做完了。': 'All of today\'s routine tasks are done.',
+  '就做这个吧': 'How about this one', '这件不用计时，做完回来记一下就好。': 'No timer needed for this one. Just come back and log it when done.', '开始计时': 'Start timer', '换一个': 'Pick another',
 };

@@ -183,11 +183,25 @@ function tryCheckpoint(now) {
   const ev = L.settle(probe);
   if (!ev.length) return;
   probe.timer.committed = el;
+  const n = ev.reduce((a, e) => a + (e.tix > 0 ? e.tix : 0), 0);
+  probe.timer.tix = (probe.timer.tix || 0) + n; // 这次计时一共拿到几张，结束时的小结用
   S = probe;
   logAppend(ev);
   save();
   celebrate(ev);
+  ticketPop(n);
   renderMain();
+}
+// 计时界面开着时，拿到券的那一刻在圆圈上弹出「+1 张券」，让人知道刚才那段没白做
+function ticketPop(n) {
+  const ov = document.querySelector('#layer .overlay');
+  if (!n || !ov) return;
+  const el = document.createElement('div');
+  el.className = 'tixpop';
+  el.setAttribute('aria-hidden', 'true'); // 读屏软件已经会读提示气泡
+  el.textContent = tt('+# 张券').replace('#', n);
+  ov.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
 }
 // 每次计时单独记门槛（按 began 区分）；换了新的计时就回到 5 小时
 let longAt = { began: null, at: LONG_SEC };

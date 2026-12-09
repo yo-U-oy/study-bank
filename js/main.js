@@ -416,7 +416,30 @@ const ACT = {
     renderLayer();
   },
   pause: pauseTimer,
-  stop: stopTimer,
+  stop: () => stopTimer(),
+  'almost-go': () => {
+    modal = null;
+    if (S.timer && S.timer.paused) pauseTimer();
+    else render();
+  },
+  'almost-stop': () => {
+    modal = null;
+    stopTimer(true);
+    renderLayer();
+  },
+  'done-draw': () => {
+    modal = null;
+    renderLayer();
+    setView('draw');
+  },
+  pick: () => pickTask(),
+  'pick-again': () => pickTask(modal && modal.id),
+  'pick-start': () => {
+    const t = S.tasks.find(x => x.id === modal.id);
+    modal = null;
+    renderLayer();
+    if (t) startTimer('study', t);
+  },
   tpage: el => setTodayPage(el.dataset.p),
   'sp-filter': el => {
     spFilter = el.dataset.f;

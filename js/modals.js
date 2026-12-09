@@ -46,6 +46,9 @@ function modalHtml() {
       '</p><div class="row"><button class="btn primary" data-act="m-ok">' +
       m.okLabel +
       tt('</button><button class="btn ghost" data-act="m-close">取消</button></div>');
+  else if (m.type === 'almost') b = almostHtml(m);
+  else if (m.type === 'done') b = doneHtml(m);
+  else if (m.type === 'pick') b = pickHtml(m);
   else if (m.type === 'adjust')
     b =
       (m.long

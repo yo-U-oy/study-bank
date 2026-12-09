@@ -256,6 +256,13 @@ function viewToday() {
   pageAnim = '';
   if (todayPage === 'special') h += specialsHtml(now);
   else {
+    if (pickList().length > 1)
+      h +=
+        '<div class="pickrow"><button class="btn sm ghost" data-act="pick"' +
+        (t ? ' disabled' : '') +
+        '>' +
+        tt('帮我选一个') +
+        '</button></div>';
     L.GROUPS.forEach(g => {
       const list = S.tasks.filter(x => x.group === g.id && !L.isEnded(S, x)),
         open = !collapsed[g.id];
@@ -300,6 +307,54 @@ function viewToday() {
   h += '</div>';
   h += '<button class="btn" data-act="free"' + (t ? ' disabled' : '') + tt('>自由计时（不选任务）</button>');
   return h;
+}
+/* ---------- 帮我选一个：不知道先做哪个时，从还没做完的日常任务里随机挑一件 ---------- */
+function pickList() {
+  return S.tasks.filter(x => ['daily', 'weekly', 'extra'].includes(x.group) && L.isActive(S, x) && !L.isEnded(S, x) && !L.taskDone(S, x));
+}
+function pickTask(not) {
+  let list = pickList();
+  if (list.length > 1 && not) list = list.filter(x => x.id !== not); // 「换一个」不会又挑到同一件
+  if (!list.length) {
+    toast(tt('今天的日常任务都做完了。'));
+    return;
+  }
+  const t = list[Math.floor(Math.random() * list.length)];
+  modal = { type: 'pick', id: t.id };
+  renderLayer();
+  // 像抽奖一样先转几下再停（少一点动画时直接停）
+  const el = $('#pickName');
+  if (!el || calmOn() || list.length < 2) return;
+  el.classList.add('spin');
+  let i = 0;
+  const tick = () => {
+    if (!modal || modal.type !== 'pick' || !el.isConnected) return;
+    if (i < 9) {
+      el.textContent = list[i % list.length].name;
+      i++;
+      setTimeout(tick, 60 + i * 12);
+    } else {
+      el.textContent = t.name;
+      el.classList.remove('spin');
+    }
+  };
+  tick();
+}
+function pickHtml(m) {
+  const t = S.tasks.find(x => x.id === m.id);
+  if (!t) return '';
+  return String(
+    html`<h3>${tt('就做这个吧')}</h3>
+      <p class="pickname" id="pickName">${t.name}</p>
+      ${t.manual ? raw(html`<p class="small muted" style="margin:0">${tt('这件不用计时，做完回来记一下就好。')}</p>`) : ''}
+      <div class="row">
+        ${
+          t.manual
+            ? raw(html`<button class="btn primary" data-act="m-close">${tt('好')}</button>`)
+            : raw(html`<button class="btn primary" data-act="pick-start">${tt('开始计时')}</button>`)
+        }${pickList().length > 1 ? raw(html`<button class="btn ghost" data-act="pick-again">${tt('换一个')}</button>`) : ''}
+      </div>`
+  );
 }
 /* ---------- 生效时间：每次修改都问一下（默认立即），以后的日子先排队 ---------- */
 const mdLabel = k => Number(k.slice(5, 7)) + '/' + Number(k.slice(8, 10));

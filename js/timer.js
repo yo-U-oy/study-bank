@@ -161,10 +161,63 @@ function pauseTimer() {
   save();
   render();
 }
-function stopTimer() {
+// 这次计时离下一张专注券（或今天的启动奖）还差几秒。没有下一张（比如今天的时长券满了）返回 0
+const ALMOST_SEC = 5 * 60;
+function nextTixLeft(now) {
+  const s = S.settings,
+    d = S.today,
+    t = S.timer;
+  if (!t || t.kind !== 'study' || t.rec) return 0;
+  const live = d.totalSec + liveExtra(now);
+  if (!d.start && s.startTickets > 0 && live < s.startMin * 60) return s.startMin * 60 - live;
+  if (!(s.segTickets > 0) || (s.segCap > 0 && d.segs >= s.segCap)) return 0;
+  return Math.max(0, (d.segs + 1) * s.segMin * 60 - live);
+}
+// 点「结束」时离下一张券只差几分钟：轻轻问一句要不要继续。选结束就照常结束，不扣任何东西
+function almostHtml(m) {
+  return String(
+    html`<h3>${tt('再 # 分钟就有下一张券').replace('#', Math.max(1, Math.ceil(m.left / 60)))}</h3>
+      <p style="margin:0">${tt('要继续吗？现在结束也完全没关系，这次的时间都会记下。')}</p>
+      <div class="row">
+        <button class="btn primary" data-act="almost-go">${tt('继续')}</button
+        ><button class="btn ghost" data-act="almost-stop">${tt('结束')}</button>
+      </div>`
+  );
+}
+// 结束计时后的小结：这次多久、这次一共拿到几张券（计时途中拿到的也算），去抽奖。不写钱（做事的时候只想着券）
+function doneHtml(m) {
+  const can = L.canDraw(S);
+  return String(
+    html`<h3>${tt('这次专注了 ') + fmtMin(Math.floor(m.sec / 60))}</h3>
+      ${
+        m.tix
+          ? raw(html`<p class="donegot">${tt('拿到')} <b class="num">${m.tix}</b> ${tt('张抽奖券')}</p>`)
+          : raw(html`<p style="margin:0">${tt('时间已经记下了。')}</p>`)
+      }
+      <p class="small muted" style="margin:0">${tt('今天一共专注 ') + fmtMin(Math.floor(S.today.totalSec / 60)) + tt('，手里有 ') + S.tickets + tt(' 张券。')}</p>
+      <div class="row">
+        ${can ? raw(html`<button class="btn primary" data-act="done-draw">${tt('去抽奖')}</button>`) : ''}<button
+          class="btn ${can ? 'ghost' : 'primary'}"
+          data-act="m-close"
+        >
+          ${tt('好')}
+        </button>
+      </div>`
+  );
+}
+function stopTimer(force) {
   const t = S.timer;
   if (!t) return;
-  const sec = L.elapsedSec(t, Date.now());
+  const now = Date.now(),
+    sec = L.elapsedSec(t, now);
+  if (!force && sec <= 3 * 3600) {
+    const left = nextTixLeft(now);
+    if (left > 0 && left <= ALMOST_SEC) {
+      modal = { type: 'almost', left };
+      renderLayer();
+      return;
+    }
+  }
   if (sec > 3 * 3600) {
     modal = { type: 'adjust', sec, committed: t.kind === 'study' ? t.committed : 0 };
     renderLayer();
@@ -222,7 +275,8 @@ function finishTimer(sec) {
     save();
     render();
     (base ? toastUndo : toast)(tt('这次学了 ') + fmtMin(Math.floor(sec / 60)) + tt('，已经记下了。'));
-    celebrate(ev);
+    modal = { type: 'done', sec, tix: (t.tix || 0) + ev.reduce((a, e) => a + (e.tix > 0 ? e.tix : 0), 0) };
+    renderLayer();
   } else {
     const cost = L.playCost(sec, S.settings.roundTo),
       spent = L.spend(S, cost);

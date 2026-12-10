@@ -1,6 +1,6 @@
 /* 抽卡银行 · attend.js：出勤页（日历、课程、统计、导入导出）
    app 的各个文件按 index.html 里的顺序加载，共用同一个全局作用域（见 AGENTS.md「代码结构」）。
-   出勤数据只存在这台设备的 localStorage（bank-attendance）：不进 state、不进备份、不同步、不上传 GitHub。
+   出勤数据存在这台设备的 localStorage（bank-attendance）：不进 state、不进银行的备份；同步见 attsync.js（另存为私有仓库里的 attendance.json）。
    纯规则在根目录的 attendance.js（window.ATT）。 */
 const ATT_KEY = 'bank-attendance';
 const ATT_PREV_KEY = 'bank-attendance-prev'; // 导入覆盖前的上一版（只留一份）
@@ -59,6 +59,7 @@ function attMutate(label, fn) {
   attRedoStack = [];
   attData = d;
   attSave();
+  attSyncSchedule();
   renderMain();
   return true;
 }
@@ -66,8 +67,9 @@ function attUndo() {
   const s = attUndoStack.pop();
   if (!s) return;
   attRedoStack.push({ label: s.label, json: JSON.stringify(attData) });
-  attData = ATT.normalizeData(s.json).data;
+  attData = ATT.reconcile(attData, ATT.normalizeData(s.json).data); // 撤销也算一次新的修改，同步时才不会被远端的旧状态盖回去
   attSave();
+  attSyncSchedule();
   toast(tt('已撤销：') + esc(s.label));
   renderMain();
 }
@@ -75,8 +77,9 @@ function attRedo() {
   const s = attRedoStack.pop();
   if (!s) return;
   attUndoStack.push({ label: s.label, json: JSON.stringify(attData) });
-  attData = ATT.normalizeData(s.json).data;
+  attData = ATT.reconcile(attData, ATT.normalizeData(s.json).data);
   attSave();
+  attSyncSchedule();
   renderMain();
 }
 const attCourse = (d, cid) => d.courses.find(c => c.id === cid);
@@ -473,7 +476,7 @@ function viewAttend() {
       '<section class="sec"><h2>' +
       tt('还没有出勤数据') +
       '</h2><p style="margin:0">' +
-      tt('这里的数据只保存在这台设备里，不会上传到 GitHub，也不会跟着银行的同步走。换设备或清理浏览器数据之前，请先导出备份。') +
+      tt('出勤数据存在这台设备里，不放进银行的数据。设置了「同步到 GitHub」的话，会和银行用同一个私有仓库同步（另存为 attendance.json）。换设备或清理浏览器数据之前，也可以先导出备份。') +
       '</p><div class="row"><button class="btn primary" data-act="att-import">' +
       tt('导入数据') +
       '</button><button class="btn" data-act="att-course">' +
@@ -485,8 +488,10 @@ function viewAttend() {
     '<section class="sec"><h2>' +
     tt('数据') +
     '</h2><p class="small muted" style="margin:0">' +
-    tt('只保存在这台设备里，不会上传，也不跟着银行同步。换设备或清理浏览器数据前请先导出。') +
-    '</p><div class="row"><button class="btn sm" data-act="att-import">' +
+    tt('不放进银行的数据（data.json）。') +
+    '</p>' +
+    attSyncStatusHtml() +
+    '<div class="row"><button class="btn sm" data-act="att-import">' +
     tt('导入') +
     '</button><button class="btn sm" data-act="att-export">' +
     tt('导出备份') +

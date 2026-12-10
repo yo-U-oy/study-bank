@@ -210,6 +210,7 @@ function render() {
 }
 function setView(v) {
   view = v;
+  if (v === 'attend') attSyncKick();
   lastDraw = v === 'draw' ? lastDraw : null;
   if (v === 'ledger' || v === 'stats' || v === 'draw') openLedger();
   main.scrollTop = 0;

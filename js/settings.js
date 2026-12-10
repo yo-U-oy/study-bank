@@ -480,7 +480,7 @@ function attendRewardSectionHtml() {
     <p class="small muted" style="margin:0">${tt('打开后，在「出勤」页当天把一节课标成出席（或迟到、早退），就发抽奖券。只加奖励，缺席不扣任何东西。')}</p>
     <ul class="small muted" style="margin:0;padding-left:18px">
       <li>${tt('每一节课只发一次；之后改回缺席也不会收回。补记以前的课、导入数据都不发。')}</li>
-      <li>${tt('流水里只写「出勤奖励」，不写课程名：出勤的内容只留在这台设备里，不会跟着同步出去。')}</li>
+      <li>${tt('流水里只写「出勤奖励」，不写课程名。')}</li>
     </ul>
     <label class="check"><input type="checkbox" id="ar-on"${raw(c.on ? ' checked' : '')}>${tt('打开出勤奖励')}</label>
     <label class="field">${tt('每节课发几张券')}<input type="number" inputmode="numeric" min="1" max="20" id="ar-tix" value="${c.tix}"></label>

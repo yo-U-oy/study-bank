@@ -1,6 +1,6 @@
 /* 抽卡银行 · attendance.js：出勤的纯规则（不碰界面、不碰存储），和 logic.js 一样可以在 Node 里直接测试。
- * 浏览器里挂在 window.ATT。数据只存在这台设备（localStorage 的 bank-attendance），
- * 不进 state、不同步、不上传 GitHub；规则和补丁格式见 AGENTS.md「4.8 出勤」。 */
+ * 浏览器里挂在 window.ATT。数据存在这台设备（localStorage 的 bank-attendance），不进 state；
+ * 同步到私有仓库里单独的 attendance.json（js/attsync.js）；规则和补丁格式见 AGENTS.md「4.8 出勤」。 */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.ATT = factory();

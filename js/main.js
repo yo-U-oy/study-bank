@@ -812,6 +812,7 @@ const ACT = {
   'gh-save': ghSave,
   'save-credit': saveCredit,
   'save-penalty': savePenalty,
+  'save-attend-reward': saveAttendReward,
   'take-rest': () =>
     confirmBox(
       tt('今天休息？'),

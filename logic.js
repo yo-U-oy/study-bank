@@ -277,6 +277,18 @@
   // 单位：有游戏时间时是分钟（可以扣成欠账，之后的奖励先还账）；只有零花钱时是日元（最多扣到 0）。
   // 「今天休息」的日子不扣每日任务（每周最多 restPerWeek 天）。打开后的第一次换日只记下起点 since，不扣（打开当天不算）。
   // 只看 App 里记着的那一天：好几天没打开，中间那些天不会补扣。
+  // 出勤奖励（2.0.0-beta52，默认关闭）：在出勤页当天把一节课标成出席时发 tix 张券。
+  // 流水标签固定写「出勤奖励」，不带课程名：出勤的内容只留在本机，不会通过同步的流水带出去。
+  const ATTEND_REWARD_DEFAULT = { on: false, tix: 1 };
+  function attendRewardCfg(s) {
+    return Object.assign({}, ATTEND_REWARD_DEFAULT, (s && s.attendReward) || {});
+  }
+  function grantAttend(state) {
+    const c = attendRewardCfg(state.settings),
+      ev = [];
+    if (c.on && Number.isInteger(c.tix) && c.tix > 0) give(state, ev, '出勤奖励', 0, c.tix);
+    return ev;
+  }
   const PENALTY_DEFAULT = { on: false, perDaily: 10, perWeekly: 30, capDay: 30, restPerWeek: 1 };
   const PENALTY_DEFAULT_YEN = { perDaily: 30, perWeekly: 100, capDay: 100 };
   function penaltyCfg(state) {
@@ -378,7 +390,7 @@
     });
     return r;
   }
-  const OWN_KEYS = ['bankShow', 'terms', 'penalty', 'credit'];
+  const OWN_KEYS = ['bankShow', 'terms', 'penalty', 'credit', 'attendReward'];
   function keepOwn(cur) {
     const o = {};
     OWN_KEYS.forEach(k => {
@@ -687,6 +699,8 @@
       for (const k of ['perDaily', 'perWeekly', 'capDay', 'restPerWeek'])
         if (!(Number.isInteger(s.penalty[k]) && s.penalty[k] >= 0 && s.penalty[k] <= (k === 'restPerWeek' ? 7 : 100000)))
           return k === 'restPerWeek' ? '每周休息天数要在 0 到 7 之间。' : '惩罚的数值要是 0 或正整数。';
+    if (s.attendReward && s.attendReward.on && !(Number.isInteger(s.attendReward.tix) && s.attendReward.tix >= 1 && s.attendReward.tix <= 20))
+      return '出勤奖励的券数要在 1 到 20 之间。';
     if (s.jackpot && s.jackpot.on) {
       const j = s.jackpot;
       if (!Number.isInteger(j.step) || j.step < 0 || j.step > 60) return '累积大奖每抽涨的数量要在 0 到 60 之间。';
@@ -1776,6 +1790,9 @@
     takeRest,
     PENALTY_DEFAULT,
     PENALTY_DEFAULT_YEN,
+    ATTEND_REWARD_DEFAULT,
+    attendRewardCfg,
+    grantAttend,
     withRewardMode,
     moneyCfg,
     moneyPaid,

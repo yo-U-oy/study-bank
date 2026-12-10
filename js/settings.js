@@ -236,6 +236,7 @@ function viewSettings() {
   h += ghSettingsHtml();
   if (!L.moneyCfg(S).noGame) h += creditSectionHtml(); // 不玩游戏就没有借着玩
   h += penaltySectionHtml();
+  h += attendRewardSectionHtml();
   h +=
     tt('<section class="sec"><h2>关于</h2><p style="margin:0"><b class="num" style="color:var(--brass-hi)">版本 ') +
     APP_VERSION +
@@ -254,6 +255,7 @@ function viewSettings() {
     ['同步到 GitHub', 'gh'],
     ['借着玩与信用', 'credit'],
     ['惩罚（可选）', 'penalty'],
+    ['出勤奖励（可选）', 'attreward'],
     ['关于', 'about'],
   ].forEach(([title, key]) => {
     h = foldSection(h, tt(title), key);
@@ -465,6 +467,43 @@ function savePenalty() {
     toast(tt('设置已保存，立刻生效。'));
   } else {
     L.schedule(S, w.at, 'settings', { patch: { penalty: c } }, Date.now());
+    toast(queuedNote(w.at));
+  }
+  S.undo = u;
+  save();
+  renderMain();
+}
+// ---------- 出勤奖励（可选，默认关闭） ----------
+function attendRewardSectionHtml() {
+  const c = L.attendRewardCfg(S.settings);
+  return String(html`<section class="sec"><h2>${tt('出勤奖励（可选）')}</h2>
+    <p class="small muted" style="margin:0">${tt('打开后，在「出勤」页当天把一节课标成出席（或迟到、早退），就发抽奖券。只加奖励，缺席不扣任何东西。')}</p>
+    <ul class="small muted" style="margin:0;padding-left:18px">
+      <li>${tt('每一节课只发一次；之后改回缺席也不会收回。补记以前的课、导入数据都不发。')}</li>
+      <li>${tt('流水里只写「出勤奖励」，不写课程名：出勤的内容只留在这台设备里，不会跟着同步出去。')}</li>
+    </ul>
+    <label class="check"><input type="checkbox" id="ar-on"${raw(c.on ? ' checked' : '')}>${tt('打开出勤奖励')}</label>
+    <label class="field">${tt('每节课发几张券')}<input type="number" inputmode="numeric" min="1" max="20" id="ar-tix" value="${c.tix}"></label>
+    ${raw(whenHtml(null, null, 'ar'))}
+    <p class="small" id="arerr" style="margin:0;color:var(--warn)"></p>
+    <div class="row"><button class="btn primary" data-act="save-attend-reward">${tt('保存出勤奖励')}</button></div></section>`);
+}
+function saveAttendReward() {
+  const err = $('#arerr'),
+    v = $('#ar-tix').value,
+    c = { on: $('#ar-on').checked, tix: v === '' ? NaN : Math.round(Number(v)) };
+  const e = L.settingsError(Object.assign({}, S.settings, { attendReward: c }));
+  if (e) return void (err.textContent = tt(e));
+  const w = readWhen(err, 'ar');
+  if (!w) return;
+  if (!w.at && JSON.stringify(c) === JSON.stringify(L.attendRewardCfg(S.settings)))
+    return void toast(tt('数值和现在一样，没有需要修改的。'));
+  const u = begin(c.on ? tt('修改出勤奖励') : tt('关掉出勤奖励'));
+  if (!w.at) {
+    S.settings = Object.assign({}, S.settings, { attendReward: c });
+    toast(tt('设置已保存，立刻生效。'));
+  } else {
+    L.schedule(S, w.at, 'settings', { patch: { attendReward: c } }, Date.now());
     toast(queuedNote(w.at));
   }
   S.undo = u;

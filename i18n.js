@@ -63,6 +63,7 @@
     [/^惩罚：每日任务少完成 (\d+) 项$/, 'Penalty: $1 daily task(s) not done'],
     [/^惩罚：每周任务少完成 (\d+) 项$/, 'Penalty: $1 weekly task(s) not done'],
     [/^心愿：(.*)$/, 'Wish: $1'],
+    [/^出勤奖励$/, 'Attendance reward'],
     [/^玩游戏 (\d+) 分钟$/, 'Played $1 min'],
     [/^手动扣除游戏时间$/, 'Manual game time deduction'],
     [/^测试礼包$/, 'Welcome gift'],
@@ -73,6 +74,7 @@
       'Minutes per block, starter minutes and rounding must be at least 1; pity count at least 2.',
     ],
     [/^奖项的概率和分钟数不能为负数。$/, 'Prize chances and minutes cannot be negative.'],
+    [/^出勤奖励的券数要在 1 到 20 之间。$/, 'Attendance reward tickets must be between 1 and 20.'],
   ];
   window.ttLabel = function (s) {
     if (lang !== 'en' || typeof s !== 'string') return s;

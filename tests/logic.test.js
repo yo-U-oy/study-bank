@@ -517,3 +517,18 @@ test('数据自检：正常的数据不动；坏掉的数字修好并说明修�
   debt.bank = -40;
   assert.deepEqual(L.repairState(debt, now), [], '欠账（负数余额）是正常的，不修');
 });
+
+test('出勤奖励：默认关闭；打开后发 tix 张券，流水标签不带课程名；规则改动要走生效时间的校验', () => {
+  const st = L.initialState(Date.now());
+  assert.deepEqual(L.attendRewardCfg(st.settings), { on: false, tix: 1 });
+  assert.deepEqual(L.grantAttend(st), []);
+  st.settings.attendReward = { on: true, tix: 2 };
+  const t0 = st.tickets;
+  const ev = L.grantAttend(st);
+  assert.equal(st.tickets, t0 + 2);
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].label, '出勤奖励');
+  assert.ok(L.settingsError(Object.assign({}, st.settings, { attendReward: { on: true, tix: 0 } })));
+  assert.ok(L.settingsError(Object.assign({}, st.settings, { attendReward: { on: true, tix: 21 } })));
+  assert.ok(!L.settingsError(Object.assign({}, st.settings, { attendReward: { on: true, tix: 3 } })));
+});

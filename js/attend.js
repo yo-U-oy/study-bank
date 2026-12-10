@@ -6,6 +6,7 @@ const ATT_KEY = 'bank-attendance';
 const ATT_PREV_KEY = 'bank-attendance-prev'; // 导入覆盖前的上一版（只留一份）
 const ATT_MARK = { present: '✓', absent: '✕', late: '△', early: '△', excused: '休', cancelled: '–', expected: '予', none: '' };
 const ATT_STEPS_MAX = 60;
+const ATT_REWARDED_KEY = 'bank-attendance-rewarded'; // 已经发过奖的课次（只在本机）
 let attData = null,
   attUndoStack = [],
   attRedoStack = [],
@@ -92,6 +93,31 @@ function attNext(st) {
   if (st === 'cancelled') return null;
   return 'present'; // 迟到 / 早退 / 请假 / 预计缺席：点一下先回到出席
 }
+// 出勤奖励（可选）：只在课次当天、从没发过奖时，把课标成出席 / 迟到 / 早退才发；每节课一次
+function attRewardedSet() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(ATT_REWARDED_KEY) || '[]'));
+  } catch (e) {
+    return new Set();
+  }
+}
+function attMaybeReward(cid, s, st) {
+  if (!S || phase !== 'ready' || !['present', 'late', 'early'].includes(st)) return;
+  if (!L.attendRewardCfg(S.settings).on || s.date !== ATT.nowJST().date) return;
+  const key = cid + '/' + s.id,
+    done = attRewardedSet();
+  if (done.has(key)) return;
+  const ev = act(tt('出勤奖励'), () => L.grantAttend(S));
+  if (!ev.length) return;
+  done.add(key);
+  try {
+    localStorage.setItem(ATT_REWARDED_KEY, JSON.stringify([...done]));
+  } catch (e) {}
+  logAppend(ev);
+  save();
+  renderMain();
+  toast(tt('出勤奖励') + ' +' + ev.reduce((a, e) => a + e.tix, 0) + tt(' 张券'), 3500);
+}
 function attSetStatus(cid, sid, st) {
   const c0 = attCourse(attLoad(), cid),
     s0 = attSess(c0, sid);
@@ -103,6 +129,7 @@ function attSetStatus(cid, sid, st) {
     s.guess = false; // 自己点过就算确认了
     s.updatedAt = t;
   });
+  attMaybeReward(cid, s0, st);
   toast(esc((s0.label || s0.date) + '：' + ATT.STATUS_LABEL[s0.status] + ' → ' + ATT.STATUS_LABEL[st]) + tt(' <button class="btn sm" data-act="att-undo" style="margin-left:8px">撤销</button>'), 6000, true);
 }
 function attCycle(cid, sid) {
@@ -770,11 +797,13 @@ const ATT_ACT = {
   'att-session-save': () => {
     const { cid, sid, status } = modal,
       note = $('#at-note').value.trim(),
-      guess = $('#at-guess').checked;
+      guess = $('#at-guess').checked,
+      s0 = attSess(attCourse(attLoad(), cid), sid);
     attMutate(tt('修改课次'), (d, t) => {
       const s = attSess(attCourse(d, cid), sid);
       if (s) Object.assign(s, { status, note, guess: guess && status !== 'none', updatedAt: t });
     });
+    if (s0 && s0.status !== status) attMaybeReward(cid, s0, status);
     closeModal();
   },
   'att-session-del': () => {

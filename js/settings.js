@@ -122,6 +122,7 @@ function viewSettings() {
     (nq ? ' ' + tt('有 # 个数值修改在排队，见上面「准备生效的修改」。').replace('#', nq) : '') +
     '</p>' +
     fieldsHtml(cur) +
+    termsHtml() +
     '</section>';
   const mc = L.moneyCfg(S),
     mrow = mc.on ? ' y' : '';
@@ -232,7 +233,7 @@ function viewSettings() {
     ) +
     storeHtml() +
     '</section>';
-  h += termsHtml() + langHtml() + calmHtml() + notifyHtml();
+  h += langHtml() + notifyHtml();
   h += ghSettingsHtml();
   if (!L.moneyCfg(S).noGame) h += creditSectionHtml(); // 不玩游戏就没有借着玩
   h += penaltySectionHtml();

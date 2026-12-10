@@ -28,14 +28,14 @@ test('离线缓存列表里的文件都存在', () => {
     .match(/'([^']+)'/g)
     .map(x => x.slice(1, -1));
   for (const f of list) if (f !== './') assert.ok(fs.existsSync(path.join(root, f)), f + ' 不存在');
-  for (const f of ['index.html', 'logic.js', 'i18n.js', 'i18n-en.js', ...APP_FILES])
+  for (const f of ['index.html', 'logic.js', 'attendance.js', 'i18n.js', 'i18n-en.js', ...APP_FILES])
     assert.ok(list.includes('./' + f), f + ' 没有放进离线缓存');
 });
 
 test('英文词典：每一条都还在用', () => {
   global.window = {};
   eval(read('i18n-en.js'));
-  const src = appSrc() + ['logic.js', 'index.html', 'i18n.js'].map(read).join('\n');
+  const src = appSrc() + ['logic.js', 'attendance.js', 'index.html', 'i18n.js'].map(read).join('\n');
   const dead = Object.keys(window.I18N_EN).filter(k => !src.includes(k) && !src.includes(k.trim()));
   assert.deepEqual(dead, []);
 });

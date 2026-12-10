@@ -23,6 +23,7 @@
 | 文件 | 内容 |
 |---|---|
 | `index.html` | 页面骨架、全部 CSS（2.0 起白底蓝色主题，颜色集中在开头的 CSS 变量里）、PWA 标签、Service Worker 注册与"新版本"提示 |
+| `attendance.js` | 出勤的纯规则（课程、课次、统计、补丁、合并）。挂在 `window.ATT`，不碰界面和存储，可以在 Node 里测试（`tests/attendance.test.js`） |
 | `logic.js` | 纯规则：结算奖励、抽奖、跨日跨周、旧数据升级（`migrate`）。**不碰界面、不碰存储**，可以在 Node 里直接测试 |
 | `js/*.js` | 界面渲染、按钮事件（`ACT` 对象）、计时器、撤销、统计、闹铃、存储读写、备份导入导出、同步。分成 11 个文件，见下面「代码结构」 |
 | `i18n.js` | 界面语言：`tt('中文')` 在英文模式下把中文片段换成英文；`ttLabel()` 只在提示里翻译流水标签；语言存在 localStorage 的 `bank-lang` |
@@ -47,6 +48,7 @@
 | `js/records.js` | 流水、流水修正、本周回顾、统计 |
 | `js/settings.js` | 设置页 |
 | `js/modals.js` | 弹出窗口、导入任务、模板 |
+| `js/attend.js` | 出勤页：日历、课程、统计、导入导出，按钮表 `ATT_ACT`（`main.js` 的点击处理会在 `ACT` 里找不到时再来这里找）。在 `modals.js` 之后、`main.js` 之前加载 |
 | `js/main.js` | 备份提醒、动画 / 通知 / 语言设置、渲染、按钮事件 `ACT`、拖动排序、最后调用 `boot()` |
 
 **规则（不遵守页面会打不开）**
@@ -130,6 +132,18 @@
 - **本地空间**（2.0.0-beta38）：`save()` / `writeLog()` 存不进去时 `saveFailed()` 提醒导出备份（每次打开只提醒一次）。设置「备份」里显示用了多少（`storeUsed()`，按「字数 × 2」估，因为 Safari 按 UTF-16 算；超过 `STORE_WARN` 3.5 MB 时提醒）。启动时调用 `navigator.storage.persist()`。按每天 15 笔流水估算，大约 3 年多会到提醒线。测试 `tests/ui_storage.py`
 - **系统通知**（2.0.0-beta34）：设置「系统通知」打开后存 `bank-notify` 并请求权限。`notify(title, body)` 只在 App 在后台（`document.hidden`）时发，用 Service Worker 的 `showNotification`（没有 SW 时用 `new Notification`）；点通知回到 App（sw.js 的 `notificationclick`）。发通知的地方：`alarmOpen()`（游戏时间用完、超出、借着玩提醒）、游戏时间只剩 10 分钟、倒计时 / 番茄钟到点。**限制要对作者说清楚**：没有推送服务器，App 被系统完全关掉后收不到；iPhone / iPad 要从主屏幕打开（iOS 16.4 以上）。真正的定时推送需要一台服务器（Web Push + VAPID），现在不做。测试 `tests/ui_notify.py`
 
+### 4.8 出勤（2.0.0-beta51，作者 2026-12-10 决定）
+- 是什么：课程的月历（点一下出席、再点一下缺席、第三下回未记录），每门课的缺席上限和出勤率，总出勤率和按月份统计。底部第三个标签「出勤」，`view === 'attend'`，界面在 `js/attend.js`，规则在根目录 `attendance.js`。
+- **数据只在本机，不上传 GitHub（作者明确要求，因为是私人的）**：存在 localStorage 的 `bank-attendance`（导入覆盖前的上一版在 `bank-attendance-prev`），**不放进 `state`、不进 `plainState`、不进 `syncPayload`、不进银行的导出备份**，也就不会同步。`tests/ui_attendance.py` 会检查没有漏进去。以后不要为了方便把它塞进 `state` 或 `data.json`。出勤页自己有「导出备份」「导入」，换设备或清浏览器数据前要用它。作者的真实出勤数据不要提交到这个公开仓库（测试只用自己造的小数据）。
+- 撤销只在内存里（`attUndoStack`，最多 60 步），关掉页面就没了；持久的只有导入前那一份。所有修改走 `attMutate(label, fn)`。
+- 数据格式：`{ schema: 'doshisha-attendance/v1', meta, courses: [{ id, name, short, teacher, room, policy, fuzzy, sessions: [{ id, date, start, end, label, week, slot, status, note, tentative, guess }] }], tombstones }`。状态：none / present / absent / late / early / excused / cancelled / expected。课次 id 是 `<课程>-wNN[-slot]`，没有周次时是 `<课程>-dYYYYMMDD[-HHMM]`。
+- 统计规则：出勤率 = (出席 + 迟到 + 早退) ÷ (出席 + 迟到 + 早退 + 缺席[+ 请假，若该课设为计入])；停课不进分母；没记录和预计缺席不算缺席；未来的课不会被当成缺席。每门课可以设缺席上限（固定次数，或总课次的几分之一，不含停课）、几次迟到或早退折算 1 次缺席、请假是否算缺席。
+- **记不清的记录**：课程上的 `fuzzy`（「缺席约 3 次，日期不详」）会计入缺席数、出勤率，并从「待补记」里扣掉同样数量；查清日期后先标好课次，再移除这一笔。课次上的 `guess: true` 表示只凭记忆，界面上有「凭记忆」标记，用户点按切换状态就算确认。
+- **语气（按银行的原则）**：不用红色，不写责备的话。风险只用「还有余地 / 接近上限 / 到上限了 / 计划后会超过 / 超过上限」，缺席用安静的深灰蓝。`tests/attendance.test.js` 会检查标签里没有「危险、超限、失败、警告」这类词。不要加连续出勤、排名这类东西。
+- 导入：出勤页「导入」收两种 JSON，都先预览再写入：增量补丁（`format: 'doshisha-attendance-patch/v1'`，操作 set_status / update_session / upsert_session / delete_session / upsert_course / set_policy / delete_course / add_fuzzy / remove_fuzzy，每一项独立，出错的跳过，重复导入不会重复生效）和完整数据（和现有数据合并，同一条以更新的为准，不在导入里的课程不删）。「复制给 AI 的说明」（`ATT.buildAIBrief`）里有补丁格式和当前的课程、课次索引。
+- 界面文字照常用 `tt()`，英文词典只补了标签名「出勤」，其余出勤页文字在英文界面暂时保持中文。
+- 测试：`tests/attendance.test.js`（规则）、`tests/ui_attendance.py`（界面、数据隔离、横向溢出）。
+
 ### 4.7 界面文字、翻译、叫法
 - 新加的界面文字一律写成 `tt('中文')`，并在 `i18n-en.js` 里补上英文（同一个中文只能写一次，写两次时后面的会盖掉前面的，`release.test.js` 会检查）。检查漏翻：`tests/ui_en_new.py`、`ui_smoke.py`（页面里设 `window.I18N_MISSING = new Set()`，切到英文点一遍）。
 - **不要翻译数据**：写进流水的标签（`logAppend` 的 `label`、`logic.js` 的 `give()`）、计时记录的名字、用户自己起的任务名，一律保持原样，不包 `tt()`。流水页显示原文；提示气泡里用 `ttLabel()` 翻译（规则在 i18n.js 的 `LABELS`）。
@@ -182,6 +196,7 @@
 3. 新手引导 + 复杂精致的 UI：原创角色与动画、多档案（家长与孩子）、推送通知、日语界面、无障碍、导出表格，之后作为作品集放到简历上。
 
 **作者已经决定的（2026-12-06 / 07），不要再当成新建议提出来**
+- 出勤（2026-12-10）：作为「出勤」标签合并进来，配色沿用白底蓝色，数据只放在本机、不上传 GitHub（见 4.8）。「出席一节课得一张券」只是 AI 提过的想法，作者还没决定，不要自己加。
 - 不做：「下次从这里开始」、先做 2 分钟、快捷指令 / Siri 开始、回来券、简化信用系统、奖励商店、深色主题、规则开关（欠账、余额上限、日界线）。
 - 抽奖设计（2026-12-09）：抽奖要帮的是「中途想停」和「做完的满足感」，做了上面「专注的几处小设计」；「帮我选一个」做了（不加奖励）。开始专注时的随机惊喜：作者回答前后矛盾（又选了「只在抽奖时」），先不做，以后再问。担心「为了抽钱才做事」：做事的页面不出现钱。
 - 放到第三阶段：日语界面、无障碍、导出 CSV。

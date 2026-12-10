@@ -4,7 +4,7 @@ window.I18N_EN = {
   // 页面骨架、通用
   '抽卡银行': 'Gacha Bank',
   '正在读取你的数据': 'Loading your data',
-  '学习': 'Study', '游戏': 'Play', '设置': 'Settings',
+  '学习': 'Study', '游戏': 'Play', '设置': 'Settings', '出勤': 'Attendance',
   '新版本已经下载好了（现在是': 'A new version is ready (current: ', '旧版': 'old', '）。': ').', '立即更新': 'Update now',
   '　': ' ', '。': '.', '：': ': ', '、': ', ', '「': '"', '」': '"', '）': ')',
   '取消': 'Cancel', '保存': 'Save', '删除': 'Delete', '修改': 'Edit', '完成': 'Done', '开始': 'Start', '撤销': 'Undo',

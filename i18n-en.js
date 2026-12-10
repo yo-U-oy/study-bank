@@ -356,7 +356,7 @@ window.I18N_EN = {
   '不想做的那天，可以在今天页点「今天休息」，那天的每日任务不扣。': 'On a day you want off, tap "Rest today" on the Today page and that day\'s daily tasks are not counted.',
   '出勤奖励（可选）': 'Attendance reward (optional)', '打开后，在「出勤」页当天把一节课标成出席（或迟到、早退），就发抽奖券。只加奖励，缺席不扣任何东西。': 'When on, marking a class as present (or late / left early) on the Attendance page that same day gives you draw tickets. Rewards only: being absent never takes anything away.',
   '每一节课只发一次；之后改回缺席也不会收回。补记以前的课、导入数据都不发。': 'Each class pays once; changing it back to absent later takes nothing back. Catching up on past classes and importing data pay nothing.',
-  '流水里只写「出勤奖励」，不写课程名：出勤的内容只留在这台设备里，不会跟着同步出去。': 'The ledger only says "Attendance reward", never the course name: attendance stays on this device and is not carried out by sync.',
+  '流水里只写「出勤奖励」，不写课程名。': 'The ledger only says "Attendance reward", never the course name.',
   '打开出勤奖励': 'Turn on attendance reward', '每节课发几张券': 'Tickets per class', '保存出勤奖励': 'Save attendance reward', '修改出勤奖励': 'Change attendance reward', '关掉出勤奖励': 'Turn off attendance reward', '出勤奖励': 'Attendance reward',
   '打开惩罚': 'Turn on penalty', '保存惩罚规则': 'Save penalty rules', '修改惩罚规则': 'Change penalty rules', '关掉惩罚': 'Turn off penalty',
   '按你定的惩罚规则扣了 ': 'Under your penalty rules, this was taken: ',

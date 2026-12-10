@@ -134,14 +134,15 @@
 
 ### 4.8 出勤（2.0.0-beta51，作者 2026-12-10 决定）
 - 是什么：课程的月历（点一下出席、再点一下缺席、第三下回未记录），每门课的缺席上限和出勤率，总出勤率和按月份统计。底部第三个标签「出勤」，`view === 'attend'`，界面在 `js/attend.js`，规则在根目录 `attendance.js`。
-- **数据只在本机，不上传 GitHub（作者明确要求，因为是私人的）**：存在 localStorage 的 `bank-attendance`（导入覆盖前的上一版在 `bank-attendance-prev`），**不放进 `state`、不进 `plainState`、不进 `syncPayload`、不进银行的导出备份**，也就不会同步。`tests/ui_attendance.py` 会检查没有漏进去。以后不要为了方便把它塞进 `state` 或 `data.json`。出勤页自己有「导出备份」「导入」，换设备或清浏览器数据前要用它。作者的真实出勤数据不要提交到这个公开仓库（测试只用自己造的小数据）。
+- **数据放在哪里（作者 2026-12-10 两次决定）**：先是「数据放本机，不要放到 GitHub，我不想被别人看到」；之后作者说自己有私有仓库用来同步，要求「合并并且同步」，所以现在是：本机 localStorage 的 `bank-attendance`（导入覆盖前的上一版在 `bank-attendance-prev`，发过出勤奖励的课次在 `bank-attendance-rewarded`），再同步到**作者自己的私有仓库**（和银行同一个仓库、同一个令牌）里的 `attendance.json`。**不放进 `state`、不进 `plainState`、不进 `syncPayload`（`data.json`）、不进银行的导出备份**，`tests/ui_attendance.py` 会检查没有漏进去。以后不要为了方便把它塞进 `state` 或 `data.json`：单独一个文件，银行自己的同步格式才不会变，旧版本的 App 也不会把出勤数据覆盖掉。作者的真实出勤数据不要提交到这个公开仓库（测试只用自己造的小数据）；这个文件在私有仓库里，仓库名问作者，不要写进公开仓库。出勤页也有「导出备份」「导入」。
+- **出勤同步（2.0.0-beta53，`js/attsync.js`）**：只有设置了「同步到 GitHub」（`bank-gh-sync` 里有仓库和令牌）才会同步，出勤页「数据」里可以关掉（`bank-attendance-sync` 的 `off`，只在本机）。文件格式 `{ app: 'study-gacha-bank-attendance', v: 1, exported, device, data: <出勤数据>, rewarded: [已发过奖的课次] }`。**不用冲突窗口**：出勤数据有按条目的合并（`ATT.mergeDocs`：同一课次以 `updatedAt` 更新的为准，删除有墓碑，不在对方那边的条目保留），所以每次先读远端、合并、有变化才上传；上传带 `sha`，被抢先写返回 409/422 就重新读、重新合并（最多 3 轮）。远端文件读不懂（`app` 字段不对或不是 JSON）一律不覆盖。撤销、重做走 `ATT.reconcile`（算一次新的修改），不然同步时会被远端的旧状态盖回去。检查的时机：打开出勤页、切回前台、改了之后约 30 秒。测试 `tests/ui_attend_sync.py`（假 GitHub，两台设备）。
 - 撤销只在内存里（`attUndoStack`，最多 60 步），关掉页面就没了；持久的只有导入前那一份。所有修改走 `attMutate(label, fn)`。
 - 数据格式：`{ schema: 'doshisha-attendance/v1', meta, courses: [{ id, name, short, teacher, room, policy, fuzzy, sessions: [{ id, date, start, end, label, week, slot, status, note, tentative, guess }] }], tombstones }`。状态：none / present / absent / late / early / excused / cancelled / expected。课次 id 是 `<课程>-wNN[-slot]`，没有周次时是 `<课程>-dYYYYMMDD[-HHMM]`。
 - 统计规则：出勤率 = (出席 + 迟到 + 早退) ÷ (出席 + 迟到 + 早退 + 缺席[+ 请假，若该课设为计入])；停课不进分母；没记录和预计缺席不算缺席；未来的课不会被当成缺席。每门课可以设缺席上限（固定次数，或总课次的几分之一，不含停课）、几次迟到或早退折算 1 次缺席、请假是否算缺席。
 - **记不清的记录**：课程上的 `fuzzy`（「缺席约 3 次，日期不详」）会计入缺席数、出勤率，并从「待补记」里扣掉同样数量；查清日期后先标好课次，再移除这一笔。课次上的 `guess: true` 表示只凭记忆，界面上有「凭记忆」标记，用户点按切换状态就算确认。
 - **语气（按银行的原则）**：不用红色，不写责备的话。风险只用「还有余地 / 接近上限 / 到上限了 / 计划后会超过 / 超过上限」，缺席用安静的深灰蓝。`tests/attendance.test.js` 会检查标签里没有「危险、超限、失败、警告」这类词。不要加连续出勤、排名这类东西。
 - 导入：出勤页「导入」收两种 JSON，都先预览再写入：增量补丁（`format: 'doshisha-attendance-patch/v1'`，操作 set_status / update_session / upsert_session / delete_session / upsert_course / set_policy / delete_course / add_fuzzy / remove_fuzzy，每一项独立，出错的跳过，重复导入不会重复生效）和完整数据（和现有数据合并，同一条以更新的为准，不在导入里的课程不删）。「复制给 AI 的说明」（`ATT.buildAIBrief`）里有补丁格式和当前的课程、课次索引。
-- **出勤奖励（2.0.0-beta52，默认关闭）**：`settings.attendReward = { on, tix }`（会同步，属于规则，所以走「什么时候生效」，在 `OWN_KEYS` 里；设置板块 `attendRewardSectionHtml / saveAttendReward`）。规则 `L.attendRewardCfg / L.grantAttend`：打开后，在出勤页**当天**把课次标成出席、迟到或早退发 `tix` 张券（`attend.js` 的 `attMaybeReward`，走 `act()` 可撤销）；每节课只发一次（已发的课次记在 localStorage 的 `bank-attendance-rewarded`，只在本机）；改回缺席不收回；补记过去的课、导入数据不发；缺席不扣任何东西。流水标签固定是「出勤奖励」，**不带课程名**，不要改成带课程名：出勤内容不能通过同步的流水带出去。作者 2026-12-10 说「先做好，不要开启」，所以默认关闭，不要替他打开。测试 `tests/ui_attend_reward.py`、logic.test.js
+- **出勤奖励（2.0.0-beta52，默认关闭）**：`settings.attendReward = { on, tix }`（会同步，属于规则，所以走「什么时候生效」，在 `OWN_KEYS` 里；设置板块 `attendRewardSectionHtml / saveAttendReward`）。规则 `L.attendRewardCfg / L.grantAttend`：打开后，在出勤页**当天**把课次标成出席、迟到或早退发 `tix` 张券（`attend.js` 的 `attMaybeReward`，走 `act()` 可撤销）；每节课只发一次（已发的课次记在 localStorage 的 `bank-attendance-rewarded`，只在本机）；改回缺席不收回；补记过去的课、导入数据不发；缺席不扣任何东西。流水标签固定是「出勤奖励」，**不带课程名**，不要改成带课程名：银行的流水（`data.json`）里不放出勤内容。作者 2026-12-10 说「先做好，不要开启」，所以默认关闭，不要替他打开。测试 `tests/ui_attend_reward.py`、logic.test.js
 - 界面文字照常用 `tt()`，英文词典只补了标签名「出勤」，其余出勤页文字在英文界面暂时保持中文。
 - 测试：`tests/attendance.test.js`（规则）、`tests/ui_attendance.py`（界面、数据隔离、横向溢出）。
 
@@ -197,7 +198,7 @@
 3. 新手引导 + 复杂精致的 UI：原创角色与动画、多档案（家长与孩子）、推送通知、日语界面、无障碍、导出表格，之后作为作品集放到简历上。
 
 **作者已经决定的（2026-12-06 / 07），不要再当成新建议提出来**
-- 出勤（2026-12-10）：作为「出勤」标签合并进来，配色沿用白底蓝色，数据只放在本机、不上传 GitHub（见 4.8）。出勤奖励（出席一节课得 x 张券）做了但默认关闭，不要替作者打开。
+- 出勤（2026-12-10）：作为「出勤」标签合并进来，配色沿用白底蓝色；数据放本机，并同步到作者的私有仓库里单独的 `attendance.json`（见 4.8）。出勤奖励（出席一节课得 x 张券）做了但默认关闭，不要替作者打开。
 - 不做：「下次从这里开始」、先做 2 分钟、快捷指令 / Siri 开始、回来券、简化信用系统、奖励商店、深色主题、规则开关（欠账、余额上限、日界线）。
 - 抽奖设计（2026-12-09）：抽奖要帮的是「中途想停」和「做完的满足感」，做了上面「专注的几处小设计」；「帮我选一个」做了（不加奖励）。开始专注时的随机惊喜：作者回答前后矛盾（又选了「只在抽奖时」），先不做，以后再问。担心「为了抽钱才做事」：做事的页面不出现钱。
 - 放到第三阶段：日语界面、无障碍、导出 CSV。

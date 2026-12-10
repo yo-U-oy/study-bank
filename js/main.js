@@ -127,7 +127,9 @@ function renderMain() {
   main.innerHTML = ttPlural(
     view === 'draw'
       ? viewDraw()
-      : view === 'stats'
+      : view === 'attend'
+        ? viewAttend()
+        : view === 'stats'
         ? viewStats()
         : view === 'ledger'
           ? viewLedger()
@@ -1248,7 +1250,7 @@ document.addEventListener('click', e => {
   }
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
-  const fn = ACT[el.dataset.act];
+  const fn = ACT[el.dataset.act] || ATT_ACT[el.dataset.act];
   if (fn && (S || el.dataset.act === 'create' || el.dataset.act === 'create-money')) fn(el, e);
 });
 document.addEventListener('change', e => {

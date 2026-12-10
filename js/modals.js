@@ -126,6 +126,7 @@ function modalHtml() {
         '<div class="row"><button class="btn primary" data-act="m-copy">复制</button><button class="btn ghost" data-act="m-close">关闭</button></div>'
       );
   else if (m.type === 'import') b = importHtml();
+  else if (m.type === 'att') b = attModalHtml(m);
   else if (m.type === 'count') b = countHtml(m);
   else if (m.type === 'task') {
     const x = m.task,

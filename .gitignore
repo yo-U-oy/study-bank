@@ -2,3 +2,7 @@
 *backup*.json
 study-bank-data-*.json
 .DS_Store
+
+# 出勤的个人数据和备份（只放在自己的设备里）
+attendance-*.json
+private-seed/

@@ -15,21 +15,8 @@ function backupDue() {
   const created = S && S.created ? Date.parse(S.created) : now;
   return now - created > WEEK_MS && now - Math.max(ex, (c && c.lastOk) || 0) > WEEK_MS;
 }
-// 少一点动画：只存在这台设备上（localStorage 的 bank-calm），html 上加 calm 类，CSS 里关掉所有动画和过渡
+// 设置里已经没有「动画」开关（2.0.0）。localStorage 的 bank-calm 为 1 时 html 上加 calm 类，CSS 关掉动画；只给自动测试用，界面里不再提供
 const calmOn = () => document.documentElement.classList.contains('calm');
-const calmHtml = () =>
-  String(
-    html`<section class="sec">
-      <h2>${tt('动画')}</h2>
-      <p class="small muted" style="margin:0">${tt('累的时候可以关掉动画，抽奖、滑动确认都会直接显示结果。只影响这台设备。')}</p>
-      <div class="segctl">
-        ${[
-          ['0', '正常'],
-          ['1', '少一点动画'],
-        ].map(([k, l]) => html`<button data-act="calm" data-v="${k}" aria-pressed="${(k === '1') === calmOn()}">${tt(l)}</button>`)}
-      </div>
-    </section>`
-  );
 function notifyHtml() {
   if (!('Notification' in window)) return '';
   const denied = Notification.permission === 'denied';
@@ -59,12 +46,12 @@ function notifyHtml() {
 function termsHtml() {
   if (window.LANG === 'en') return '';
   const t = (S.settings && S.settings.terms) || {};
-  return String(html`<section class="sec"><h2>${tt('叫法')}</h2>
+  return String(html`<div style="border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px"><h3 style="margin:0;font-size:16px;color:var(--brass-hi)">${tt('叫法')}</h3>
     <p class="small muted" style="margin:0">${tt('不想叫「')}${L.TERM_DEFAULT.play}${tt('」「')}${L.TERM_DEFAULT.focus}${tt('」的话，可以换成自己的词，比如「看剧」「学习」「练琴」。只换界面上的字，流水里已经记下的不变。马上生效。')}</p>
     <div class="grid2">${!L.moneyCfg(S).noGame && html`<label class="field">${tt('奖励的活动（默认：')}${L.TERM_DEFAULT.play}${tt('）')}<input type="text" id="term-play" maxlength="4" placeholder="${L.TERM_DEFAULT.play}" value="${t.play || ''}"></label>`}
     <label class="field">${tt('要做的事（默认：')}${L.TERM_DEFAULT.focus}${tt('）')}<input type="text" id="term-focus" maxlength="4" placeholder="${L.TERM_DEFAULT.focus}" value="${t.focus || ''}"></label></div>
     <p class="small" id="term-err" style="margin:0;color:var(--warn)"></p>
-    <div class="row"><button class="btn" data-act="terms-save">${tt('保存叫法')}</button></div></section>`);
+    <div class="row"><button class="btn" data-act="terms-save">${tt('保存叫法')}</button></div></div>`);
 }
 const langHtml = () =>
   '<section class="sec"><h2>语言 / Language</h2><div class="row"><button class="btn' +
@@ -798,14 +785,6 @@ const ACT = {
     save();
     render();
     toast(tt('叫法已保存。'));
-  },
-  calm: el => {
-    const on = el.dataset.v === '1';
-    document.documentElement.classList.toggle('calm', on);
-    try {
-      localStorage.setItem('bank-calm', on ? '1' : '0');
-    } catch (e) {}
-    renderMain();
   },
   lang: el => {
     if (el.dataset.l !== window.LANG) window.setLang(el.dataset.l);

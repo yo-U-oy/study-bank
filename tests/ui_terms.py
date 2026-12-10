@@ -28,6 +28,7 @@ async def main():
         await pg.click('[data-act=m-task-save]')
 
         await pg.click('#tabs [data-tab=settings]')
+        await pg.click('[data-fold=values] summary')  # 叫法在折叠的「奖励数值」里面
         await pg.fill('#term-play', '看剧')
         await pg.fill('#term-focus', '学习')
         await pg.click('[data-act=terms-save]')
@@ -48,6 +49,7 @@ async def main():
         await pg.click('#layer [data-act=m-close]')
 
         await pg.click('#tabs [data-tab=settings]')
+        await pg.click('[data-fold=values] summary')
         await pg.fill('#term-play', '学习')
         await pg.click('[data-act=terms-save]')
         check('不能一样' in await pg.inner_text('#term-err'), '两个叫法一样：提示')

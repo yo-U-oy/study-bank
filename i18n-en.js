@@ -426,8 +426,6 @@ window.I18N_EN = {
   '填到一半离开也没关系，回来时还在。令牌只存在这台设备上，能读写你的数据仓库，不要在别人的设备或公用电脑上填。': 'You can leave halfway and your entries will still be here. The token is stored only on this device and can read and write your data repo. Do not enter it on someone else\'s device or a public computer.',
   '令牌只存在这台设备上，能读写你的数据仓库，不要在别人的设备或公用电脑上填。': 'The token is stored only on this device and can read and write your data repo. Do not enter it on someone else\'s device or a public computer.',
   '已经一周多没有备份了。有空的时候导出一份，或者打开「同步到 GitHub」。': 'It has been over a week since your last backup. When you have a moment, export one or turn on "Sync to GitHub".',
-  '动画': 'Animation', '正常': 'Normal', '少一点动画': 'Less animation',
-  '累的时候可以关掉动画，抽奖、滑动确认都会直接显示结果。只影响这台设备。': 'Turn animations off when you are tired. Draws and slide-to-confirm show the result right away. Only affects this device.',
   '安排今天': 'Plan today',
   '周一': 'Mon',
   '　课表': '  class', '　还剩 ': '  ', ' 步': ' steps left', ' 前　': ' · ',

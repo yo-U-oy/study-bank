@@ -49,7 +49,7 @@
 | `js/settings.js` | 设置页 |
 | `js/modals.js` | 弹出窗口、导入任务、模板 |
 | `js/attend.js` | 出勤页：日历、课程、统计、导入导出，按钮表 `ATT_ACT`（`main.js` 的点击处理会在 `ACT` 里找不到时再来这里找）。在 `modals.js` 之后、`main.js` 之前加载 |
-| `js/main.js` | 备份提醒、动画 / 通知 / 语言设置、渲染、按钮事件 `ACT`、拖动排序、最后调用 `boot()` |
+| `js/main.js` | 备份提醒、通知 / 语言设置、叫法（`termsHtml`，放在设置「奖励数值」里）、渲染、按钮事件 `ACT`、拖动排序、最后调用 `boot()` |
 
 **规则（不遵守页面会打不开）**
 - 这些文件没有包在函数里，**共用同一个全局作用域**：一个文件里定义的顶层 `const / let / function`，别的文件都能直接用（和以前在一个大函数里一样）。
@@ -57,7 +57,7 @@
 - 加载时就执行的代码（顶层的 `const x = f()`、立即执行的函数）只能用到**前面文件**或本文件前面已经定义的东西。真正开始运行（`boot()`）在 `main.js` 的最后，那时所有文件都已经加载好，所以函数里面随便互相调用。
 - 新加文件时：加进 `index.html` 的 `<script>` 列表和 `sw.js` 的 `SHELL`（发布检查会对比这两处）。
 - 调试方便：浏览器控制台里可以直接看 `S`、`modal`、`view`。
-- 拼 HTML：新代码用 `html\`<b>${名字}</b>\``（`${}` 里自动转义），已经是 HTML 的内容用 `raw()` 包起来；返回给旧代码拼接时用 `String(html\`...\`)`。`${数量 && ...}` 在 0 时会显示「0」，要写 `${!!数量 && ...}`。旧代码（`'...' + esc(x) + '...'`）不用一次全改，改到哪里顺手换。已经换好的：设置里的动画和通知、今天拿到、心愿单、流水修正表单、本周回顾、抽奖记录、长期任务进度记录
+- 拼 HTML：新代码用 `html\`<b>${名字}</b>\``（`${}` 里自动转义），已经是 HTML 的内容用 `raw()` 包起来；返回给旧代码拼接时用 `String(html\`...\`)`。`${数量 && ...}` 在 0 时会显示「0」，要写 `${!!数量 && ...}`。旧代码（`'...' + esc(x) + '...'`）不用一次全改，改到哪里顺手换。已经换好的：设置里的通知、今天拿到、心愿单、流水修正表单、本周回顾、抽奖记录、长期任务进度记录
 
 ## 3. 运行环境与数据
 
@@ -127,7 +127,7 @@
 - **大屏排版**（1.18.0）：宽度 >= 700px 且高度 >= 600px 算大屏（`index.html` 的媒体查询和 `js/base.js` 的 `bigMQ` 用同一个条件）。>= 1000px 是横屏排版：左边竖导航，中间 `main`，右边常驻面板 `#side`；700–999px 是竖屏排版：顶部 `#side` + 底部导航。`#side` 由 `renderSide()` 生成（`bankHtml`、`runningHtml('runS')`、`daylineHtml`、`recentHtml`），面板里已有的内容主页面里用 CSS 隐藏（`main .dayline / .running / .bank / .recent`）。面板在 `renderMain()` 末尾、每分钟的计时刷新、写入流水后都会刷新。计时时间面板用 `#runS`、主页面用 `#runT`，`updateClock()` 两个都更新；不要让同一个 id 出现两次。新加的全屏弹层要想一下大屏的尺寸（计时界面用 `--cs` 统一缩放）。跨过界线时 `bigMQ` 的 change 事件会重新 `render()`。手机、手机横屏、iPad 横竖屏都要测（390x844、844x390、1180x820、820x1180），并检查没有横向溢出。
 - **计时中的小点**（2.0.0-beta49，作者要的：计时时在很小的地方一直有个东西，不用显示时间）：`timerMark()`（js/main.js，每次 `renderMain` 调用）给 `<body>` 设 `data-timer`（study 或 play）和 `tpaused` 类，CSS 在底部导航对应那一格（学习计时在「今天」，游戏计时在「游戏」）右上角画一个 8px 的小点，慢慢一圈圈往外淡开；暂停时是空心的；少一点动画时不动。读屏软件用按钮的 `aria-label`（「今天（正在计时）」）。测试 `tests/ui_timer_dot.py`
 - 提示气泡（toast）在屏幕下方、底部导航上面（横屏大屏贴底）；有窗口开着时（`#layer` 不为空）挪到上面，不挡按钮。
-- **只存在本机的偏好**（不进 state、不同步）：少一点动画 `bank-calm`（index.html 在第一次画页面前给 `<html>` 加 `calm` 类，CSS `html.calm *` 关掉动画和过渡；`calmOn()` 判断，抽奖和确认的等待也缩短）；系统通知 `bank-notify`；语言 `bank-lang`；今天页默认哪一页 `bank-today-page`；回顾看过 `bank-review-seen`；上次导出 `bank-last-export`。
+- **只存在本机的偏好**（不进 state、不同步）：`bank-calm`（2.0.0 起设置里没有「动画」开关了，作者去掉的；只剩 index.html 在第一次画页面前读它，为 1 时给 `<html>` 加 `calm` 类，CSS `html.calm *` 关掉动画和过渡，`calmOn()` 判断，自动测试靠它跳过等待。不要在界面里加回开关，除非作者要）；系统通知 `bank-notify`；语言 `bank-lang`；今天页默认哪一页 `bank-today-page`；回顾看过 `bank-review-seen`；上次导出 `bank-last-export`。
 - **备份提醒**：`backupDue()`：开始使用超过 7 天，并且同步成功时间（`bank-gh-sync` 的 `lastOk`）和上次导出时间都在 7 天以前，就在设置「备份」里写一行。只写提示，不弹窗。
 - **本地空间**（2.0.0-beta38）：`save()` / `writeLog()` 存不进去时 `saveFailed()` 提醒导出备份（每次打开只提醒一次）。设置「备份」里显示用了多少（`storeUsed()`，按「字数 × 2」估，因为 Safari 按 UTF-16 算；超过 `STORE_WARN` 3.5 MB 时提醒）。启动时调用 `navigator.storage.persist()`。按每天 15 笔流水估算，大约 3 年多会到提醒线。测试 `tests/ui_storage.py`
 - **系统通知**（2.0.0-beta34）：设置「系统通知」打开后存 `bank-notify` 并请求权限。`notify(title, body)` 只在 App 在后台（`document.hidden`）时发，用 Service Worker 的 `showNotification`（没有 SW 时用 `new Notification`）；点通知回到 App（sw.js 的 `notificationclick`）。发通知的地方：`alarmOpen()`（游戏时间用完、超出、借着玩提醒）、游戏时间只剩 10 分钟、倒计时 / 番茄钟到点。**限制要对作者说清楚**：没有推送服务器，App 被系统完全关掉后收不到；iPhone / iPad 要从主屏幕打开（iOS 16.4 以上）。真正的定时推送需要一台服务器（Web Push + VAPID），现在不做。测试 `tests/ui_notify.py`
@@ -150,7 +150,7 @@
 - 新加的界面文字一律写成 `tt('中文')`，并在 `i18n-en.js` 里补上英文（同一个中文只能写一次，写两次时后面的会盖掉前面的，`release.test.js` 会检查）。检查漏翻：`tests/ui_en_new.py`、`ui_smoke.py`（页面里设 `window.I18N_MISSING = new Set()`，切到英文点一遍）。
 - **不要翻译数据**：写进流水的标签（`logAppend` 的 `label`、`logic.js` 的 `give()`）、计时记录的名字、用户自己起的任务名，一律保持原样，不包 `tt()`。流水页显示原文；提示气泡里用 `ttLabel()` 翻译（规则在 i18n.js 的 `LABELS`）。
 - 句子里夹数字时，英文语序不同就用占位符：`tt('第 # 项').replace('#', n)`。`js/` 里已有局部变量叫 `t` 和 `T`，所以翻译函数叫 `tt`。切换语言会重新加载页面（`setLang`）。
-- **自定义叫法**（2.0.0-beta40，只在中文界面）：`settings.terms = { play, focus }`（会同步；排队的整份设置生效时保留现在的，见 6「修改都要问生效时间」）。`tt()` 在中文模式下把「玩游戏 / 游戏」换成 `play`、「专注」换成 `focus`（通过 `window.currentTerms()`）。所以**界面文字一定要经过 `tt()` 才会跟着换**；数据不经过 `tt()`，保持原样，这是故意的。底部导航的字在 `relabelTabs()` 里按 `data-raw` 重写。设置在 `termsHtml`，规则 `L.termsError`。抽奖券的叫法没做（「张券」的量词换了不通顺）。测试 `tests/ui_terms.py`
+- **自定义叫法**（2.0.0-beta40，只在中文界面）：`settings.terms = { play, focus }`（会同步；排队的整份设置生效时保留现在的，见 6「修改都要问生效时间」）。`tt()` 在中文模式下把「玩游戏 / 游戏」换成 `play`、「专注」换成 `focus`（通过 `window.currentTerms()`）。所以**界面文字一定要经过 `tt()` 才会跟着换**；数据不经过 `tt()`，保持原样，这是故意的。底部导航的字在 `relabelTabs()` 里按 `data-raw` 重写。设置在 `termsHtml`（2.0.0 起放在设置「奖励数值」折叠板块里面，作者要求合并），规则 `L.termsError`。抽奖券的叫法没做（「张券」的量词换了不通顺）。测试 `tests/ui_terms.py`
 
 ## 5. 发布新版本（每次都要做，不能漏）
 

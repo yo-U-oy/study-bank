@@ -7,13 +7,13 @@ from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8000'
 DATA = {
-    'schema': 'doshisha-attendance/v1',
+    'schema': 'attendance/v1',
     'courses': [{
         'id': 'eng', 'name': 'English', 'short': 'Eng', 'policy': {'mode': 'fixed', 'fixed': 2},
         'sessions': [{'date': '2026-12-0%d' % d, 'start': '09:00', 'end': '10:30', 'label': 'W%d' % d, 'status': 'none'} for d in (1, 2, 3, 4)],
     }],
 }
-PATCH = {'format': 'doshisha-attendance-patch/v1', 'description': '测试补丁', 'ops': [
+PATCH = {'format': 'attendance-patch/v1', 'description': '测试补丁', 'ops': [
     {'op': 'add_fuzzy', 'course': 'eng', 'id': 'fz1', 'status': 'absent', 'count': 1, 'note': '日期不详'}]}
 
 

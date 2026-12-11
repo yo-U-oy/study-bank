@@ -29,7 +29,7 @@ class Fake:
         await route.fulfill(status=200, content_type='application/json', body=json.dumps({'content': {'sha': self.sha}}))
 
 
-DATA = {'schema': 'doshisha-attendance/v1', 'courses': [{'id': 'c1', 'name': 'SecretCourse', 'short': 'Sec', 'sessions': [
+DATA = {'schema': 'attendance/v1', 'courses': [{'id': 'c1', 'name': 'SecretCourse', 'short': 'Sec', 'sessions': [
     {'date': '2026-12-01', 'start': '09:00', 'label': 'T1', 'status': 'none'},
     {'date': '2026-12-02', 'start': '09:00', 'label': 'T2', 'status': 'none'}]}]}
 

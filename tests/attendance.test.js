@@ -109,3 +109,12 @@ test('完整数据合并：以更新的为准，不在导入里的课程不会�
   assert.equal(m.courses.length, 2);
   assert.equal(m.courses.find(c => c.id === 'eng').sessions.find(s => s.week === 1).status, 'present');
 });
+
+test('旧版本带前缀的格式名仍然能读，读出来换成新的', () => {
+  const { data: d, warnings } = A.normalizeData({ schema: 'old-attendance/v1', meta: { app: '旧名字', term: 'x' }, courses: [] });
+  assert.equal(d.schema, A.SCHEMA);
+  assert.equal(d.meta.app, '出勤');
+  assert.equal(warnings.length, 0);
+  assert.ok(A.isSchema('old-attendance/v1') && A.isSchema('attendance/v1') && !A.isSchema('other/v1'));
+  assert.ok(A.isPatchFormat('old-attendance-patch/v1') && A.isPatchFormat(A.PATCH_FORMAT) && !A.isPatchFormat('x'));
+});

@@ -24,7 +24,7 @@ async def main():
         await pg.goto(BASE + '/index.html')
         await pg.click('[data-act=create]')
         today = await pg.evaluate("ATT.nowJST().date")
-        data = {'schema': 'doshisha-attendance/v1', 'courses': [{'id': 'c1', 'name': 'SecretCourse', 'short': 'Sec', 'sessions': [
+        data = {'schema': 'attendance/v1', 'courses': [{'id': 'c1', 'name': 'SecretCourse', 'short': 'Sec', 'sessions': [
             {'date': today, 'start': '23:00', 'end': '23:30', 'label': 'T1', 'status': 'none'},
             {'date': today, 'start': '23:40', 'end': '23:50', 'label': 'T2', 'status': 'none'}]}]}
         await pg.evaluate("d => localStorage.setItem('bank-attendance', JSON.stringify(d))", data)

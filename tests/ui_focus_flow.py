@@ -39,6 +39,7 @@ async def main():
         check(await pg.inner_text('#pickName') != name, '换一个：不会又是同一件')
         await pg.click('[data-act=pick-start]')
         check(await pg.evaluate('!!S.timer && S.timer.kind') == 'study', '直接开始计时')
+        first_id = await pg.evaluate('S.timer.taskId')  # 「帮我选一个」是随机挑的；后面接着用同一件任务，免得结果看运气
 
         # 途中拿到券：10 分钟启动奖
         await pg.clock.run_for(10 * 60 * 1000 + 2000)
@@ -62,7 +63,7 @@ async def main():
 
         # 差几分钟时选「结束」：照常结束
         await pg.click('#tabs [data-tab=today]')
-        await pg.click('[data-act=start][data-id=t2]')
+        await pg.click('[data-act=start][data-id=' + first_id + ']')
         await pg.clock.run_for(28 * 60 * 1000)
         await pg.click('#layer [data-act=stop]')
         await pg.click('[data-act=almost-stop]')

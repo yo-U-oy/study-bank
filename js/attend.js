@@ -709,7 +709,7 @@ function attPreview() {
     return void toast(esc(e.message));
   }
   const cur = attLoad();
-  if (raw && raw.format === ATT.PATCH_FORMAT) {
+  if (raw && ATT.isPatchFormat(raw.format)) {
     const r = ATT.applyPatch(cur, raw);
     const sm = r.summary;
     modal = Object.assign(modal, {

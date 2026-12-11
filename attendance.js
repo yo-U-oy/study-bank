@@ -8,8 +8,12 @@
   'use strict';
 
   const APP_VERSION = '1.2.0';
-  const SCHEMA = 'doshisha-attendance/v1';
-  const PATCH_FORMAT = 'doshisha-attendance-patch/v1';
+  const SCHEMA = 'attendance/v1';
+  const PATCH_FORMAT = 'attendance-patch/v1';
+  const APP_NAME = '出勤';
+  // 旧版本写的是「前缀-attendance/v1」，现在不再带前缀；读的时候两种都认
+  const isSchema = v => /^([a-z]+-)?attendance\/v1/.test(String(v || ''));
+  const isPatchFormat = v => /^([a-z]+-)?attendance-patch\/v1$/.test(String(v || ''));
   const TZ = 'Asia/Tokyo';
 
   /* ---------- 状态定义 ---------- */
@@ -94,7 +98,7 @@
   function emptyData() {
     return {
       schema: SCHEMA,
-      meta: { app: '同志社・出勤手帳', term: '2026年度秋学期', timezone: TZ, rev: 0, updatedAt: null },
+      meta: { app: APP_NAME, term: '', timezone: TZ, rev: 0, updatedAt: null },
       courses: [],
       tombstones: {}
     };
@@ -154,10 +158,11 @@
     let raw = input;
     if (typeof raw === 'string') raw = JSON.parse(raw);
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.courses)) throw new Error('不是有效的出勤数据：缺少 courses 数组');
-    if (raw.schema && !String(raw.schema).startsWith('doshisha-attendance/v1')) warnings.push('数据 schema 版本为 ' + raw.schema + '，可能不兼容');
+    if (raw.schema && !isSchema(raw.schema)) warnings.push('数据 schema 版本为 ' + raw.schema + '，可能不兼容');
     const now = new Date().toISOString();
     const d = emptyData();
     d.meta = Object.assign(d.meta, raw.meta || {});
+    d.meta.app = APP_NAME; // 旧数据里的应用名一律换成现在的
     d.meta.rev = Number(d.meta.rev) || 0;
     d.tombstones = raw.tombstones && typeof raw.tombstones === 'object' ? clone(raw.tombstones) : {};
     const usedC = new Set();
@@ -583,7 +588,7 @@
 
   /* ---------- 给 AI 的说明 ---------- */
   const PATCH_SPEC = [
-    '【补丁格式】输出一个 JSON 对象：{"format":"doshisha-attendance-patch/v1","description":"一句话说明","ops":[ ... ]}',
+    '【补丁格式】输出一个 JSON 对象：{"format":"' + PATCH_FORMAT + '","description":"一句话说明","ops":[ ... ]}',
     'ops 按顺序执行；没有被提到的课程和课次不会被改动。可用操作：',
     '1. set_status（最常用）：{"op":"set_status","course":"课程id","matches":[{"label":"W12A"},{"date":"2026-12-17"}],"status":"absent","note":"可选：替换备注","appendNote":"可选：追加备注"}',
     '2. update_session：{"op":"update_session","course":"课程id","match":{"id":"课次id"},"set":{"date":"2026-12-17","start":"09:00","end":"10:30","label":"W12B","status":"present","note":"","tentative":false}}',
@@ -627,7 +632,7 @@
   }
 
   return {
-    APP_VERSION, SCHEMA, PATCH_FORMAT, TZ, STATUSES, STATUS_LABEL, COLORS, PATCH_SPEC,
+    APP_VERSION, SCHEMA, PATCH_FORMAT, isSchema, isPatchFormat, TZ, STATUSES, STATUS_LABEL, COLORS, PATCH_SPEC,
     clone, stable, uid, pad, isDate, isTime, addDays, weekdayLabel, nowJST, sortSessions, isPastSession,
     normStatus, normPolicy, emptyData, newCourse, newSession, sessionId, normalizeData,
     computeStats, applyPatch, summarizeReport, dataToPatch, mergeDocs, reconcile, toCSV, countAll,

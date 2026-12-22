@@ -316,6 +316,38 @@ const ACT = {
     modal = { type: 'task', id: x.id, task: Object.assign({}, x) };
     renderLayer();
   },
+  exchange: () => {
+    modal = { type: 'exchange' };
+    renderLayer();
+    const n = $('#ex-amt');
+    if (n) n.focus();
+  },
+  'm-exchange': () => {
+    const v = Math.round(Number($('#ex-amt').value)),
+      mc = L.moneyCfg(S);
+    if (!(v > 0)) {
+      $('#merr').textContent = tt('请输入大于 0 的金额。');
+      return;
+    }
+    const room = L.moneyRoom(S),
+      need = Math.ceil((v * 60) / (mc.rate || 1));
+    if (v > room) {
+      $('#merr').textContent = tt('这个月最多还能换 ') + yen(room) + tt('。');
+      return;
+    }
+    if (need > S.bank) {
+      $('#merr').textContent = tt('游戏时间不够。') + tt('要用掉 ') + need + tt(' 分钟游戏时间。');
+      return;
+    }
+    const r = act(tt('游戏时间换零花钱 ') + yen(v), () => {
+      const x = L.exchangeMoney(S, v);
+      if (x.yen) logAppend([{ label: '游戏时间换零花钱', min: -x.min, tix: 0, yen: x.yen }]);
+      return x;
+    });
+    save();
+    closeModal();
+    toast(tt('已换成 ') + yen(r.yen) + tt('，用掉 ') + r.min + tt(' 分钟游戏时间。'));
+  },
   spend: () => {
     modal = { type: 'spend' };
     renderLayer();

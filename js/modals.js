@@ -99,7 +99,22 @@ function modalHtml() {
       '</button><button class="btn ghost" data-act="m-close">' +
       tt('取消') +
       '</button></div>';
-  else if (m.type === 'spend')
+  else if (m.type === 'exchange') {
+    const mc = L.moneyCfg(S),
+      room = L.moneyRoom(S);
+    b =
+      tt('<h3>游戏时间换成零花钱</h3><p class="muted small" style="margin:0">现在有游戏时间 ') +
+      Math.floor(Math.max(0, S.bank) / 60) +
+      tt(' 小时 ') +
+      (Math.max(0, S.bank) % 60) +
+      tt(' 分钟。1 小时换 ') +
+      yen(mc.rate) +
+      tt('。') +
+      (room === Infinity ? '' : tt('这个月还能换 ') + yen(room) + tt('。')) +
+      tt(
+        '</p><label class="field">想换多少日元<input type="number" inputmode="numeric" min="1" id="ex-amt"></label><p class="small muted" id="ex-prev" style="margin:0"></p><p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="m-exchange">确认兑换</button><button class="btn ghost" data-act="m-close">取消</button></div>'
+      );
+  } else if (m.type === 'spend')
     b =
       tt('<h3>花掉零花钱</h3><p class="muted small" style="margin:0">现在有 ') +
       yen(S.money || 0) +

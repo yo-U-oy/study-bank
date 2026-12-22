@@ -578,3 +578,75 @@ test('兑换：比例可以改，设置里的比例不能是负数', () => {
   assert.equal(L.exchangeMoney(s, 100).min, 30);
   assert.ok(L.settingsError(Object.assign({}, L.defaultSettings(), { moneyRate: -5 })));
 });
+
+// ---------- 借零花钱 ----------
+test('借钱：借到的钱进零花钱，不算进每月上限，不扣券和游戏时间', () => {
+  const s = L.initialState(tokyo('2026-12-06T10:00'));
+  s.settings.moneyOn = true;
+  s.settings.moneyCapMonth = 3000;
+  s.settings.moneyLoan = 1500;
+  s.tickets = 2;
+  s.bank = 100;
+  const r = L.borrowMoney(s, 900);
+  assert.equal(r.yen, 900);
+  assert.deepEqual([s.money, s.debt, s.tickets, s.bank, L.moneyPaid(s)], [900, 900, 2, 100, 0]);
+});
+test('借钱：超过上限、已关闭、没打开零花钱、金额为 0 都不能借', () => {
+  const mk = () => {
+    const s = L.initialState(tokyo('2026-12-06T10:00'));
+    s.settings.moneyOn = true;
+    s.settings.moneyLoan = 1500;
+    return s;
+  };
+  let s = mk();
+  assert.ok(L.borrowMoney(s, 1600).err);
+  L.borrowMoney(s, 1000);
+  const e = L.borrowMoney(s, 600);
+  assert.ok(e.err && e.room === 500);
+  assert.equal(s.debt, 1000);
+  s = mk();
+  s.settings.moneyLoan = 0;
+  assert.ok(L.borrowMoney(s, 100).err);
+  s = mk();
+  s.settings.moneyOn = false;
+  assert.ok(L.borrowMoney(s, 100).err);
+  s = mk();
+  assert.ok(L.borrowMoney(s, 0).err);
+  assert.ok(L.settingsError(Object.assign({}, L.defaultSettings(), { moneyLoan: -1 })));
+});
+test('借钱：之后进来的钱先还债（抽奖、任务奖励、兑换），整笔都算进每月上限，还完才进零花钱', () => {
+  const s = L.initialState(tokyo('2026-12-06T10:00'));
+  s.settings.moneyOn = true;
+  s.settings.moneyCapMonth = 3000;
+  s.settings.moneyLoan = 1500;
+  s.bank = 600;
+  L.borrowMoney(s, 500);
+  // 任务奖励 300 日元：全部拿去还债
+  const ev = [];
+  const g = L.newSpecial(s, { items: [{ name: 'a', yen: 300 }] }, s.today.start || Date.now());
+  const evs = L.completeSpecial(s, g.id, g.items[0].id, Date.now());
+  assert.ok(evs.some(e => e.yen === 300) && evs.some(e => e.yen === -300));
+  assert.deepEqual([s.money, s.debt, L.moneyPaid(s)], [500, 200, 300]);
+  // 兑换 250 日元：先还剩下的 200，另外 50 进零花钱
+  const x = L.exchangeMoney(s, 250);
+  assert.deepEqual([x.yen, x.repaid, s.money, s.debt, L.moneyPaid(s)], [250, 200, 550, 0, 550]);
+  assert.equal(ev.length, 0);
+});
+test('借钱：抽到日元也先还债', () => {
+  const s = L.initialState(tokyo('2026-12-06T10:00'));
+  s.settings.moneyOn = true;
+  s.settings.moneyCapMonth = 3000;
+  s.settings.moneyLoan = 1500;
+  s.settings.critPct = 0;
+  s.settings.pool = [
+    { k: 'S', p: 100, m: 400, u: 'y' },
+    { k: 'A', p: 0, m: 60 },
+    { k: 'B', p: 0, m: 30 },
+    { k: 'C', p: 0, m: 15 },
+    { k: 'D', p: 0, m: 10 },
+  ];
+  s.tickets = 1;
+  L.borrowMoney(s, 1000);
+  const r = L.draw(s, () => 0);
+  assert.deepEqual([r.got, r.repaid, s.money, s.debt], [400, 400, 1000, 600]);
+});

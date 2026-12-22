@@ -82,6 +82,12 @@ function bankHtml() {
         tt('）') +
         '</p>'
       : '';
+  const debtNote =
+    S.debt > 0
+      ? '<p class="small muted" style="margin:0">' + tt('借了 ') + yen(S.debt) + tt('，之后进来的钱会先还。') + '</p>'
+      : '';
+  const borrowBtn =
+    mc.on && mc.loan > 0 && (S.debt || 0) < mc.loan ? '<button class="btn ghost" data-act="borrow">' + tt('借钱') + '</button>' : '';
   if (moneyOnly)
     return (
       '<section class="bank">' +
@@ -90,9 +96,12 @@ function bankHtml() {
       yen(S.money || 0) +
       '</div>' +
       capNote +
+      debtNote +
       '<div class="row"><button class="btn primary" data-act="spend">' +
       tt('花掉') +
-      '</button></div></section>'
+      '</button>' +
+      borrowBtn +
+      '</div></section>'
     );
   return (
     '<section class="bank' +
@@ -112,7 +121,8 @@ function bankHtml() {
         '</span><strong class="num" style="font-size:22px">' +
         yen(S.money || 0) +
         '</strong></div>' +
-        capNote
+        capNote +
+        debtNote
       : '') +
     '<div class="row">' +
     '<button class="btn primary" data-act="play"' +
@@ -121,6 +131,7 @@ function bankHtml() {
     tt('<button class="btn ghost" data-act="deduct">手动扣除</button>') +
     (mc.on ? '<button class="btn ghost" data-act="spend">' + tt('花掉') + '</button>' : '') +
     (mc.on && !mc.noGame && mc.rate > 0 ? '<button class="btn ghost" data-act="exchange">' + tt('换成零花钱') + '</button>' : '') +
+    borrowBtn +
     '</div></section>'
   );
 }

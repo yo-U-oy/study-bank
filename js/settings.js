@@ -147,7 +147,14 @@ function viewSettings() {
             tt('兑换：1 小时游戏时间换多少日元（0 为关闭）') +
             '</span><input type="number" inputmode="numeric" min="0" id="set-moneyRate" value="' +
             mc.rate +
-            '"></label>')
+            '"></label>') +
+        '<label class="setrow"><span>' +
+        tt('借钱：最多能借多少日元（0 为关闭）') +
+        '</span><input type="number" inputmode="numeric" min="0" id="set-moneyLoan" value="' +
+        mc.loan +
+        '"></label><p class="small muted" style="margin:0">' +
+        tt('借了没有利息，之后进来的钱会先还，不扣券和游戏时间。') +
+        '</p>'
       : '') +
     '<div class="inline' +
     mrow +
@@ -578,6 +585,7 @@ function readSettings() {
   }
   if ($('#set-jp-on'))
     s.jackpot = { on: $('#set-jp-on').checked, step: Math.round(Number($('#set-jp-step').value)), maxX: Number($('#set-jp-max').value) };
+  if ($('#set-moneyLoan')) s.moneyLoan = $('#set-moneyLoan').value === '' ? NaN : Math.round(Number($('#set-moneyLoan').value));
   if ($('#set-moneyRate')) s.moneyRate = $('#set-moneyRate').value === '' ? NaN : Math.round(Number($('#set-moneyRate').value));
   if ($('#set-moneyCap')) s.moneyCapMonth = $('#set-moneyCap').value === '' ? NaN : Math.round(Number($('#set-moneyCap').value));
   return mode === L.rewardMode(cur) ? s : L.withRewardMode(s, mode); // 换了奖励方式：套用那种方式的推荐奖池

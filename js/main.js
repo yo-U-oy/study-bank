@@ -316,6 +316,33 @@ const ACT = {
     modal = { type: 'task', id: x.id, task: Object.assign({}, x) };
     renderLayer();
   },
+  borrow: () => {
+    modal = { type: 'borrow' };
+    renderLayer();
+    const n = $('#bo-amt');
+    if (n) n.focus();
+  },
+  'm-borrow': () => {
+    const v = Math.round(Number($('#bo-amt').value)),
+      c = L.moneyCfg(S),
+      room = Math.max(0, c.loan - (S.debt || 0));
+    if (!(v > 0)) {
+      $('#merr').textContent = tt('请输入大于 0 的金额。');
+      return;
+    }
+    if (v > room) {
+      $('#merr').textContent = tt('最多还能借 ') + yen(room) + tt('。');
+      return;
+    }
+    const r = act(tt('借零花钱 ') + yen(v), () => {
+      const x = L.borrowMoney(S, v);
+      if (x.yen) logAppend([{ label: '借零花钱', min: 0, tix: 0, yen: x.yen }]);
+      return x;
+    });
+    save();
+    closeModal();
+    toast(tt('借了 ') + yen(r.yen) + tt('。之后进来的钱会先还。'));
+  },
   exchange: () => {
     modal = { type: 'exchange' };
     renderLayer();
@@ -341,7 +368,11 @@ const ACT = {
     }
     const r = act(tt('游戏时间换零花钱 ') + yen(v), () => {
       const x = L.exchangeMoney(S, v);
-      if (x.yen) logAppend([{ label: '游戏时间换零花钱', min: -x.min, tix: 0, yen: x.yen }]);
+      if (x.yen) {
+        const en = [{ label: '游戏时间换零花钱', min: -x.min, tix: 0, yen: x.yen }];
+        if (x.repaid) en.push({ label: '还借的钱', min: 0, tix: 0, yen: -x.repaid });
+        logAppend(en);
+      }
       return x;
     });
     save();

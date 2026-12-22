@@ -532,3 +532,49 @@ test('出勤奖励：默认关闭；打开后发 tix 张券，流水标签不带
   assert.ok(L.settingsError(Object.assign({}, st.settings, { attendReward: { on: true, tix: 21 } })));
   assert.ok(!L.settingsError(Object.assign({}, st.settings, { attendReward: { on: true, tix: 3 } })));
 });
+
+// ---------- 游戏时间兑换成零花钱 ----------
+test('兑换：1 小时 100 日元，换 150 日元扣 90 分钟，钱算进每月上限', () => {
+  const s = L.initialState(tokyo('2026-12-06T10:00'));
+  s.settings.moneyOn = true;
+  s.settings.moneyCapMonth = 3000;
+  s.bank = 600;
+  const r = L.exchangeMoney(s, 150);
+  assert.deepEqual([r.yen, r.min, s.bank, s.money, s.moneyMonth.paid], [150, 90, 510, 150, 150]);
+});
+test('兑换：没打开零花钱、比例为 0、时间不够、超过上限、金额为 0、只有零花钱模式都不能换', () => {
+  const mk = () => {
+    const s = L.initialState(tokyo('2026-12-06T10:00'));
+    s.settings.moneyOn = true;
+    s.settings.moneyCapMonth = 3000;
+    s.bank = 600;
+    return s;
+  };
+  let s = mk();
+  s.settings.moneyOn = false;
+  assert.ok(L.exchangeMoney(s, 100).err);
+  s = mk();
+  s.settings.moneyRate = 0;
+  assert.ok(L.exchangeMoney(s, 100).err);
+  s = mk();
+  s.bank = 30;
+  assert.ok(L.exchangeMoney(s, 100).err);
+  s = mk();
+  s.moneyMonth = { key: s.today.key.slice(0, 7), paid: 2950 };
+  const e = L.exchangeMoney(s, 100);
+  assert.ok(e.err && e.room === 50);
+  assert.equal(s.bank, 600);
+  s = mk();
+  assert.ok(L.exchangeMoney(s, 0).err);
+  s = mk();
+  s.settings.noGame = true;
+  assert.ok(L.exchangeMoney(s, 100).err);
+});
+test('兑换：比例可以改，设置里的比例不能是负数', () => {
+  const s = L.initialState(tokyo('2026-12-06T10:00'));
+  s.settings.moneyOn = true;
+  s.settings.moneyRate = 200;
+  s.bank = 600;
+  assert.equal(L.exchangeMoney(s, 100).min, 30);
+  assert.ok(L.settingsError(Object.assign({}, L.defaultSettings(), { moneyRate: -5 })));
+});

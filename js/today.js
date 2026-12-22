@@ -120,6 +120,7 @@ function bankHtml() {
     tt('>开始游戏计时</button>') +
     tt('<button class="btn ghost" data-act="deduct">手动扣除</button>') +
     (mc.on ? '<button class="btn ghost" data-act="spend">' + tt('花掉') + '</button>' : '') +
+    (mc.on && !mc.noGame && mc.rate > 0 ? '<button class="btn ghost" data-act="exchange">' + tt('换成零花钱') + '</button>' : '') +
     '</div></section>'
   );
 }
@@ -460,6 +461,13 @@ function whenAuto() {
   if (note) note.hidden = !only;
 }
 document.addEventListener('input', () => whenAuto());
+document.addEventListener('input', e => {
+  if (e.target.id !== 'ex-amt') return;
+  const v = Math.round(Number(e.target.value)),
+    r = L.moneyCfg(S).rate,
+    p = $('#ex-prev');
+  if (p) p.textContent = v > 0 && r > 0 ? tt('要用掉 ') + Math.ceil((v * 60) / r) + tt(' 分钟游戏时间') : '';
+});
 document.addEventListener('change', () => whenAuto());
 document.addEventListener('input', e => {
   const nm = e.target.dataset && e.target.dataset.when;

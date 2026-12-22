@@ -544,6 +544,7 @@
       noGame: !!s.noGame,
       cap: s.moneyCapMonth == null ? 3000 : Math.max(0, Math.round(Number(s.moneyCapMonth) || 0)),
       show: s.noGame || s.bankShow === 'money' ? 'money' : 'both',
+      rate: s.moneyRate == null ? 100 : Math.max(0, Math.round(Number(s.moneyRate) || 0)),
     };
   }
   // ---------- 奖励方式：只有游戏时间 / 游戏时间 + 零花钱 / 只有零花钱（不玩游戏）----------
@@ -597,6 +598,22 @@
   function canDraw(state) {
     if (!(state.tickets > 0)) return false;
     return state.settings.pool.reduce((a, t) => a + (tierOk(state, t) ? Number(t.p) || 0 : 0), 0) > 0;
+  }
+  // 游戏时间换零花钱：想换 yenWant 日元，按兑换比例扣游戏时间（向上取整到分钟）；换到的钱算进每月上限
+  function exchangeMoney(state, yenWant) {
+    const c = moneyCfg(state),
+      y = Math.round(Number(yenWant));
+    if (!c.on || c.noGame) return { err: '要先在设置里打开零花钱（并且有游戏时间）' };
+    if (!(c.rate > 0)) return { err: '兑换已经关闭' };
+    if (!(y > 0)) return { err: '请输入大于 0 的金额' };
+    const room = moneyRoom(state);
+    if (y > room) return { err: '这个月最多还能换 ' + room + ' 日元', room };
+    const min = Math.ceil((y * 60) / c.rate);
+    if (min > state.bank) return { err: '游戏时间不够，换 ' + y + ' 日元要 ' + min + ' 分钟', min };
+    state.bank -= min;
+    state.money = (state.money || 0) + y;
+    state.moneyMonth = { key: monthKeyOf(state), paid: moneyPaid(state) + y };
+    return { yen: y, min };
   }
   function spendMoney(state, yen) {
     const a = Math.max(0, Math.min(Math.round(yen), state.money || 0));
@@ -729,6 +746,8 @@
     if (s.segMin < 1 || s.pityN < 2 || s.roundTo < 1 || s.startMin < 1)
       return '每段分钟数、启动分钟数、取整分钟数至少为 1，保底抽数至少为 2。';
     if (s.pool.some(x => !(x.p >= 0) || !(x.m >= 0))) return '奖项的概率和数量不能为负数。';
+    if (s.moneyRate != null && !(Number.isFinite(s.moneyRate) && s.moneyRate >= 0 && s.moneyRate <= 100000))
+      return '兑换比例要填 0 到 100000 的数字（0 为关闭兑换）。';
     if (s.moneyCapMonth != null && !(Number.isFinite(s.moneyCapMonth) && s.moneyCapMonth >= 0))
       return '每月零花钱上限要填 0 或以上的数字（0 为不限）。';
     return null;
@@ -1780,6 +1799,7 @@
   }
 
   const api = {
+    exchangeMoney,
     RECOMMEND_MONEY_POOL,
     RECOMMEND_NO_GAME_POOL,
     rewardMode,

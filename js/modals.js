@@ -99,7 +99,18 @@ function modalHtml() {
       '</button><button class="btn ghost" data-act="m-close">' +
       tt('取消') +
       '</button></div>';
-  else if (m.type === 'exchange') {
+  else if (m.type === 'borrow') {
+    const mc = L.moneyCfg(S),
+      room = Math.max(0, mc.loan - (S.debt || 0));
+    b =
+      tt('<h3>借零花钱</h3><p class="muted small" style="margin:0">没有利息，也不扣券和游戏时间。之后抽到的、任务给的、换到的钱，会先拿来还。现在借了 ') +
+      yen(S.debt || 0) +
+      tt('，最多还能借 ') +
+      yen(room) +
+      tt(
+        '。</p><label class="field">想借多少日元<input type="number" inputmode="numeric" min="1" id="bo-amt"></label><p class="small" id="merr" style="margin:0;color:var(--warn)"></p><div class="row"><button class="btn primary" data-act="m-borrow">确认借钱</button><button class="btn ghost" data-act="m-close">取消</button></div>'
+      );
+  } else if (m.type === 'exchange') {
     const mc = L.moneyCfg(S),
       room = L.moneyRoom(S);
     b =

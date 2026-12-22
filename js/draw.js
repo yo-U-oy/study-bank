@@ -294,6 +294,7 @@ function doDraw(n) {
       yen: r.unit === 'y' ? r.got : 0,
       tix: -1,
     });
+    if (r.repaid) ev.push({ label: '还借的钱', min: 0, tix: 0, yen: -r.repaid });
   }
   if (!results.length) return;
   S.undo = null;

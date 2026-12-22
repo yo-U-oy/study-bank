@@ -441,11 +441,9 @@
     if (!min && !tix && !yen) return;
     state.bank += min;
     state.tickets += tix;
-    if (yen) {
-      state.money = (state.money || 0) + yen;
-      state.moneyMonth = { key: monthKeyOf(state), paid: moneyPaid(state) + yen };
-    }
+    const repaid = yen ? moneyIn(state, yen) : 0;
     events.push(yen ? { label, min, tix, yen } : { label, min, tix });
+    if (repaid) events.push({ label: '还借的钱', min: 0, tix: 0, yen: -repaid });
   }
 
   // 根据当前累计进度补发所有应得奖励（可重复调用，不会重复发）
@@ -545,6 +543,7 @@
       cap: s.moneyCapMonth == null ? 3000 : Math.max(0, Math.round(Number(s.moneyCapMonth) || 0)),
       show: s.noGame || s.bankShow === 'money' ? 'money' : 'both',
       rate: s.moneyRate == null ? 100 : Math.max(0, Math.round(Number(s.moneyRate) || 0)),
+      loan: s.moneyLoan == null ? 0 : Math.max(0, Math.round(Number(s.moneyLoan) || 0)),
     };
   }
   // ---------- 奖励方式：只有游戏时间 / 游戏时间 + 零花钱 / 只有零花钱（不玩游戏）----------
@@ -611,9 +610,30 @@
     const min = Math.ceil((y * 60) / c.rate);
     if (min > state.bank) return { err: '游戏时间不够，换 ' + y + ' 日元要 ' + min + ' 分钟', min };
     state.bank -= min;
+    const repaid = moneyIn(state, y);
+    return { yen: y, min, repaid };
+  }
+  // ---------- 借零花钱 ----------
+  // settings.moneyLoan = 最多能借多少（0 为关闭）。state.debt 是现在借了多少。没有利息，也不扣券和游戏时间；之后进来的钱（抽到的、任务给的、兑换的）先还债。借来的钱不算进每月上限，还款时进来的钱照常算。
+  function borrowMoney(state, amt) {
+    const c = moneyCfg(state),
+      y = Math.round(Number(amt)),
+      debt = state.debt || 0;
+    if (!c.on) return { err: '要先在设置里打开零花钱' };
+    if (!(c.loan > 0)) return { err: '借钱已经关闭' };
+    if (!(y > 0)) return { err: '请输入大于 0 的金额' };
+    if (debt + y > c.loan) return { err: '最多还能借 ' + Math.max(0, c.loan - debt) + ' 日元', room: Math.max(0, c.loan - debt) };
     state.money = (state.money || 0) + y;
-    state.moneyMonth = { key: monthKeyOf(state), paid: moneyPaid(state) + y };
-    return { yen: y, min };
+    state.debt = debt + y;
+    return { yen: y };
+  }
+  // 进来一笔钱：先还债，剩下的才进零花钱；整笔都算进每月上限。返回还掉了多少
+  function moneyIn(state, yen) {
+    const repay = Math.min(yen, state.debt || 0);
+    if (repay) state.debt -= repay;
+    state.money = (state.money || 0) + yen - repay;
+    state.moneyMonth = { key: monthKeyOf(state), paid: moneyPaid(state) + yen };
+    return repay;
   }
   function spendMoney(state, yen) {
     const a = Math.max(0, Math.min(Math.round(yen), state.money || 0));
@@ -660,11 +680,10 @@
     const amt = (pool[idx].m + bonus) * (crit ? 2 : 1),
       got = Math.round(Math.min(amt, yen ? moneyRoom(state) : bankRoom(state)));
     state.tickets--;
-    if (yen) {
-      state.money = (state.money || 0) + got;
-      state.moneyMonth = { key: monthKeyOf(state), paid: moneyPaid(state) + got };
-    } else state.bank += got;
-    return { k: pool[idx].k, idx, min: amt, got, crit, pity, unit: yen ? 'y' : 'min', jackpot: bonus };
+    let repaid = 0;
+    if (yen) repaid = moneyIn(state, got);
+    else state.bank += got;
+    return { k: pool[idx].k, idx, min: amt, got, crit, pity, unit: yen ? 'y' : 'min', jackpot: bonus, repaid };
   }
   // ---------- 累积大奖 ----------
   // settings.jackpot = { on, step, max }：每抽一次没中 S，S 赏多 step（S 是分钟档就是分钟，是日元档就按 step × 10 日元），最多加到 max 倍基础。
@@ -748,6 +767,8 @@
     if (s.pool.some(x => !(x.p >= 0) || !(x.m >= 0))) return '奖项的概率和数量不能为负数。';
     if (s.moneyRate != null && !(Number.isFinite(s.moneyRate) && s.moneyRate >= 0 && s.moneyRate <= 100000))
       return '兑换比例要填 0 到 100000 的数字（0 为关闭兑换）。';
+    if (s.moneyLoan != null && !(Number.isFinite(s.moneyLoan) && s.moneyLoan >= 0 && s.moneyLoan <= 100000))
+      return '借钱的上限要填 0 到 100000 的数字（0 为关闭）。';
     if (s.moneyCapMonth != null && !(Number.isFinite(s.moneyCapMonth) && s.moneyCapMonth >= 0))
       return '每月零花钱上限要填 0 或以上的数字（0 为不限）。';
     return null;
@@ -775,6 +796,7 @@
     num(state, 'tickets', 0, 0);
     num(state, 'pity', 0, 0);
     if ('money' in state) num(state, 'money', 0, 0);
+    if ('debt' in state) num(state, 'debt', 0, 0);
     if ('jackpot' in state) num(state, 'jackpot', 0, 0);
     ['tasks', 'specials', 'scheduled'].forEach(k => {
       if (!Array.isArray(state[k])) {
@@ -1800,6 +1822,7 @@
 
   const api = {
     exchangeMoney,
+    borrowMoney,
     RECOMMEND_MONEY_POOL,
     RECOMMEND_NO_GAME_POOL,
     rewardMode,
